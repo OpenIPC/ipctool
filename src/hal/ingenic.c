@@ -199,6 +199,15 @@ static int get_cpu_id() {
              * have been set from T40's function list on a T41. */
             chip_generation = 0x41;
             return 34;
+        case 0x9999:
+            /* The same for a T41LQ: SoC ID 0x10040003 (family 0x40),
+             * subtype 0x9999, the code the 0x41 branch gives the T41LQ.
+             * Measured on a VStarcam Q07, whose stock SPL prints "Board
+             * info: T41LQ". Before, it came out "unknown" and ipcinfo -f
+             * said "t40", so OpenIPC's load_ingenic asked for tx-isp-t40
+             * and the camera had no video. */
+            chip_generation = 0x41;
+            return 31;
         default:
             return -1;
         }
