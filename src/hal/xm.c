@@ -139,67 +139,59 @@ int xm_sensor_write_register(int fd, unsigned char i2c_addr,
  * touched then. Otherwise every register written is remembered with what it
  * held and what was left in it, and cleanup puts back only a register that
  * still reads what was left -- one changed since has another owner. */
-#define XM_V200_SYS 0x20000000      /* bit 0 unlocks the clock registers */
-#define XM_V200_SNS_PLL 0x20000010  /* bits 31 and 24: running */
+#define XM_V200_SYS 0x20000000     /* bit 0 unlocks the clock registers */
+#define XM_V200_SNS_PLL 0x20000010 /* bits 31 and 24: running */
 #define XM_V200_PLL_ON 0x81000000
-#define XM_V200_PLL_RUN 0x810a8000
 
+/* In order. A nonzero left is a first write, remembered with what the register
+ * held; zero is a step of the PLL's staged start. */
 static const struct {
-    uint32_t addr, val;
-} xm_v200_pads[] = {
-    {0x10020094, 0x82}, /* GPIO37: MCLK0, the sensor at 0x60 */
-    {0x100203b0, 0x88}, /* GPIO236: MCLK1, the sensor at 0x64 */
+    uint32_t addr, val, left;
+} xm_v200_clk[] = {
+    {XM_V200_SNS_PLL, 0x010a8000, 0x810a8000},
+    {0x20000014, 0x20b60000, 0x20b60000},
+    {0x20000044, 0x0d620d62, 0x0d620d62}, /* low half MCLK0, high MCLK1 */
+    {XM_V200_SNS_PLL, 0x800a8000, 0},
+    {XM_V200_SNS_PLL, 0x810a8000, 0},
+    {0x10020094, 0x82, 0x82},             /* GPIO37: MCLK0, the sensor at 0x60 */
+    {0x100203b0, 0x88, 0x88},             /* GPIO236: MCLK1, at 0x64 */
 };
-
-static struct {
-    uint32_t addr, was, left;
-} xm_undo[5];
-static int xm_undo_n;
+static uint32_t xm_was[ARRCNT(xm_v200_clk)];
+static unsigned xm_done; /* entries applied */
 
 /* One write; the system controller's go through its lock, which is put back
  * as it was found. */
 static bool xm_v200_write(uint32_t addr, uint32_t val) {
     uint32_t lock, unlock = 1;
+    bool ok;
 
     if ((addr & 0xfff00000) != XM_V200_SYS)
         return mem_reg(addr, &val, OP_WRITE);
     if (!mem_reg(XM_V200_SYS, &lock, OP_READ))
         return false;
-    bool ok = mem_reg(XM_V200_SYS, &unlock, OP_WRITE) &&
-              mem_reg(addr, &val, OP_WRITE);
+    ok = mem_reg(XM_V200_SYS, &unlock, OP_WRITE) &&
+         mem_reg(addr, &val, OP_WRITE);
     mem_reg(XM_V200_SYS, &lock, OP_WRITE);
     return ok;
-}
-
-/* The first write of a register: remembered only once it has been read. */
-static bool xm_v200_poke(uint32_t addr, uint32_t val, uint32_t left) {
-    uint32_t was;
-
-    if (!mem_reg(addr, &was, OP_READ) || !xm_v200_write(addr, val))
-        return false;
-    xm_undo[xm_undo_n].addr = addr;
-    xm_undo[xm_undo_n].was = was;
-    xm_undo[xm_undo_n++].left = left;
-    return true;
 }
 
 /* Put back what was changed: all of it when setup failed half way, else only
  * registers that still hold what was left in them. */
 static void xm_v200_undo(bool all) {
-    while (xm_undo_n) {
-        uint32_t now;
+    while (xm_done) {
+        uint32_t now, i = --xm_done;
 
-        xm_undo_n--;
-        if (all || (mem_reg(xm_undo[xm_undo_n].addr, &now, OP_READ) &&
-                    now == xm_undo[xm_undo_n].left))
-            xm_v200_write(xm_undo[xm_undo_n].addr, xm_undo[xm_undo_n].was);
+        if (xm_v200_clk[i].left &&
+            (all || (mem_reg(xm_v200_clk[i].addr, &now, OP_READ) &&
+                     now == xm_v200_clk[i].left)))
+            xm_v200_write(xm_v200_clk[i].addr, xm_was[i]);
     }
 }
 
 static void xm_v200_enable_sensor_clock() {
     uint32_t pll;
 
-    if (xm_undo_n || strcmp(chip_name, "XM530V200") ||
+    if (xm_done || strcmp(chip_name, "XM530V200") ||
         !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ) ||
         (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON)
         return;
@@ -211,22 +203,16 @@ static void xm_v200_enable_sensor_clock() {
         return;
     close_sensor_fd(fd);
 
-    bool ok = xm_v200_poke(XM_V200_SNS_PLL, 0x010a8000, XM_V200_PLL_RUN) &&
-              xm_v200_poke(0x20000014, 0x20b60000, 0x20b60000) &&
-              xm_v200_poke(0x20000044, 0x0d620d62, 0x0d620d62) &&
-              xm_v200_write(XM_V200_SNS_PLL, 0x800a8000) &&
-              xm_v200_write(XM_V200_SNS_PLL, XM_V200_PLL_RUN);
-    for (size_t i = 0; ok && i < ARRCNT(xm_v200_pads); i++) {
-        uint32_t pad;
+    while (xm_done < ARRCNT(xm_v200_clk)) {
+        unsigned i = xm_done;
 
-        ok = mem_reg(xm_v200_pads[i].addr, &pad, OP_READ) &&
-             (pad == xm_v200_pads[i].val ||
-              xm_v200_poke(xm_v200_pads[i].addr, xm_v200_pads[i].val,
-                           xm_v200_pads[i].val));
-    }
-    if (!ok) {
-        xm_v200_undo(true);
-        return;
+        if ((xm_v200_clk[i].left &&
+             !mem_reg(xm_v200_clk[i].addr, &xm_was[i], OP_READ)) ||
+            !xm_v200_write(xm_v200_clk[i].addr, xm_v200_clk[i].val)) {
+            xm_v200_undo(true);
+            return;
+        }
+        xm_done++;
     }
     usleep(20000);
 }
