@@ -126,7 +126,78 @@ int xm_sensor_write_register(int fd, unsigned char i2c_addr,
     return 0;
 }
 
-static void xm_hal_cleanup() { restore_printk(); }
+/* The XM530V200's sensor clock (the XM550V200 is the same die and kernel).
+ * Nothing starts it before the ISP does: the vendor's ISP daemon muxes the
+ * MCLK pad and runs the sensor PLL just before its first probe, and OpenIPC's
+ * U-Boot and module loader leave both off, so an unclocked sensor answers no
+ * address on any bus. Measured on an XM550V200 board with an SC2336: the pad,
+ * the PLL and the PLL's divider are each needed. The values are the vendor's
+ * probe-time ones (the SC2336 tuning's first PLL program). */
+#define XM_V200_SYS 0x20000000         /* 1 unlocks the clock registers */
+#define XM_V200_SNS_PLL 0x20000010     /* bits 31 and 24: running */
+#define XM_V200_SNS_PLL_FRAC 0x20000014
+#define XM_V200_SNS_DIV 0x20000044
+#define XM_V200_MCLK_PAD 0x10020094 /* GPIO37: 0x82 is MCLK out */
+#define XM_V200_PLL_ON 0x81000000
+
+static struct {
+    uint32_t addr, val;
+} xm_undo[4];
+static int xm_undo_n;
+
+static void xm_v200_clk_write(uint32_t addr, uint32_t val) {
+    uint32_t v = 1;
+
+    mem_reg(XM_V200_SYS, &v, OP_WRITE);
+    mem_reg(addr, &val, OP_WRITE);
+    v = 0;
+    mem_reg(XM_V200_SYS, &v, OP_WRITE);
+}
+
+/* The first write of a register, remembering what it held. */
+static void xm_v200_poke(uint32_t addr, uint32_t val) {
+    xm_undo[xm_undo_n].addr = addr;
+    mem_reg(addr, &xm_undo[xm_undo_n++].val, OP_READ);
+    xm_v200_clk_write(addr, val);
+}
+
+static void xm_v200_enable_sensor_clock() {
+    uint32_t pad, pll;
+
+    if (xm_undo_n || strcmp(chip_name, "XM530V200") ||
+        !mem_reg(XM_V200_MCLK_PAD, &pad, OP_READ) ||
+        !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ))
+        return;
+    /* running: leave it to whoever runs it */
+    if (pad == 0x82 && (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON)
+        return;
+
+    /* The probe calls hal_cleanup() only after it has opened the bus, so a
+     * clock started for a bus that will not open would never be stopped. */
+    int fd = open_i2c_sensor_fd(i2c_adapter_nr);
+    if (fd < 0)
+        return;
+    close_sensor_fd(fd);
+
+    if ((pll & XM_V200_PLL_ON) != XM_V200_PLL_ON) {
+        xm_v200_poke(XM_V200_SNS_PLL, 0x010a8000);
+        xm_v200_poke(XM_V200_SNS_PLL_FRAC, 0x20b60000);
+        xm_v200_poke(XM_V200_SNS_DIV, 0x0d620d62);
+        xm_v200_clk_write(XM_V200_SNS_PLL, 0x800a8000);
+        xm_v200_clk_write(XM_V200_SNS_PLL, 0x810a8000);
+    }
+    if (pad != 0x82)
+        xm_v200_poke(XM_V200_MCLK_PAD, 0x82);
+    usleep(20000);
+}
+
+static void xm_hal_cleanup() {
+    while (xm_undo_n) {
+        xm_undo_n--;
+        xm_v200_clk_write(xm_undo[xm_undo_n].addr, xm_undo[xm_undo_n].val);
+    }
+    restore_printk();
+}
 
 void setup_hal_xm() {
     open_i2c_sensor_fd = xm_open_sensor_fd;
@@ -137,6 +208,7 @@ void setup_hal_xm() {
     if (xm_is_v200(chip_name)) {
         open_i2c_sensor_fd = xm_v200_open_sensor_fd;
         possible_i2c_addrs = xm_v200_possible_i2c_addrs;
+        hal_enable_sensor_clock = xm_v200_enable_sensor_clock;
     }
     hal_cleanup = xm_hal_cleanup;
 #ifndef STANDALONE_LIBRARY
