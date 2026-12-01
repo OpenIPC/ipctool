@@ -14,6 +14,11 @@
  * 54 MHz instead of 27. Both are reported as hints; releasing the reset is
  * `ipctool decoder --release-reset`, never part of the default report.
  *
+ * The default report only reads: it neither selects a register bank, nor
+ * sends a 2-byte register address (a register write to a 1-byte-register
+ * device), nor bit-bangs GPIO. What needs any of that is left to
+ * `ipctool decoder`, and the report says which bus or chip it left.
+ *
  * The identification follows how the Xiongmai DVR application tells the
  * chips apart: the same addresses, ID registers and values, in its order.
  */
@@ -49,8 +54,12 @@ struct dbus {
               uint8_t *val);
     int (*wr)(dbus_t *b, uint8_t addr, uint8_t reg, uint8_t val);
     bb_i2c_t bb;
-    int answered; /* addresses that gave anything back */
+    int answered;     /* addresses that gave anything back */
+    const char *skip; /* listed, but not probed, for this reason */
 };
+
+/* Whether the probes may write: `ipctool decoder` yes, the report never. */
+static bool writes_ok;
 
 static int i2cdev_rd(dbus_t *b, uint8_t addr, const uint8_t *reg, int reglen,
                      uint8_t *val) {
@@ -173,23 +182,37 @@ static bool module_loaded(const char *needle) {
     return found;
 }
 
+/* True when the bus is to be listed: probed, or with b->skip saying why
+ * not. Everything before the last check only reads. */
 static bool bb_open(dbus_t *b) {
     if (chip_generation != HISI_3520D || !access(GPIOI2C_DEV, F_OK) ||
         module_loaded("gpioi2c"))
         return false;
-    uint32_t sda = 1, scl = 1;
-    mem_reg(H3520D_MUX_SDA, &sda, OP_READ);
-    mem_reg(H3520D_MUX_SCL, &scl, OP_READ);
+    snprintf(b->name, sizeof b->name, "gpio GPIO1_6/GPIO1_7");
+    uint32_t sda, scl;
+    if (!mem_reg(H3520D_MUX_SDA, &sda, OP_READ) ||
+        !mem_reg(H3520D_MUX_SCL, &scl, OP_READ)) {
+        b->skip = "not probed: pad mux not readable through /dev/mem";
+        return true;
+    }
     if ((sda & 3) || (scl & 3)) /* hardware I2C there: an i2c-dev bus */
         return false;
-    mem_reg(H3520D_GPIO_DIR, &bb_saved_dir, OP_READ);
-    mem_reg(H3520D_GPIO1 + ((BB_SDA | BB_SCL) << 2), &bb_saved_data, OP_READ);
-    snprintf(b->name, sizeof b->name, "gpio GPIO1_6/GPIO1_7");
+    if (!mem_reg(H3520D_GPIO_DIR, &bb_saved_dir, OP_READ) ||
+        !mem_reg(H3520D_GPIO1 + ((BB_SDA | BB_SCL) << 2), &bb_saved_data,
+                 OP_READ)) {
+        b->skip = "not probed: GPIO1 not readable through /dev/mem";
+        return true;
+    }
+    if (!writes_ok) {
+        b->skip = "not probed: bit-banging drives GPIO1_6/GPIO1_7; "
+                  "`ipctool decoder` does";
+        return true;
+    }
     b->tells_nack = b->reg16 = true;
     b->rd = bb_rd;
     b->wr = bb_wr;
-    b->bb = (bb_i2c_t){NULL, bb_sda, bb_scl, bb_sda_release, bb_sda_get,
-                       bb_delay};
+    b->bb =
+        (bb_i2c_t){NULL, bb_sda, bb_scl, bb_sda_release, bb_sda_get, bb_delay};
     return true;
 }
 
@@ -199,8 +222,7 @@ static void bb_close(void) {
     dir = (dir & ~(BB_SDA | BB_SCL)) | (bb_saved_dir & (BB_SDA | BB_SCL));
     mem_reg(H3520D_GPIO_DIR, &dir, OP_WRITE);
     /* after the direction: only an output keeps a written level */
-    mem_reg(H3520D_GPIO1 + ((BB_SDA | BB_SCL) << 2), &bb_saved_data,
-            OP_WRITE);
+    mem_reg(H3520D_GPIO1 + ((BB_SDA | BB_SCL) << 2), &bb_saved_data, OP_WRITE);
 }
 
 /* ---- identification ---------------------------------------------------- */
@@ -212,8 +234,7 @@ static int rd8(dbus_t *b, uint8_t addr, uint8_t reg, uint8_t *val) {
 /* The chip ID is 0xF4 and the revision 0xF5, in bank 0 for the NVP61xx and
  * bank 1 for the NVP1918 family and the NVP6114; banks are selected by
  * writing 0xFF. Checked in the order the vendor application checks them. */
-static const char *nvp_model(int id0, int rev0, int id1, int rev1,
-                             int *bank) {
+static const char *nvp_model(int id0, int rev0, int id1, int rev1, int *bank) {
     *bank = 1;
     if (id1 == 0x80 && (rev1 == 0x00 || rev1 == 0x80))
         return "NVP1918";
@@ -274,15 +295,20 @@ static bool probe_nvp(dbus_t *b, uint8_t a, cJSON *chips) {
         return false;
     int bank;
     const char *model = NULL;
-    bool restored = true;
+    bool restored = true, paged = false;
     /* Already on bank 0 with an ID there (as a driver leaves an NVP61xx):
      * identified without writing anything. */
     if (page == 0 && !rd8(b, a, 0xf4, &id0) && !rd8(b, a, 0xf5, &rev0)) {
         model = nvp_model(id0, rev0, -1, -1, &bank);
-        if (!model)
-            id0 = rev0 = 0xff;
+        if (!model && writes_ok)
+            id0 = rev0 = 0xff; /* read again below, after selecting it */
+    } else if (page == 1 && !writes_ok && !rd8(b, a, 0xf4, &id1) &&
+               !rd8(b, a, 0xf5, &rev1)) {
+        /* Left on bank 1, as an NVP1918's driver does: the same, read only */
+        model = nvp_model(-1, -1, id1, rev1, &bank);
     }
-    if (!model) {
+    if (!model && writes_ok) {
+        paged = true;
         /* A failed page write leaves that bank's IDs unread (0xff), so
          * nothing is read from a bank that was not selected. */
         if (!b->wr(b, a, 0xff, 1) && rd8(b, a, 0xf4, &id1) == 0)
@@ -295,13 +321,29 @@ static bool probe_nvp(dbus_t *b, uint8_t a, cJSON *chips) {
     bool loss_read = false;
     if (nvp6134) /* bank 0 is selected: either path above ends there */
         loss_read = !rd8(b, a, 0xa8, &loss); /* video loss, a bit per input */
-    if (page != 0)
+    if (paged && page != 0)
         restored = !b->wr(b, a, 0xff, page);
 
-    bool blank = id0 == 0xff && rev0 == 0xff && id1 == 0xff && rev1 == 0xff;
+    bool blank = page == 0xff && id0 == 0xff && rev0 == 0xff && id1 == 0xff &&
+                 rev1 == 0xff;
     if (blank && !b->tells_nack)
         return false; /* gpioi2c: nothing there */
     b->answered++;
+    if (!model && !writes_ok) {
+        /* Telling it apart means selecting a bank: a write */
+        char raw[16];
+        snprintf(raw, sizeof raw, "0x%02x", page);
+        unknown_entry(b, a, chips, "page", raw);
+        cJSON *j_inner =
+            cJSON_GetArrayItem(chips, cJSON_GetArraySize(chips) - 1);
+        if (page <= 1) {
+            snprintf(raw, sizeof raw, "0x%02x 0x%02x", page ? id1 : id0,
+                     page ? rev1 : rev0);
+            ADD_PARAM("f4_f5", raw);
+        }
+        ADD_PARAM("identify_with", "ipctool decoder (selects a register bank)");
+        return true;
+    }
     if (!model) {
         char raw[64];
         snprintf(raw, sizeof raw, "0x%02x 0x%02x / 0x%02x 0x%02x", id0, rev0,
@@ -338,15 +380,17 @@ static bool probe_nvp(dbus_t *b, uint8_t a, cJSON *chips) {
 }
 
 /* TechPoint keeps its part number in 0xFE/0xFF: 0x28 0x23 is a TP2823.
- * 1: a TechPoint; 0: something else answered, its bytes in raw; -1: no
- * answer. */
-static int probe_techpoint(dbus_t *b, uint8_t a, cJSON *chips,
-                           uint8_t raw[2]) {
-    uint8_t rev = 0;
-    raw[0] = raw[1] = 0xff;
-    if (rd8(b, a, 0xfe, &raw[0]) || rd8(b, a, 0xff, &raw[1]))
+ * 1: a TechPoint; 0: something else answered, its bytes in raw (-1 for one
+ * that could not be read); -1: no answer. */
+static int probe_techpoint(dbus_t *b, uint8_t a, cJSON *chips, int raw[2]) {
+    uint8_t v, rev = 0;
+    raw[0] = raw[1] = -1;
+    if (rd8(b, a, 0xfe, &v))
         return -1;
-    if (raw[0] != 0x28)
+    raw[0] = v;
+    if (!rd8(b, a, 0xff, &v))
+        raw[1] = v;
+    if (raw[0] != 0x28 || raw[1] < 0)
         return 0;
     rd8(b, a, 0xfd, &rev);
     b->answered++;
@@ -360,15 +404,22 @@ static int probe_techpoint(dbus_t *b, uint8_t a, cJSON *chips,
 
 /* Conexant's CX2684x: 2-byte register addresses, ID in 0x0200/0x0201. Only
  * tried where a missing acknowledge is seen, so that the 2-byte address is
- * never written to whatever else might sit there unannounced. */
+ * never written to whatever else might sit there unannounced; and never by
+ * the report, since to a 1-byte-register device it is a register write. */
 static bool probe_cx2684x(dbus_t *b, uint8_t a, cJSON *chips) {
-    if (!b->tells_nack || !b->reg16)
+    if (!writes_ok || !b->tells_nack || !b->reg16)
         return false;
     uint8_t r0[2] = {0x02, 0x00}, r1[2] = {0x02, 0x01}, lo, hi;
-    if (b->rd(b, a, r0, 2, &lo) || b->rd(b, a, r1, 2, &hi))
+    if (b->rd(b, a, r0, 2, &lo))
         return false;
-    unsigned id = (unsigned)hi << 8 | lo;
     b->answered++;
+    if (b->rd(b, a, r1, 2, &hi)) {
+        char raw[32];
+        snprintf(raw, sizeof raw, "0x%02x, 0x0201 unreadable", lo);
+        unknown_entry(b, a, chips, "reg_0200_0201", raw);
+        return true;
+    }
+    unsigned id = (unsigned)hi << 8 | lo;
     if (id != 0x6844 && id != 0x6848) {
         char raw[16];
         snprintf(raw, sizeof raw, "0x%04x", id);
@@ -387,7 +438,7 @@ static void probe_bus(dbus_t *b, cJSON *chips) {
     for (size_t i = 0; i < ARRCNT(nvp); i++)
         probe_nvp(b, nvp[i], chips);
     for (size_t i = 0; i < ARRCNT(tp); i++) {
-        uint8_t raw[2];
+        int raw[2];
         int tp_found = probe_techpoint(b, tp[i], chips, raw);
         if (tp_found == 1)
             continue;
@@ -395,10 +446,14 @@ static void probe_bus(dbus_t *b, cJSON *chips) {
         if (tp[i] == 0x88 && probe_cx2684x(b, tp[i], chips))
             continue;
         /* gpioi2c reads an absent chip as 0xff */
-        bool blank = raw[0] == 0xff && raw[1] == 0xff;
+        bool blank = raw[0] == 0xff && (raw[1] == 0xff || raw[1] < 0);
         if (tp_found == 0 && (b->tells_nack || !blank)) {
-            char bytes[16];
-            snprintf(bytes, sizeof bytes, "0x%02x 0x%02x", raw[0], raw[1]);
+            char bytes[32];
+            if (raw[1] < 0)
+                snprintf(bytes, sizeof bytes, "0x%02x, 0xff unreadable",
+                         raw[0]);
+            else
+                snprintf(bytes, sizeof bytes, "0x%02x 0x%02x", raw[0], raw[1]);
             b->answered++;
             unknown_entry(b, tp[i], chips, "reg_fe_ff", bytes);
         }
@@ -411,23 +466,36 @@ static void probe_bus(dbus_t *b, cJSON *chips) {
 #define H3520D_PERI_CRG11 0x2003002C /* bits 19:18: VI_ADC_CLK 54/27/24 MHz */
 /* muxctrl_reg48: 0 GPIO1_2, 1 TEMPER_DQ */
 #define H3520D_MUX_GPIO1_2 0x200F00C0
-#define XM_RESET_BIT (1u << 2)        /* GPIO1_2 */
+#define XM_RESET_BIT (1u << 2) /* GPIO1_2 */
 
 static void board_hints(cJSON *root) {
+    /* Only what was read is reported: /dev/mem can be refused */
     if (chip_generation == HISI_3520D) {
-        uint32_t crg = 0, mux = 0, dir = 0, lvl = 0;
-        mem_reg(H3520D_PERI_CRG11, &crg, OP_READ);
-        unsigned sel = crg >> 18 & 3;
+        uint32_t crg, mux, dir, lvl;
         cJSON *j_inner = root;
-        ADD_PARAM_NUM("vi_adc_clock_mhz", sel == 0 ? 54 : sel == 1 ? 27 : 24);
-        mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_READ);
-        mem_reg(H3520D_GPIO_DIR, &dir, OP_READ);
-        mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_READ);
+        if (mem_reg(H3520D_PERI_CRG11, &crg, OP_READ)) {
+            unsigned sel = crg >> 18 & 3;
+            ADD_PARAM_NUM("vi_adc_clock_mhz", sel == 0   ? 54
+                                              : sel == 1 ? 27
+                                                         : 24);
+        }
         j_inner = cJSON_CreateObject();
         ADD_PARAM("pin", "GPIO1_2");
-        ADD_PARAM("function", mux & 1 ? "TEMPER_DQ" : "GPIO");
-        ADD_PARAM("direction", dir & XM_RESET_BIT ? "out" : "in");
-        ADD_PARAM("level", lvl ? "high" : "low");
+        bool any = false;
+        if (mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_READ)) {
+            ADD_PARAM("function", mux & 1 ? "TEMPER_DQ" : "GPIO");
+            any = true;
+        }
+        if (mem_reg(H3520D_GPIO_DIR, &dir, OP_READ)) {
+            ADD_PARAM("direction", dir & XM_RESET_BIT ? "out" : "in");
+            any = true;
+        }
+        if (mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_READ)) {
+            ADD_PARAM("level", lvl ? "high" : "low");
+            any = true;
+        }
+        if (!any)
+            ADD_PARAM("state", "not readable through /dev/mem");
         cJSON_AddItemToObject(root, "xiongmai_reset", j_inner);
     }
     FILE *f = fopen(proc_modules, "r");
@@ -435,8 +503,8 @@ static void board_hints(cJSON *root) {
         return;
     cJSON *mods = cJSON_CreateArray();
     char line[256];
-    static const char *const known[] = {"nvp", "tp28", "tw28", "cx2",
-                                        "gpioi2c", "fvideo"};
+    static const char *const known[] = {"nvp", "tp28",    "tw28",
+                                        "cx2", "gpioi2c", "fvideo"};
     while (fgets(line, sizeof line, f)) {
         char name[64];
         if (sscanf(line, "%63s", name) != 1)
@@ -466,8 +534,11 @@ static int open_buses(dbus_t *buses) {
         int fd = open(dev, O_RDWR);
         if (fd < 0)
             continue;
-        buses[n] = (dbus_t){.fd = fd, .tells_nack = true, .reg16 = true,
-                            .rd = i2cdev_rd, .wr = i2cdev_wr};
+        buses[n] = (dbus_t){.fd = fd,
+                            .tells_nack = true,
+                            .reg16 = true,
+                            .rd = i2cdev_rd,
+                            .wr = i2cdev_wr};
         snprintf(buses[n].name, sizeof buses[n].name, "i2c-%d", i);
         n++;
     }
@@ -492,7 +563,7 @@ static void close_buses(dbus_t *buses, int n) {
     for (int i = 0; i < n; i++)
         if (buses[i].fd >= 0)
             close(buses[i].fd);
-        else
+        else if (!buses[i].skip)
             bb_close();
 }
 
@@ -501,50 +572,91 @@ static int scan(cJSON *chips, cJSON *bus_list) {
     dbus_t buses[MAX_BUSES];
     int n = open_buses_fn(buses), answered = 0;
     for (int i = 0; i < n; i++) {
-        probe_bus(&buses[i], chips);
         cJSON *j_inner = cJSON_CreateObject();
         ADD_PARAM("name", buses[i].name);
+        cJSON_AddItemToArray(bus_list, j_inner);
+        if (buses[i].skip) {
+            ADD_PARAM("state", buses[i].skip);
+            continue;
+        }
+        probe_bus(&buses[i], chips);
         if (!buses[i].answered)
-            ADD_PARAM("state", "silent: nothing answered at 0x60-0x66, "
-                               "0x88-0x8e");
+            ADD_PARAM("state", writes_ok
+                                   ? "silent: nothing answered at 0x60-0x66, "
+                                     "0x88-0x8e"
+                                   : "silent: nothing answered at 0x60-0x66, "
+                                     "0x88-0x8a (0x8e: `ipctool decoder`)");
         else
             answered++;
-        cJSON_AddItemToArray(bus_list, j_inner);
     }
     close_buses(buses, n);
     return answered;
 }
 
+/* Put back what release_reset() changed: level, direction, function. */
+static void restore_reset(int changed, uint32_t mux, uint32_t dir,
+                          uint32_t lvl) {
+    if (changed >= 3)
+        mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_WRITE);
+    if (changed >= 2)
+        mem_reg(H3520D_GPIO_DIR, &dir, OP_WRITE);
+    if (changed >= 1)
+        mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_WRITE);
+}
+
 /* Release the reset a Xiongmai Hi3520DV200 board holds its decoder in, as
  * its vendor driver does at load. When nothing answers then either, the pin
- * gets back its level, direction and function, in that order. */
-static bool release_reset_and_scan(cJSON *chips, cJSON *bus_list,
-                                   cJSON *root) {
+ * gets back its level, direction and function, in that order. A release
+ * is claimed only when the pin reads back driven high; otherwise what was
+ * changed is put back and the failure is reported instead of a rescan. */
+static bool release_reset_and_scan(cJSON *chips, cJSON *bus_list, cJSON *root) {
     if (chip_generation != HISI_3520D)
         return false;
-    uint32_t mux = 0, dir = 0, lvl = 0, v;
-    mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_READ);
-    mem_reg(H3520D_GPIO_DIR, &dir, OP_READ);
-    mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_READ);
+    cJSON *j_inner = root;
+    uint32_t mux, dir, lvl, v;
+    if (!mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_READ) ||
+        !mem_reg(H3520D_GPIO_DIR, &dir, OP_READ) ||
+        !mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_READ)) {
+        ADD_PARAM("reset_release_failed",
+                  "GPIO1_2 not readable through /dev/mem; nothing changed");
+        return false;
+    }
+    int changed = 0;
     v = 0;
-    mem_reg(H3520D_MUX_GPIO1_2, &v, OP_WRITE);
-    v = dir | XM_RESET_BIT; /* an output first: see pl061_line() */
-    mem_reg(H3520D_GPIO_DIR, &v, OP_WRITE);
-    v = 0xff;
-    mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &v, OP_WRITE);
+    if (mem_reg(H3520D_MUX_GPIO1_2, &v, OP_WRITE)) {
+        changed = 1;
+        v = dir | XM_RESET_BIT; /* an output first: see pl061_line() */
+        if (mem_reg(H3520D_GPIO_DIR, &v, OP_WRITE)) {
+            changed = 2;
+            v = 0xff;
+            if (mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &v, OP_WRITE))
+                changed = 3;
+        }
+    }
+    uint32_t mux_now, dir_now, lvl_now;
+    bool driven_high =
+        changed == 3 && mem_reg(H3520D_MUX_GPIO1_2, &mux_now, OP_READ) &&
+        !(mux_now & 1) && mem_reg(H3520D_GPIO_DIR, &dir_now, OP_READ) &&
+        (dir_now & XM_RESET_BIT) &&
+        mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl_now, OP_READ) &&
+        (lvl_now & XM_RESET_BIT);
+    if (!driven_high) {
+        restore_reset(changed, mux, dir, lvl);
+        ADD_PARAM("reset_release_failed",
+                  "GPIO1_2 did not read back as a GPIO output driven high; "
+                  "put back");
+        return false;
+    }
     usleep(200 * 1000);
 
     cJSON_DeleteItemFromObject(root, "buses");
     bus_list = cJSON_CreateArray();
     cJSON_AddItemToObject(root, "buses", bus_list);
     if (scan(chips, bus_list)) {
-        cJSON *j_inner = root;
         ADD_PARAM("reset_released", "GPIO1_2 by ipctool");
         return true;
     }
-    mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_WRITE);
-    mem_reg(H3520D_GPIO_DIR, &dir, OP_WRITE);
-    mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_WRITE);
+    restore_reset(changed, mux, dir, lvl);
     return false;
 }
 
@@ -563,16 +675,17 @@ bool soc_has_analog_vi(void) {
     return false;
 }
 
-static cJSON *run(bool release) {
+static cJSON *run(bool may_write, bool release) {
+    writes_ok = may_write;
     cJSON *root = cJSON_CreateObject();
     cJSON *chips = cJSON_CreateArray(), *bus_list = cJSON_CreateArray();
     cJSON_AddItemToObject(root, "chips", chips);
     cJSON_AddItemToObject(root, "buses", bus_list);
-    if (!scan(chips, bus_list) && release)
+    if (!scan(chips, bus_list) && release && may_write)
         release_reset_and_scan(chips, bus_list, root);
     board_hints(root);
     if (!cJSON_GetArraySize(chips) && !cJSON_GetArraySize(bus_list) &&
-        !cJSON_GetObjectItem(root, "vi_adc_clock_mhz")) {
+        !cJSON_GetObjectItem(root, "xiongmai_reset")) {
         cJSON_Delete(root);
         return NULL;
     }
@@ -582,7 +695,7 @@ static cJSON *run(bool release) {
 cJSON *detect_video_decoders(void) {
     if (!soc_has_analog_vi())
         return NULL;
-    return run(false);
+    return run(false, false); /* the report: reads only */
 }
 
 int decoder_cmd(int argc, char **argv) {
@@ -595,7 +708,11 @@ int decoder_cmd(int argc, char **argv) {
         else {
             fprintf(stderr,
                     "Usage: ipctool decoder [--release-reset] [--json]\n"
-                    "  Find the analog video decoders of a DVR board.\n"
+                    "  Find the analog video decoders of a DVR board. Unlike "
+                    "the report,\n"
+                    "  this selects decoder register banks (put back after) "
+                    "and may bit-bang\n"
+                    "  GPIO1_6/GPIO1_7 on a Hi3520DV200.\n"
                     "  --release-reset  on a Xiongmai Hi3520DV200 board, "
                     "release the decoder's\n"
                     "                   reset (GPIO1_2) when nothing answers; "
@@ -607,7 +724,7 @@ int decoder_cmd(int argc, char **argv) {
         fprintf(stderr, "Unknown SoC\n");
         return EXIT_FAILURE;
     }
-    cJSON *root = run(release);
+    cJSON *root = run(true, release);
     if (!root) {
         puts("no decoder bus found");
         return EXIT_SUCCESS;

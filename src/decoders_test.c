@@ -64,6 +64,8 @@ static int fake_rd(dbus_t *b, uint8_t addr, const uint8_t *reg, int reglen,
     }
     if (reglen != 1) {
         on_bus->reg16_reads++;
+        if (on_bus->fail_rd == 0x200 + reg[1])
+            return -1;
         if (!on_bus->id16 || reg[0] != 0x02 || reg[1] > 1)
             return -1;
         *val = reg[1] ? on_bus->id16 >> 8 : on_bus->id16 & 0xff;
@@ -85,8 +87,11 @@ static int fake_wr(dbus_t *b, uint8_t addr, uint8_t reg, uint8_t val) {
 }
 
 static dbus_t fake_bus(bool tells_nack) {
-    dbus_t b = {.fd = 3, .tells_nack = tells_nack, .reg16 = tells_nack,
-                .rd = fake_rd, .wr = fake_wr};
+    dbus_t b = {.fd = 3,
+                .tells_nack = tells_nack,
+                .reg16 = tells_nack,
+                .rd = fake_rd,
+                .wr = fake_wr};
     snprintf(b.name, sizeof b.name, tells_nack ? "i2c-0" : "gpioi2c");
     return b;
 }
@@ -127,6 +132,7 @@ static void set_modules(const char *text) {
 
 static void test_probe(void) {
     puts("probe through a scripted bus");
+    writes_ok = true; /* `ipctool decoder` */
     set_modules("");
     chipmodel_t c;
     nvp6134c(&c, 0x60, 0x0e); /* input 1 has a camera */
@@ -268,12 +274,120 @@ static void test_probe(void) {
     CHECK(!strcmp(str(e, "model"), "unknown"));
     CHECK(!strcmp(str(e, "reg_0200_0201"), "0x1234"));
     cJSON_Delete(chips);
+
+    puts("a Conexant whose second ID read fails still answered");
+    tp.fail_rd = 0x201;
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(b.answered == 1);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "unknown"));
+    CHECK(!strcmp(str(e, "reg_0200_0201"), "0x34, 0x0201 unreadable"));
+    cJSON_Delete(chips);
+
+    puts("a TechPoint whose 0xff read fails still answered");
+    memset(&tp, 0, sizeof tp);
+    tp.addr = 0x8a;
+    tp.fail_wr_val = -1;
+    tp.fail_rd = 0xff;
+    tp.bank[0][0xfe] = 0x28;
+    on_bus = &tp;
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(b.answered == 1);
+    CHECK(cJSON_GetArraySize(chips) == 1);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "unknown"));
+    CHECK(!strcmp(str(e, "reg_fe_ff"), "0x28, 0xff unreadable"));
+    cJSON_Delete(chips);
+    on_bus = NULL;
+}
+
+/* ---- the report: reads only -------------------------------------------- */
+
+static void test_report_reads_only(void) {
+    puts("report: an NVP on another page is listed, not paged");
+    writes_ok = false;
+    chipmodel_t c;
+    nvp6134c(&c, 0x60, 0x0e); /* page 0x05 */
+    on_bus = &c;
+    dbus_t b = fake_bus(true);
+    cJSON *chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(c.writes == 0 && c.reg16_reads == 0);
+    CHECK(c.page == 0x05);
+    CHECK(b.answered == 1);
+    cJSON *e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "unknown"));
+    CHECK(!strcmp(str(e, "page"), "0x05"));
+    CHECK(*str(e, "identify_with") != '\0');
+    cJSON_Delete(chips);
+
+    puts("report: the same on gpioi2c, where an absent chip reads 0xff");
+    b = fake_bus(false);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(c.writes == 0 && b.answered == 1);
+    cJSON_Delete(chips);
+
+    puts("report: an NVP61xx on bank 0 is still named");
+    nvp6134c(&c, 0x60, 0x0e);
+    c.page = 0;
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "NVP6134C"));
+    CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(e, "inputs_with_signal")) ==
+          1);
+    CHECK(c.writes == 0 && c.reg16_reads == 0);
+    cJSON_Delete(chips);
+
+    puts("report: an NVP1918 left on bank 1 is named");
+    nvp6134c(&c, 0x62, 0);
+    c.page = 1;
+    c.bank[1][0xf4] = 0x80;
+    c.bank[1][0xf5] = 0x80;
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "model"), "NVP1918"));
+    CHECK(c.writes == 0);
+    cJSON_Delete(chips);
+
+    puts("report: no 2-byte register address, even to an unknown at 0x88");
+    chipmodel_t tp;
+    memset(&tp, 0, sizeof tp);
+    tp.addr = 0x88;
+    tp.fail_rd = tp.fail_wr_val = -1;
+    tp.bank[0][0xfe] = 0x12;
+    tp.page = 0x34;
+    tp.id16 = 0x6848;
+    on_bus = &tp;
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(tp.reg16_reads == 0 && tp.writes == 0);
+    CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "reg_fe_ff"), "0x12 0x34"));
+    cJSON_Delete(chips);
+    tp.addr = 0x8e; /* a CX2684x is left to `ipctool decoder` */
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(tp.reg16_reads == 0 && cJSON_GetArraySize(chips) == 0);
+    cJSON_Delete(chips);
     on_bus = NULL;
 }
 
 /* ---- the bit-banged bus: GPIO1 registers, open-drain lines, a slave ---- */
 
 static uint32_t gpio_dir, gpio_data, mux_sda, mux_scl, mux48, crg11;
+static int mem_writes;         /* every register write, for the report checks */
+static int mem_denied;         /* /dev/mem refused: every access fails */
+static int mem_write_denied;   /* reads work, writes fail */
+static uint32_t mem_deny_from; /* with mem_denied: only from this address */
 static chipmodel_t *slave_chip;
 static int reset_gated; /* the slave answers only with GPIO1_2 driven high */
 
@@ -284,11 +398,11 @@ static chipmodel_t *slave(void) {
 }
 
 static struct {
-    int sda_low; /* the slave pulls SDA low */
+    int sda_low;  /* the slave pulls SDA low */
     int sda, scl; /* the lines as last seen */
     int bit;      /* bits clocked in this byte; 9 = the acknowledge */
     uint8_t shift;
-    int byte;  /* bytes since START */
+    int byte; /* bytes since START */
     int addressed, reading, tx_bit;
     uint8_t ptr, txbyte;
 } sl;
@@ -351,6 +465,12 @@ static void slave_edge(void) {
 
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     uint32_t *r = NULL;
+    if (mem_denied && addr >= mem_deny_from)
+        return false;
+    if (op == OP_WRITE && mem_write_denied)
+        return false;
+    if (op == OP_WRITE)
+        mem_writes++;
     if (addr == H3520D_GPIO_DIR)
         r = &gpio_dir;
     else if (addr == H3520D_MUX_SDA)
@@ -399,6 +519,7 @@ static int bb_only(dbus_t *buses) {
 
 static void test_bitbang(void) {
     puts("bit-banged GPIO1_6/GPIO1_7, an NVP6134C on the lines");
+    writes_ok = true; /* `ipctool decoder` */
     chip_generation = HISI_3520D;
     gpio_dir = 0x04; /* GPIO1_2 an output, the I2C pins inputs */
     gpio_data = 0;
@@ -412,9 +533,10 @@ static void test_bitbang(void) {
     cJSON *chips = cJSON_CreateArray(), *buses = cJSON_CreateArray();
     CHECK(scan(chips, buses) == 1);
     CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "model"), "NVP6134C"));
-    CHECK(!strcmp(str(cJSON_GetObjectItem(cJSON_GetArrayItem(chips, 0),
-                                          "control"), "bus"),
-                  "gpio GPIO1_6/GPIO1_7"));
+    CHECK(!strcmp(
+        str(cJSON_GetObjectItem(cJSON_GetArrayItem(chips, 0), "control"),
+            "bus"),
+        "gpio GPIO1_6/GPIO1_7"));
     CHECK(c.page == 0x05);
     CHECK(gpio_dir == 0x04); /* the I2C pins inputs again */
     cJSON_Delete(chips);
@@ -447,20 +569,20 @@ static void test_bitbang(void) {
     c.bank[0][0xf4] = 0x42; /* not a known ID */
     slave_chip = &c;
     mux48 = 1, gpio_dir = 0x04, gpio_data = 0;
-    cJSON *r0 = run(true);
-    CHECK(!strcmp(str(cJSON_GetArrayItem(cJSON_GetObjectItem(r0, "chips"), 0),
-                      "model"),
-                  "unknown"));
+    cJSON *r0 = run(true, true);
+    CHECK(!strcmp(
+        str(cJSON_GetArrayItem(cJSON_GetObjectItem(r0, "chips"), 0), "model"),
+        "unknown"));
     CHECK(cJSON_GetObjectItem(r0, "reset_released") == NULL);
     CHECK(mux48 == 1 && !(gpio_data & 0x04));
     cJSON_Delete(r0);
 
     puts("--release-reset with nothing behind it puts GPIO1_2 back");
     slave_chip = NULL;
-    mux48 = 1;        /* TEMPER_DQ */
-    gpio_dir = 0x04;  /* an output */
-    gpio_data = 0;    /* driven low */
-    cJSON *root = run(true);
+    mux48 = 1;       /* TEMPER_DQ */
+    gpio_dir = 0x04; /* an output */
+    gpio_data = 0;   /* driven low */
+    cJSON *root = run(true, true);
     CHECK(root != NULL);
     CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(root, "chips")) == 0);
     CHECK(mux48 == 1 && (gpio_dir & 0x04) && !(gpio_data & 0x04));
@@ -478,18 +600,115 @@ static void test_bitbang(void) {
     slave_chip = &c;
     reset_gated = 1;
     mux48 = 1, gpio_dir = 0, gpio_data = 0; /* TEMPER_DQ, an input, low */
-    root = run(false);
+    root = run(true, false);
     CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(root, "chips")) == 0);
     CHECK(mux48 == 1 && gpio_dir == 0); /* the default run touches nothing */
     cJSON_Delete(root);
     crg11 = 1u << 18; /* 27 MHz */
-    root = run(true);
+    root = run(true, true);
     CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(root, "chips")) == 1);
     CHECK(cJSON_GetObjectItem(root, "reset_released") != NULL);
     CHECK(mux48 == 0 && (gpio_dir & 0x04) && (gpio_data & 0x04));
     CHECK(cJSON_GetObjectItem(root, "vi_adc_clock_mhz")->valueint == 27);
     cJSON_Delete(root);
     reset_gated = 0;
+    open_buses_fn = open_buses;
+}
+
+/* the bit-banged bus and a scripted i2c-dev bus, as the report sees them */
+static chipmodel_t *i2c_chip;
+static int bb_and_i2c(dbus_t *buses) {
+    int n = 0;
+    on_bus = i2c_chip;
+    buses[n++] = fake_bus(true);
+    buses[n] = (dbus_t){.fd = -1};
+    if (bb_open(&buses[n]))
+        n++;
+    return n;
+}
+
+static void test_report_touches_nothing(void) {
+    puts("the report on a Hi3520DV200: no register, GPIO or I2C write");
+    chip_generation = HISI_3520D;
+    set_modules("");
+    memset(&sl, 0, sizeof sl);
+    sl.sda = sl.scl = 1;
+    chipmodel_t bbchip, i2c;
+    nvp6134c(&bbchip, 0x60, 0x0e); /* on the GPIO lines */
+    slave_chip = &bbchip;
+    nvp6134c(&i2c, 0x62, 0x0e); /* on i2c-0, page 0x05 */
+    i2c_chip = &i2c;
+    open_buses_fn = bb_and_i2c;
+    mux48 = 1, gpio_dir = 0, gpio_data = 0, crg11 = 0;
+    mem_writes = 0;
+    cJSON *root = detect_video_decoders();
+    CHECK(root != NULL);
+    CHECK(mem_writes == 0);
+    CHECK(i2c.writes == 0 && i2c.reg16_reads == 0 && i2c.page == 0x05);
+    CHECK(bbchip.writes == 0 && bbchip.page == 0x05);
+    CHECK(mux48 == 1 && gpio_dir == 0 && gpio_data == 0);
+    cJSON *bl = cJSON_GetObjectItem(root, "buses");
+    CHECK(cJSON_GetArraySize(bl) == 2);
+    CHECK(strstr(str(cJSON_GetArrayItem(bl, 1), "state"), "not probed") !=
+          NULL);
+    CHECK(cJSON_GetObjectItem(root, "reset_released") == NULL);
+    cJSON_Delete(root);
+
+    puts("`ipctool decoder` on the same board does probe the GPIO lines");
+    root = run(true, false);
+    CHECK(mem_writes > 0);
+    CHECK(gpio_dir == 0 && mux48 == 1); /* and puts them back */
+    cJSON_Delete(root);
+
+    puts("/dev/mem refused: no invented clock or reset state, no silent bus");
+    mem_denied = 1, mem_deny_from = 0;
+    root = detect_video_decoders();
+    CHECK(cJSON_GetObjectItem(root, "vi_adc_clock_mhz") == NULL);
+    cJSON *rst = cJSON_GetObjectItem(root, "xiongmai_reset");
+    CHECK(cJSON_GetObjectItem(rst, "level") == NULL &&
+          cJSON_GetObjectItem(rst, "function") == NULL);
+    CHECK(strstr(str(rst, "state"), "not readable") != NULL);
+    bl = cJSON_GetObjectItem(root, "buses");
+    CHECK(strstr(str(cJSON_GetArrayItem(bl, 1), "state"), "not readable") !=
+          NULL);
+    cJSON_Delete(root);
+
+    puts("GPIO1 refused, the pad mux readable: listed as not probed");
+    mem_deny_from = H3520D_GPIO1; /* the mux and CRG lie below it */
+    root = run(true, false);
+    bl = cJSON_GetObjectItem(root, "buses");
+    CHECK(strstr(str(cJSON_GetArrayItem(bl, 1), "state"), "GPIO1 not "
+                                                          "readable") != NULL);
+    CHECK(cJSON_GetObjectItem(root, "vi_adc_clock_mhz") != NULL);
+    cJSON_Delete(root);
+    mem_denied = 0;
+
+    puts("--release-reset whose writes are refused claims nothing");
+    i2c_chip = NULL;
+    slave_chip = &bbchip;
+    nvp6134c(&bbchip, 0x60, 0x0e);
+    reset_gated = 1;
+    mux48 = 1, gpio_dir = 0, gpio_data = 0;
+    /* a bus with no bit-banging: the GPIO lines cannot be driven either */
+    mem_write_denied = 1;
+    root = run(true, true);
+    CHECK(cJSON_GetObjectItem(root, "reset_released") == NULL);
+    CHECK(cJSON_GetObjectItem(root, "reset_release_failed") != NULL);
+    CHECK(mux48 == 1 && gpio_dir == 0 && gpio_data == 0);
+    cJSON_Delete(root);
+    mem_write_denied = 0;
+
+    puts("--release-reset with GPIO1 unreadable changes nothing");
+    mem_denied = 1, mem_deny_from = H3520D_GPIO1;
+    mem_writes = 0;
+    root = run(true, true);
+    CHECK(cJSON_GetObjectItem(root, "reset_released") == NULL);
+    CHECK(strstr(str(root, "reset_release_failed"), "nothing changed") != NULL);
+    CHECK(mem_writes == 0 && mux48 == 1);
+    cJSON_Delete(root);
+    mem_denied = 0;
+    reset_gated = 0;
+    slave_chip = NULL;
     open_buses_fn = open_buses;
 }
 
@@ -501,7 +720,9 @@ int main(void) {
     proc_modules = modules_file;
     test_table();
     test_probe();
+    test_report_reads_only();
     test_bitbang();
+    test_report_touches_nothing();
     unlink(modules_file);
     if (failures) {
         fprintf(stderr, "%d check(s) failed\n", failures);
