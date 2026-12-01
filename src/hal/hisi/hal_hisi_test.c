@@ -560,6 +560,11 @@ int main(void) {
     CHECK(peek(GK7206_CRG_OTP) == 0x286);
     CHECK(writes == 0);
 
+    /* The DVR/NVR dies named without a generation: no register is read. */
+    CHECK(strcmp(get_hisi_chip_id(0x3521A100, 0), "3521AV100") == 0);
+    CHECK(strcmp(get_hisi_chip_id(0x35350100, 0), "3535V100") == 0);
+    CHECK(strcmp(get_hisi_chip_id(0x35360100, 0), "3536V100") == 0);
+
     static const struct {
         uint32_t chip_id, efuse;
         const char *model;
