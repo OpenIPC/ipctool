@@ -147,7 +147,7 @@ set(IPCHW_PADMUX_BACKENDS_ALL src/hal/sstar_padmux.c src/hal/ingenic_padmux.c
 # Same shape and vocabulary as IPCHW_PADMUX above, and "none" is meaningful
 # here too: a SigmaStar or Ingenic consumer drops the HiSilicon HAL entirely.
 # The ipctool executable always carries every generation.
-set(IPCHW_HISI_GENERATIONS v1 v2 v2a v3 v3a v4 v4a v5 3536c 3536d goke7206)
+set(IPCHW_HISI_GENERATIONS v1 v2 v2a v3 v3a v4 v4a v5 3536c 3536d 3520d goke7206)
 
 # The default follows IPCHW_VENDORS, because a consumer that has named its
 # silicon has already answered this question and should not have to answer it
@@ -336,6 +336,10 @@ message(STATUS "libipchw vendor HALs: hisi ${_ipchw_selected}")
 set(IPCTOOL_SRC
     src/backup.c
     src/backup.h
+    src/bitbang_i2c.c
+    src/bitbang_i2c.h
+    src/decoders.c
+    src/decoders.h
     src/jffs2.c
     src/jffs2.h
     src/upgrade_env.c
@@ -573,6 +577,13 @@ if(NOT ONLY_LIBRARY)
   # like the others.
   add_executable(report_test src/report_test.c src/report.c src/cjson/cJSON.c)
   target_include_directories(report_test PRIVATE include src)
+
+  # decoders.c is included, as sensors.c is in sensors_test: the probes and
+  # the bus seam are file-statics. mem_reg() is the test's own model of the
+  # Hi3520DV200's GPIO1 with an I2C slave on the lines.
+  add_executable(decoders_test src/decoders_test.c src/bitbang_i2c.c
+                               src/cjson/cJSON.c src/cjson/cYAML.c)
+  target_include_directories(decoders_test PRIVATE include src)
 
   # How the upload meets a server: a redirect on the headers, an interim
   # 100, a body taken whole, and a connection that stops draining -- against

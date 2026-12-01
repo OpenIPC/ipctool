@@ -821,6 +821,13 @@ void setup_hal_hisi() {
     if (chip_generation == HISI_3536D)
         possible_i2c_addrs = NULL;
 #endif
+#ifdef IPCHW_HISI_3520D
+    /* A DVR die: its video inputs are analog decoders, not image sensors
+     * (decoders.c finds those), and the sensor table's 2-byte register
+     * addresses at 0x60 would be writes to a decoder's 1-byte registers. */
+    if (chip_generation == HISI_3520D)
+        possible_i2c_addrs = NULL;
+#endif
     hal_temperature = hisi_get_temp;
 #ifndef STANDALONE_LIBRARY
     hal_detect_ethernet = hisi_ethdetect;
@@ -1277,6 +1284,9 @@ static const char *get_hisi_chip_id(uint32_t family_id, uint8_t scsysid0) {
         return "3536DV100";
 #endif
     case 0x3520D100:
+#ifdef IPCHW_HISI_3520D
+        chip_generation = HISI_3520D;
+#endif
         return "3520DV200";
     case 0x35210100:
         return "3521V100";

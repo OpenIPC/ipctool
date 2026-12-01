@@ -35,6 +35,7 @@
 #include "report.h"
 #include "sdcard.h"
 #include "sensors.h"
+#include "decoders.h"
 #include "snstool.h"
 #include "tools.h"
 #include "uboot.h"
@@ -140,6 +141,9 @@ void print_usage() {
         "  sensor monitor            poll AE/exposure registers from the\n"
         "                            running sensor every 2s. Supported:\n"
         "                            SC2315E, IMX291, IMX385.\n"
+        "  decoder [--release-reset] [--json]\n"
+        "                            find a DVR's analog video decoders\n"
+        "                            (Nextchip, TechPoint, Conexant)\n"
         "  trace [--skip=usleep] [--output=PATH] <full/path/to/executable> "
         "[program arguments]\n"
         "                            dump original firmware calls and data "
@@ -200,6 +204,7 @@ static cJSON *build_yaml() {
     add_yaml_fragment(root, "ram", detect_ram());
     add_yaml_fragment(root, "firmware", detect_firmare());
     add_yaml_fragment(root, "sensors", detect_sensors_or_hwid());
+    add_yaml_fragment(root, "video_decoders", detect_video_decoders());
     add_yaml_fragment(root, "clocks", clocks_build_json(true));
 
     return root;
@@ -261,6 +266,8 @@ int main(int argc, char *argv[]) {
             return mtd_unlock_cmd();
         else if (!strcmp(argv[optind], "sensor"))
             return snstool_cmd(argc - 1, argv + 1);
+        else if (!strcmp(argv[1], "decoder"))
+            return decoder_cmd(argc - 1, argv + 1);
         else if (!strcmp(argv[1], "clocks") || !strcmp(argv[1], "freq"))
             return clocks_cmd(argc - 1, argv + 1);
         else if (!strcmp(argv[1], "cpubench"))
