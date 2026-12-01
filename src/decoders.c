@@ -259,75 +259,103 @@ static cJSON *chip_entry(const char *vendor, const char *model, dbus_t *b,
     return j_chip;
 }
 
+/* An address that answered with IDs no table knows: reported with its raw
+ * bytes rather than dropped. */
+static void unknown_entry(dbus_t *b, uint8_t a, cJSON *chips, const char *what,
+                          const char *bytes) {
+    cJSON *j_inner = chip_entry("unknown", "unknown", b, a);
+    ADD_PARAM(what, bytes);
+    cJSON_AddItemToArray(chips, j_inner);
+}
+
 static bool probe_nvp(dbus_t *b, uint8_t a, cJSON *chips) {
-    uint8_t page, id0 = 0xff, rev0 = 0xff, id1 = 0xff, rev1 = 0xff, loss = 0;
+    uint8_t page, id0 = 0xff, rev0 = 0xff, id1 = 0xff, rev1 = 0xff, loss = 0xff;
     if (rd8(b, a, 0xff, &page))
         return false;
-    b->wr(b, a, 0xff, 1);
-    rd8(b, a, 0xf4, &id1);
-    rd8(b, a, 0xf5, &rev1);
-    b->wr(b, a, 0xff, 0);
-    rd8(b, a, 0xf4, &id0);
-    rd8(b, a, 0xf5, &rev0);
-    bool nvp6134 = id0 == 0x90 || id0 == 0x91;
-    if (nvp6134)
-        rd8(b, a, 0xa8, &loss); /* video loss, a bit per input */
-    b->wr(b, a, 0xff, page);
+    int bank;
+    const char *model = NULL;
+    bool restored = true;
+    /* Already on bank 0 with an ID there (as a driver leaves an NVP61xx):
+     * identified without writing anything. */
+    if (page == 0 && !rd8(b, a, 0xf4, &id0) && !rd8(b, a, 0xf5, &rev0)) {
+        model = nvp_model(id0, rev0, -1, -1, &bank);
+        if (!model)
+            id0 = rev0 = 0xff;
+    }
+    if (!model) {
+        /* A failed page write leaves that bank's IDs unread (0xff), so
+         * nothing is read from a bank that was not selected. */
+        if (!b->wr(b, a, 0xff, 1) && rd8(b, a, 0xf4, &id1) == 0)
+            rd8(b, a, 0xf5, &rev1);
+        if (!b->wr(b, a, 0xff, 0) && rd8(b, a, 0xf4, &id0) == 0)
+            rd8(b, a, 0xf5, &rev0);
+        model = nvp_model(id0, rev0, id1, rev1, &bank);
+    }
+    bool nvp6134 = model && !bank && (id0 == 0x90 || id0 == 0x91);
+    bool loss_read = false;
+    if (nvp6134) /* bank 0 is selected: either path above ends there */
+        loss_read = !rd8(b, a, 0xa8, &loss); /* video loss, a bit per input */
+    if (page != 0)
+        restored = !b->wr(b, a, 0xff, page);
 
     bool blank = id0 == 0xff && rev0 == 0xff && id1 == 0xff && rev1 == 0xff;
     if (blank && !b->tells_nack)
         return false; /* gpioi2c: nothing there */
     b->answered++;
-    int bank;
-    const char *model = nvp_model(id0, rev0, id1, rev1, &bank);
-    cJSON *j_inner;
-    if (model) {
-        j_inner = chip_entry("Nextchip", model, b, a);
-        ADD_PARAM_FMT("id", "0x%02x", bank ? id1 : id0);
-        ADD_PARAM_NUM("rev", bank ? rev1 : rev0);
-        /* At 54 MHz the NVP6134C answered on I2C and its driver loaded,
-         * but every input reported video loss. */
-        if (nvp6134)
-            ADD_PARAM_NUM("needs_adc_clock_mhz", 27);
-        /* Only a clear video-loss bit is evidence: an input reads as lost,
-         * camera or not, until it has been configured (seen with the
-         * driver loaded and a camera on input 1, until SET_CHNMODE). */
-        if (nvp6134 && (loss & 0xf) == 0xf)
-            ADD_PARAM("inputs_with_signal",
-                      "none seen (an input reads as lost until configured)");
-        else if (nvp6134) {
-            cJSON *sig = cJSON_CreateArray();
-            for (int ch = 0; ch < 4; ch++)
-                if (!(loss & 1 << ch))
-                    cJSON_AddItemToArray(sig, cJSON_CreateNumber(ch + 1));
-            cJSON_AddItemToObject(j_inner, "inputs_with_signal", sig);
-        }
-    } else {
-        /* Something answered with IDs not in the table: say so. */
-        j_inner = chip_entry("unknown", "unknown", b, a);
-        ADD_PARAM_FMT("bank0_f4_f5", "0x%02x 0x%02x", id0, rev0);
-        ADD_PARAM_FMT("bank1_f4_f5", "0x%02x 0x%02x", id1, rev1);
+    if (!model) {
+        char raw[64];
+        snprintf(raw, sizeof raw, "0x%02x 0x%02x / 0x%02x 0x%02x", id0, rev0,
+                 id1, rev1);
+        unknown_entry(b, a, chips, "bank0_bank1_f4_f5", raw);
+        return true;
+    }
+    cJSON *j_inner = chip_entry("Nextchip", model, b, a);
+    ADD_PARAM_FMT("id", "0x%02x", bank ? id1 : id0);
+    ADD_PARAM_NUM("rev", bank ? rev1 : rev0);
+    if (!restored)
+        ADD_PARAM_FMT("page_not_restored", "0x%02x", page);
+    /* At 54 MHz the NVP6134C answered on I2C and its driver loaded, but
+     * every input reported video loss. */
+    if (nvp6134)
+        ADD_PARAM_NUM("needs_adc_clock_mhz", 27);
+    /* Only a clear video-loss bit is evidence: an input reads as lost,
+     * camera or not, until it has been configured (seen with the driver
+     * loaded and a camera on input 1, until SET_CHNMODE). */
+    if (nvp6134 && !loss_read)
+        ADD_PARAM("inputs_with_signal", "unknown (video loss not read)");
+    else if (nvp6134 && (loss & 0xf) == 0xf)
+        ADD_PARAM("inputs_with_signal",
+                  "none seen (an input reads as lost until configured)");
+    else if (nvp6134) {
+        cJSON *sig = cJSON_CreateArray();
+        for (int ch = 0; ch < 4; ch++)
+            if (!(loss & 1 << ch))
+                cJSON_AddItemToArray(sig, cJSON_CreateNumber(ch + 1));
+        cJSON_AddItemToObject(j_inner, "inputs_with_signal", sig);
     }
     cJSON_AddItemToArray(chips, j_inner);
     return true;
 }
 
-/* TechPoint keeps its part number in 0xFE/0xFF (0x28 0x23: TP2823). */
-static bool probe_techpoint(dbus_t *b, uint8_t a, cJSON *chips) {
-    uint8_t hi, lo, rev = 0;
-    if (rd8(b, a, 0xfe, &hi) || rd8(b, a, 0xff, &lo))
-        return false;
-    unsigned id = (unsigned)hi << 8 | lo;
-    if (id == 0 || id == 0xffff)
-        return false;
+/* TechPoint keeps its part number in 0xFE/0xFF: 0x28 0x23 is a TP2823.
+ * 1: a TechPoint; 0: something else answered, its bytes in raw; -1: no
+ * answer. */
+static int probe_techpoint(dbus_t *b, uint8_t a, cJSON *chips,
+                           uint8_t raw[2]) {
+    uint8_t rev = 0;
+    raw[0] = raw[1] = 0xff;
+    if (rd8(b, a, 0xfe, &raw[0]) || rd8(b, a, 0xff, &raw[1]))
+        return -1;
+    if (raw[0] != 0x28)
+        return 0;
     rd8(b, a, 0xfd, &rev);
     b->answered++;
     char model[16];
-    snprintf(model, sizeof model, "TP%04x", id);
+    snprintf(model, sizeof model, "TP%02x%02x", raw[0], raw[1]);
     cJSON *j_inner = chip_entry("TechPoint", model, b, a);
     ADD_PARAM_NUM("rev", rev);
     cJSON_AddItemToArray(chips, j_inner);
-    return true;
+    return 1;
 }
 
 /* Conexant's CX2684x: 2-byte register addresses, ID in 0x0200/0x0201. Only
@@ -341,8 +369,12 @@ static bool probe_cx2684x(dbus_t *b, uint8_t a, cJSON *chips) {
         return false;
     unsigned id = (unsigned)hi << 8 | lo;
     b->answered++;
-    if (id != 0x6844 && id != 0x6848)
-        return false;
+    if (id != 0x6844 && id != 0x6848) {
+        char raw[16];
+        snprintf(raw, sizeof raw, "0x%04x", id);
+        unknown_entry(b, a, chips, "reg_0200_0201", raw);
+        return true;
+    }
     cJSON *j_inner = chip_entry("Conexant", "CX2684x", b, a);
     ADD_PARAM_FMT("id", "0x%04x", id);
     cJSON_AddItemToArray(chips, j_inner);
@@ -354,16 +386,31 @@ static void probe_bus(dbus_t *b, cJSON *chips) {
     static const uint8_t tp[] = {0x88, 0x8a};
     for (size_t i = 0; i < ARRCNT(nvp); i++)
         probe_nvp(b, nvp[i], chips);
-    for (size_t i = 0; i < ARRCNT(tp); i++)
-        if (!probe_techpoint(b, tp[i], chips) && tp[i] == 0x88)
-            probe_cx2684x(b, tp[i], chips);
+    for (size_t i = 0; i < ARRCNT(tp); i++) {
+        uint8_t raw[2];
+        int tp_found = probe_techpoint(b, tp[i], chips, raw);
+        if (tp_found == 1)
+            continue;
+        /* CX reports what answers it, recognised or not */
+        if (tp[i] == 0x88 && probe_cx2684x(b, tp[i], chips))
+            continue;
+        /* gpioi2c reads an absent chip as 0xff */
+        bool blank = raw[0] == 0xff && raw[1] == 0xff;
+        if (tp_found == 0 && (b->tells_nack || !blank)) {
+            char bytes[16];
+            snprintf(bytes, sizeof bytes, "0x%02x 0x%02x", raw[0], raw[1]);
+            b->answered++;
+            unknown_entry(b, tp[i], chips, "reg_fe_ff", bytes);
+        }
+    }
     probe_cx2684x(b, 0x8e, chips);
 }
 
 /* ---- what may keep a decoder silent ------------------------------------ */
 
 #define H3520D_PERI_CRG11 0x2003002C /* bits 19:18: VI_ADC_CLK 54/27/24 MHz */
-#define H3520D_MUX_GPIO1_2 0x200F00C0 /* muxctrl_reg48: 0 GPIO1_2, 1 TEMPER_DQ */
+/* muxctrl_reg48: 0 GPIO1_2, 1 TEMPER_DQ */
+#define H3520D_MUX_GPIO1_2 0x200F00C0
 #define XM_RESET_BIT (1u << 2)        /* GPIO1_2 */
 
 static void board_hints(cJSON *root) {
@@ -371,12 +418,12 @@ static void board_hints(cJSON *root) {
         uint32_t crg = 0, mux = 0, dir = 0, lvl = 0;
         mem_reg(H3520D_PERI_CRG11, &crg, OP_READ);
         unsigned sel = crg >> 18 & 3;
-        cJSON_AddNumberToObject(root, "vi_adc_clock_mhz",
-                                sel == 0 ? 54 : sel == 1 ? 27 : 24);
+        cJSON *j_inner = root;
+        ADD_PARAM_NUM("vi_adc_clock_mhz", sel == 0 ? 54 : sel == 1 ? 27 : 24);
         mem_reg(H3520D_MUX_GPIO1_2, &mux, OP_READ);
         mem_reg(H3520D_GPIO_DIR, &dir, OP_READ);
         mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_READ);
-        cJSON *j_inner = cJSON_CreateObject();
+        j_inner = cJSON_CreateObject();
         ADD_PARAM("pin", "GPIO1_2");
         ADD_PARAM("function", mux & 1 ? "TEMPER_DQ" : "GPIO");
         ADD_PARAM("direction", dir & XM_RESET_BIT ? "out" : "in");
@@ -449,9 +496,10 @@ static void close_buses(dbus_t *buses, int n) {
             bb_close();
 }
 
+/* The number of buses on which anything answered, recognised or not. */
 static int scan(cJSON *chips, cJSON *bus_list) {
     dbus_t buses[MAX_BUSES];
-    int n = open_buses_fn(buses);
+    int n = open_buses_fn(buses), answered = 0;
     for (int i = 0; i < n; i++) {
         probe_bus(&buses[i], chips);
         cJSON *j_inner = cJSON_CreateObject();
@@ -459,10 +507,12 @@ static int scan(cJSON *chips, cJSON *bus_list) {
         if (!buses[i].answered)
             ADD_PARAM("state", "silent: nothing answered at 0x60-0x66, "
                                "0x88-0x8e");
+        else
+            answered++;
         cJSON_AddItemToArray(bus_list, j_inner);
     }
     close_buses(buses, n);
-    return cJSON_GetArraySize(chips);
+    return answered;
 }
 
 /* Release the reset a Xiongmai Hi3520DV200 board holds its decoder in, as
@@ -488,7 +538,8 @@ static bool release_reset_and_scan(cJSON *chips, cJSON *bus_list,
     bus_list = cJSON_CreateArray();
     cJSON_AddItemToObject(root, "buses", bus_list);
     if (scan(chips, bus_list)) {
-        cJSON_AddStringToObject(root, "reset_released", "GPIO1_2 by ipctool");
+        cJSON *j_inner = root;
+        ADD_PARAM("reset_released", "GPIO1_2 by ipctool");
         return true;
     }
     mem_reg(H3520D_GPIO1 + (XM_RESET_BIT << 2), &lvl, OP_WRITE);

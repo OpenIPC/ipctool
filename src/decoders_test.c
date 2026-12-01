@@ -29,6 +29,10 @@ typedef struct {
     uint8_t page;
     uint8_t bank[2][256];
     int reg16_reads; /* 2-byte addresses it was sent */
+    uint16_t id16;   /* answers 0x0200/0x0201 with this, if set */
+    int fail_rd;     /* a register whose read fails, or -1 */
+    int fail_wr_val; /* a value whose write fails, or -1 */
+    int writes;
 } chipmodel_t;
 
 static uint8_t *chip_reg(chipmodel_t *c, uint8_t reg) {
@@ -38,6 +42,7 @@ static uint8_t *chip_reg(chipmodel_t *c, uint8_t reg) {
 static void nvp6134c(chipmodel_t *c, uint8_t addr, uint8_t loss) {
     memset(c, 0, sizeof *c);
     c->addr = addr;
+    c->fail_rd = c->fail_wr_val = -1;
     c->page = 0x05; /* not 0 or 1: a probe must put it back */
     c->bank[0][0xf4] = 0x90;
     c->bank[0][0xf5] = 0x01;
@@ -59,16 +64,22 @@ static int fake_rd(dbus_t *b, uint8_t addr, const uint8_t *reg, int reglen,
     }
     if (reglen != 1) {
         on_bus->reg16_reads++;
-        return -1;
+        if (!on_bus->id16 || reg[0] != 0x02 || reg[1] > 1)
+            return -1;
+        *val = reg[1] ? on_bus->id16 >> 8 : on_bus->id16 & 0xff;
+        return 0;
     }
+    if (reg[0] == on_bus->fail_rd)
+        return -1;
     *val = *chip_reg(on_bus, reg[0]);
     return 0;
 }
 
 static int fake_wr(dbus_t *b, uint8_t addr, uint8_t reg, uint8_t val) {
     (void)b;
-    if (!on_bus || addr != on_bus->addr)
+    if (!on_bus || addr != on_bus->addr || val == on_bus->fail_wr_val)
         return -1;
+    on_bus->writes++;
     *chip_reg(on_bus, reg) = val;
     return 0;
 }
@@ -129,7 +140,8 @@ static void test_probe(void) {
     CHECK(!strcmp(str(e, "model"), "NVP6134C"));
     CHECK(!strcmp(str(e, "id"), "0x90"));
     cJSON *ctl = cJSON_GetObjectItem(e, "control");
-    CHECK(!strcmp(str(ctl, "bus"), "gpioi2c") && !strcmp(str(ctl, "addr"), "0x60"));
+    CHECK(!strcmp(str(ctl, "bus"), "gpioi2c"));
+    CHECK(!strcmp(str(ctl, "addr"), "0x60"));
     cJSON *sig = cJSON_GetObjectItem(e, "inputs_with_signal");
     CHECK(cJSON_GetArraySize(sig) == 1 &&
           cJSON_GetArrayItem(sig, 0)->valueint == 1);
@@ -164,8 +176,8 @@ static void test_probe(void) {
     probe_bus(&b, chips);
     CHECK(cJSON_GetArraySize(chips) == 1);
     CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "model"), "unknown"));
-    CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "bank0_f4_f5"),
-                  "0x42 0x01"));
+    CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "bank0_bank1_f4_f5"),
+                  "0x42 0x01 / 0x13 0x00"));
     cJSON_Delete(chips);
 
     puts("TechPoint TP2823");
@@ -181,6 +193,80 @@ static void test_probe(void) {
     CHECK(cJSON_GetArraySize(chips) == 1);
     CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "model"), "TP2823"));
     CHECK(tp.reg16_reads == 0); /* no CX probe at a TechPoint */
+    cJSON_Delete(chips);
+
+    puts("an NVP61xx left on bank 0: identified without a write");
+    nvp6134c(&c, 0x60, 0x0e);
+    c.page = 0;
+    on_bus = &c;
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "model"), "NVP6134C"));
+    CHECK(c.writes == 0);
+    cJSON_Delete(chips);
+
+    puts("a page write that fails: no IDs read from the wrong bank");
+    nvp6134c(&c, 0x60, 0x0e);
+    c.page = 0x90; /* reads like an NVP6134 ID, were it taken for one */
+    c.bank[1][0xf4] = 0x90;
+    c.fail_wr_val = 0; /* bank 0 cannot be selected */
+    b = fake_bus(true);
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "unknown"));
+    CHECK(!strcmp(str(e, "bank0_bank1_f4_f5"), "0xff 0xff / 0x90 0x00"));
+    cJSON_Delete(chips);
+
+    puts("a page that cannot be put back is said so");
+    nvp6134c(&c, 0x60, 0x0e);
+    c.fail_wr_val = 0x05;
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "NVP6134C"));
+    CHECK(!strcmp(str(e, "page_not_restored"), "0x05"));
+    cJSON_Delete(chips);
+
+    puts("a video-loss read that fails lists no inputs");
+    nvp6134c(&c, 0x60, 0x00);
+    c.fail_rd = 0xa8;
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(cJSON_IsString(cJSON_GetObjectItem(e, "inputs_with_signal")));
+    cJSON_Delete(chips);
+
+    puts("something else at 0x88 is not a TechPoint");
+    memset(&tp, 0, sizeof tp);
+    tp.addr = 0x88;
+    tp.fail_rd = tp.fail_wr_val = -1;
+    tp.bank[0][0xfe] = 0x12;
+    tp.page = 0x34;
+    on_bus = &tp;
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(cJSON_GetArraySize(chips) == 1);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "unknown"));
+    CHECK(!strcmp(str(e, "reg_fe_ff"), "0x12 0x34"));
+    CHECK(tp.reg16_reads == 2 || tp.reg16_reads == 1); /* CX tried */
+    cJSON_Delete(chips);
+
+    puts("a Conexant ID, and an unknown one at 0x8e");
+    tp.addr = 0x8e;
+    tp.id16 = 0x6848;
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    CHECK(!strcmp(str(cJSON_GetArrayItem(chips, 0), "model"), "CX2684x"));
+    cJSON_Delete(chips);
+    tp.id16 = 0x1234;
+    chips = cJSON_CreateArray();
+    probe_bus(&b, chips);
+    e = cJSON_GetArrayItem(chips, 0);
+    CHECK(!strcmp(str(e, "model"), "unknown"));
+    CHECK(!strcmp(str(e, "reg_0200_0201"), "0x1234"));
     cJSON_Delete(chips);
     on_bus = NULL;
 }
@@ -289,8 +375,9 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
             uint32_t v = 0;
             for (int i = 0; i < 8; i++)
                 if (mask & 1u << i) {
-                    int lvl = (1u << i & (BB_SDA | BB_SCL)) ? line(1u << i)
-                                                            : !!(gpio_data & 1u << i);
+                    uint32_t pin = 1u << i;
+                    int lvl = pin & (BB_SDA | BB_SCL) ? line(pin)
+                                                      : !!(gpio_data & pin);
                     v |= (uint32_t)lvl << i;
                 }
             *data = v;
@@ -354,6 +441,19 @@ static void test_bitbang(void) {
     cJSON_Delete(chips);
     cJSON_Delete(buses);
     mux_sda = 0;
+
+    puts("--release-reset leaves the pin alone when something answered");
+    nvp6134c(&c, 0x60, 0);
+    c.bank[0][0xf4] = 0x42; /* not a known ID */
+    slave_chip = &c;
+    mux48 = 1, gpio_dir = 0x04, gpio_data = 0;
+    cJSON *r0 = run(true);
+    CHECK(!strcmp(str(cJSON_GetArrayItem(cJSON_GetObjectItem(r0, "chips"), 0),
+                      "model"),
+                  "unknown"));
+    CHECK(cJSON_GetObjectItem(r0, "reset_released") == NULL);
+    CHECK(mux48 == 1 && !(gpio_data & 0x04));
+    cJSON_Delete(r0);
 
     puts("--release-reset with nothing behind it puts GPIO1_2 back");
     slave_chip = NULL;
