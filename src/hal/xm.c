@@ -126,76 +126,113 @@ int xm_sensor_write_register(int fd, unsigned char i2c_addr,
     return 0;
 }
 
-/* The XM530V200's sensor clock (the XM550V200 is the same die and kernel).
- * Nothing starts it before the ISP does: the vendor's ISP daemon muxes the
- * MCLK pad and runs the sensor PLL just before its first probe, and OpenIPC's
+/* The XM530V200's sensor clocks (the XM550V200 is the same die and kernel).
+ * Nothing starts them before the ISP does: the vendor's ISP daemon muxes the
+ * MCLK pads and runs the sensor PLL just before its first probe, and OpenIPC's
  * U-Boot and module loader leave both off, so an unclocked sensor answers no
- * address on any bus. Measured on an XM550V200 board with an SC2336: the pad,
- * the PLL and the PLL's divider are each needed. The values are the vendor's
- * probe-time ones (the SC2336 tuning's first PLL program). */
-#define XM_V200_SYS 0x20000000         /* 1 unlocks the clock registers */
-#define XM_V200_SNS_PLL 0x20000010     /* bits 31 and 24: running */
-#define XM_V200_SNS_PLL_FRAC 0x20000014
-#define XM_V200_SNS_DIV 0x20000044
-#define XM_V200_MCLK_PAD 0x10020094 /* GPIO37: 0x82 is MCLK out */
+ * address on any bus. Measured on an XM550V200 board with two SC2336s: the
+ * PLL, its divider (low half MCLK0, high half MCLK1) and each sensor's pad are
+ * all needed. The values are the vendor's probe-time ones (the SC2336 tuning's
+ * first PLL program).
+ *
+ * Ownership: a running PLL belongs to whoever started it, and nothing is
+ * touched then. Otherwise every register written is remembered with what it
+ * held and what was left in it, and cleanup puts back only a register that
+ * still reads what was left -- one changed since has another owner. */
+#define XM_V200_SYS 0x20000000      /* bit 0 unlocks the clock registers */
+#define XM_V200_SNS_PLL 0x20000010  /* bits 31 and 24: running */
 #define XM_V200_PLL_ON 0x81000000
+#define XM_V200_PLL_RUN 0x810a8000
+
+static const struct {
+    uint32_t addr, val;
+} xm_v200_pads[] = {
+    {0x10020094, 0x82}, /* GPIO37: MCLK0, the sensor at 0x60 */
+    {0x100203b0, 0x88}, /* GPIO236: MCLK1, the sensor at 0x64 */
+};
 
 static struct {
-    uint32_t addr, val;
-} xm_undo[4];
+    uint32_t addr, was, left;
+} xm_undo[5];
 static int xm_undo_n;
 
-static void xm_v200_clk_write(uint32_t addr, uint32_t val) {
-    uint32_t v = 1;
+/* One write; the system controller's go through its lock, which is put back
+ * as it was found. */
+static bool xm_v200_write(uint32_t addr, uint32_t val) {
+    uint32_t lock, unlock = 1;
 
-    mem_reg(XM_V200_SYS, &v, OP_WRITE);
-    mem_reg(addr, &val, OP_WRITE);
-    v = 0;
-    mem_reg(XM_V200_SYS, &v, OP_WRITE);
+    if ((addr & 0xfff00000) != XM_V200_SYS)
+        return mem_reg(addr, &val, OP_WRITE);
+    if (!mem_reg(XM_V200_SYS, &lock, OP_READ))
+        return false;
+    bool ok = mem_reg(XM_V200_SYS, &unlock, OP_WRITE) &&
+              mem_reg(addr, &val, OP_WRITE);
+    mem_reg(XM_V200_SYS, &lock, OP_WRITE);
+    return ok;
 }
 
-/* The first write of a register, remembering what it held. */
-static void xm_v200_poke(uint32_t addr, uint32_t val) {
+/* The first write of a register: remembered only once it has been read. */
+static bool xm_v200_poke(uint32_t addr, uint32_t val, uint32_t left) {
+    uint32_t was;
+
+    if (!mem_reg(addr, &was, OP_READ) || !xm_v200_write(addr, val))
+        return false;
     xm_undo[xm_undo_n].addr = addr;
-    mem_reg(addr, &xm_undo[xm_undo_n++].val, OP_READ);
-    xm_v200_clk_write(addr, val);
+    xm_undo[xm_undo_n].was = was;
+    xm_undo[xm_undo_n++].left = left;
+    return true;
+}
+
+/* Put back what was changed: all of it when setup failed half way, else only
+ * registers that still hold what was left in them. */
+static void xm_v200_undo(bool all) {
+    while (xm_undo_n) {
+        uint32_t now;
+
+        xm_undo_n--;
+        if (all || (mem_reg(xm_undo[xm_undo_n].addr, &now, OP_READ) &&
+                    now == xm_undo[xm_undo_n].left))
+            xm_v200_write(xm_undo[xm_undo_n].addr, xm_undo[xm_undo_n].was);
+    }
 }
 
 static void xm_v200_enable_sensor_clock() {
-    uint32_t pad, pll;
+    uint32_t pll;
 
     if (xm_undo_n || strcmp(chip_name, "XM530V200") ||
-        !mem_reg(XM_V200_MCLK_PAD, &pad, OP_READ) ||
-        !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ))
-        return;
-    /* running: leave it to whoever runs it */
-    if (pad == 0x82 && (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON)
+        !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ) ||
+        (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON)
         return;
 
-    /* The probe calls hal_cleanup() only after it has opened the bus, so a
-     * clock started for a bus that will not open would never be stopped. */
+    /* A clock started for a bus that will not open is stopped by
+     * getsensorid() on its way out. */
     int fd = open_i2c_sensor_fd(i2c_adapter_nr);
     if (fd < 0)
         return;
     close_sensor_fd(fd);
 
-    if ((pll & XM_V200_PLL_ON) != XM_V200_PLL_ON) {
-        xm_v200_poke(XM_V200_SNS_PLL, 0x010a8000);
-        xm_v200_poke(XM_V200_SNS_PLL_FRAC, 0x20b60000);
-        xm_v200_poke(XM_V200_SNS_DIV, 0x0d620d62);
-        xm_v200_clk_write(XM_V200_SNS_PLL, 0x800a8000);
-        xm_v200_clk_write(XM_V200_SNS_PLL, 0x810a8000);
+    bool ok = xm_v200_poke(XM_V200_SNS_PLL, 0x010a8000, XM_V200_PLL_RUN) &&
+              xm_v200_poke(0x20000014, 0x20b60000, 0x20b60000) &&
+              xm_v200_poke(0x20000044, 0x0d620d62, 0x0d620d62) &&
+              xm_v200_write(XM_V200_SNS_PLL, 0x800a8000) &&
+              xm_v200_write(XM_V200_SNS_PLL, XM_V200_PLL_RUN);
+    for (size_t i = 0; ok && i < ARRCNT(xm_v200_pads); i++) {
+        uint32_t pad;
+
+        ok = mem_reg(xm_v200_pads[i].addr, &pad, OP_READ) &&
+             (pad == xm_v200_pads[i].val ||
+              xm_v200_poke(xm_v200_pads[i].addr, xm_v200_pads[i].val,
+                           xm_v200_pads[i].val));
     }
-    if (pad != 0x82)
-        xm_v200_poke(XM_V200_MCLK_PAD, 0x82);
+    if (!ok) {
+        xm_v200_undo(true);
+        return;
+    }
     usleep(20000);
 }
 
 static void xm_hal_cleanup() {
-    while (xm_undo_n) {
-        xm_undo_n--;
-        xm_v200_clk_write(xm_undo[xm_undo_n].addr, xm_undo[xm_undo_n].val);
-    }
+    xm_v200_undo(false);
     restore_printk();
 }
 

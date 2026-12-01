@@ -1565,7 +1565,10 @@ static bool i2c_bus_openable(int adapter_nr, dev_t *dev) {
  * rather than unconditional: it undoes an ungate this process performed and
  * nothing else, so it no longer fights the sweep, nor a consumer whose
  * pipeline is streaming while we probe (OpenIPC/firmware#2439). */
+static bool sensor_armed;
+
 static void arm_sensor_clock(void) {
+    sensor_armed = true;
     if (hal_enable_sensor_clock)
         hal_enable_sensor_clock();
 }
@@ -1657,9 +1660,18 @@ static bool probe_sensor(sensor_ctx_t *ctx) {
  * console, and not every way out of it passes a
  * hal_cleanup(): a bus that opens and then has no sensor on it, for one. The
  * console comes back here, on every path, for a consumer that lives on after
- * the probe -- majestic does, and it ran with the console off all along. */
+ * the probe -- majestic does, and it ran with the console off all along.
+ *
+ * So does what an arm switched on: the SPI probe, a bus that opened for the
+ * arm and not for the probe, and a sweep that ends on an empty bus all return
+ * without a cleanup. Only after an arm, which a probe that never got a chip
+ * name did not make; after a cleanup that ran this is a no-op, each undo
+ * being spent. */
 bool getsensorid(sensor_ctx_t *ctx) {
+    sensor_armed = false;
     bool found = probe_sensor(ctx);
+    if (sensor_armed && hal_cleanup)
+        hal_cleanup();
     restore_printk();
     return found;
 }

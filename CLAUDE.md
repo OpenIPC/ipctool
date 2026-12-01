@@ -231,13 +231,20 @@ reset/power-down GPIOs the device tree names for the camera node, and
 clock is already running, which is a pipeline streaming.
 
 The XM530V200 (and the XM550V200, the same die) is the same story: nothing
-clocks the sensor before the ISP daemon does, and OpenIPC's U-Boot leaves the
-clock off. `hal_enable_sensor_clock` muxes GPIO37 to MCLK (`0x10020094` =
-`0x82`) and starts the sensor PLL (`0x20000010`/`0x14`) and its divider
-(`0x20000044`) with the vendor's probe-time values; each of the three was
-needed on an XM550V200 board. Same rule: nothing is touched while the clock
-runs, and `hal_cleanup` puts back what was changed. The other V200 chips
-(XM533, XM535, XM232) are left alone until measured.
+clocks the sensors before the ISP daemon does, and OpenIPC's U-Boot leaves the
+clock off. `hal_enable_sensor_clock` starts the sensor PLL (`0x20000010`/`0x14`)
+and its divider (`0x20000044`: low half MCLK0, high half MCLK1) with the
+vendor's probe-time values, and muxes each sensor's MCLK pad: GPIO37
+(`0x10020094` = `0x82`) for the sensor at 0x60, GPIO236 (`0x100203b0` =
+`0x88`) for the one at 0x64. All were needed on a two-sensor XM550V200 board.
+A running PLL is someone else's and nothing is touched; otherwise each
+register is remembered with what it held and what was left in it, and
+`hal_cleanup` restores only a register that still reads what was left. The
+other V200 chips (XM533, XM535, XM232) are left alone until measured.
+
+Not every way out of the probe passes a `hal_cleanup` (the SPI probe, a bus
+that opened for the arm and not for the probe, a sweep ending on an empty
+bus), so `getsensorid()` runs one on its way out whenever it armed.
 
 `ipcinfo` is in every camera image and the size check holds it to 1 KiB of
 growth per PR, so it carries the least that works, behind
