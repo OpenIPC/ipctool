@@ -1292,12 +1292,15 @@ static const char *get_hisi_chip_id(uint32_t family_id, uint8_t scsysid0) {
         return "3521V100";
     /* The DVR/NVR dies below have no chip_generation: ipctool has no pad,
      * sensor or ISP tables for them, so only the name is reported. The IDs
-     * are the vendor U-Boot's (_HI3521A_V100, _HI3535_V100, _HI3536_V100 in
-     * the Hi3521A, Hi3535 and Hi3536 SDKs). */
+     * are the vendor U-Boot's (_HI3521A_V100, _HI3531A_V100, _HI3535_V100 and
+     * _HI3536_V100 in the Hi3521A, Hi3535 and Hi3536 SDKs). */
     case 0x3521A100:
         /* Hi3520DV300 is the same die with the same ID: the vendor tells
          * the two apart by build, not at run time. */
         return "3521AV100";
+    case 0x3531A100:
+        /* Hi3531A: dual Cortex-A9, the Hi3521A's bigger sibling. */
+        return "3531AV100";
     case 0x35350100:
         return "3535V100";
     case 0x35360100:
