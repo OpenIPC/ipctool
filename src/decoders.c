@@ -668,7 +668,7 @@ bool soc_has_analog_vi(void) {
     /* DVR dies ipctool names without a generation: their kernel and
      * gpioi2c buses can still be read. */
     static const char *const dvr[] = {"3521V100", "3521DV100", "3520DV400",
-                                      "3521AV100"};
+                                      "3521AV100", "3531AV100"};
     for (size_t i = 0; i < ARRCNT(dvr); i++)
         if (strstr(chip_name, dvr[i]))
             return true;
