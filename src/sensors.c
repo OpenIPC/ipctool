@@ -941,11 +941,24 @@ static int detect_omni_sensor(sensor_ctx_t *ctx, int fd,
  * sensors_test can watch it. */
 static read_register_t galaxycore_split_read = universal_i2c_read_register;
 
+static int sweep_read_register(int fd, unsigned char i2c_addr,
+                               unsigned int reg_addr, unsigned int reg_width,
+                               unsigned int data_width);
+static int sweep_counted_read(read_register_t read, int fd,
+                              unsigned char i2c_addr, unsigned int reg_addr,
+                              unsigned int reg_width, unsigned int data_width);
+
 static int galaxycore_narrow_read(int fd, unsigned char i2c_addr,
                                   unsigned int reg) {
-    if (chip_generation == HISI_OT)
-        return galaxycore_split_read(fd, i2c_addr, reg, 1, 1);
-    return i2c_read_register(fd, i2c_addr, reg, 1, 1);
+    if (chip_generation != HISI_OT)
+        return i2c_read_register(fd, i2c_addr, reg, 1, 1);
+    /* On a swept bus this goes past the reader the sweep installed, so it
+     * keeps that reader's count: once the bus has timed out it is not
+     * touched again from here either. */
+    if (i2c_read_register == sweep_read_register)
+        return sweep_counted_read(galaxycore_split_read, fd, i2c_addr, reg, 1,
+                                  1);
+    return galaxycore_split_read(fd, i2c_addr, reg, 1, 1);
 }
 
 /* A GalaxyCore ID read a byte-address at a time, 0 when it is not one. */
@@ -1376,19 +1389,26 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
 static read_register_t sweep_bus_read;
 static int sweep_timeouts;
 
-static int sweep_read_register(int fd, unsigned char i2c_addr,
-                               unsigned int reg_addr, unsigned int reg_width,
-                               unsigned int data_width) {
+static int sweep_counted_read(read_register_t read, int fd,
+                              unsigned char i2c_addr, unsigned int reg_addr,
+                              unsigned int reg_width, unsigned int data_width) {
     if (sweep_timeouts >= SWEEP_BUS_TIMEOUTS)
         return -1;
 
     errno = 0;
-    int val = sweep_bus_read(fd, i2c_addr, reg_addr, reg_width, data_width);
+    int val = read(fd, i2c_addr, reg_addr, reg_width, data_width);
     if (val == -1 && errno == ETIMEDOUT)
         sweep_timeouts++;
     else
         sweep_timeouts = 0;
     return val;
+}
+
+static int sweep_read_register(int fd, unsigned char i2c_addr,
+                               unsigned int reg_addr, unsigned int reg_width,
+                               unsigned int data_width) {
+    return sweep_counted_read(sweep_bus_read, fd, i2c_addr, reg_addr,
+                              reg_width, data_width);
 }
 
 static bool get_sensor_id_i2c(sensor_ctx_t *ctx) {

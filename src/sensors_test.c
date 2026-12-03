@@ -23,6 +23,7 @@
  *
  * CHECK rather than assert(), matching reginfo_test.c and longse_test.c: the
  * release flags carry -DNDEBUG, which compiles assert() out entirely. */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -580,6 +581,42 @@ static void check_galaxycore_on_cv610(void) {
     i2c_read_register = mock_read;
 }
 
+/* The split read goes past the reader a bus sweep installs, and has to keep
+ * its count anyway: a swept bus that keeps timing out is left alone, and the
+ * GalaxyCore probe's four addresses must not each wait out the timeout again. */
+static int ot_timeout_calls;
+
+static int ot_timeout_split(int fd, unsigned char addr, uint32_t reg,
+                            unsigned int reg_width, unsigned int data_width) {
+    (void)fd;
+    (void)addr;
+    (void)reg;
+    (void)reg_width;
+    (void)data_width;
+    ot_timeout_calls++;
+    errno = ETIMEDOUT;
+    return -1;
+}
+
+static void check_galaxycore_split_read_keeps_sweep_cutoff(void) {
+    chip_generation = HISI_OT;
+    galaxycore_split_read = ot_timeout_split;
+    sweep_bus_read = mock_read;
+    i2c_read_register = sweep_read_register;
+    sweep_timeouts = 0;
+    ot_timeout_calls = 0;
+
+    for (int i = 0; i < 4; i++)
+        CHECK(galaxycore_narrow_read(0, mock_addr, 0xf0) == -1);
+    CHECK(ot_timeout_calls == SWEEP_BUS_TIMEOUTS);
+    CHECK(sweep_timeouts == SWEEP_BUS_TIMEOUTS);
+
+    chip_generation = 0;
+    galaxycore_split_read = universal_i2c_read_register;
+    i2c_read_register = mock_read;
+    sweep_timeouts = 0;
+}
+
 /* The two IDs SmartSens gives to different parts depending on the SoC. */
 static void check_vendor_dependent(void) {
     static const struct {
@@ -1022,6 +1059,7 @@ int main(int argc, char **argv) {
     check_smartsens_variants();
     check_galaxycore_reg_width();
     check_galaxycore_on_cv610();
+    check_galaxycore_split_read_keeps_sweep_cutoff();
     check_probe_restores_console();
     check_superpix_spared_by_galaxycore();
     check_sensor_ports();
