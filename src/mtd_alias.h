@@ -21,6 +21,13 @@ void mtd_mark_aliases(int n, const uint64_t *off, const bool *has_off,
 uint64_t mtd_covered_size(int n, const uint64_t *off, const bool *has_off,
                           const uint64_t *size);
 
+/* How big the chip is at least: as far as a partition reaches, where offsets
+ * are known, or what the partitions cover. Flash that no partition holds -- a
+ * GM8126's boot header at 0, a gap between two -- counts here and not in
+ * mtd_covered_size(), which is what a backup of the partitions holds. */
+uint64_t mtd_chip_size(int n, const uint64_t *off, const bool *has_off,
+                       const uint64_t *size);
+
 /*
  * Where a partition starts, for kernels before 4.4: they have no
  * /sys/class/mtd/mtdN/offset. A partition is found by name and size, and is

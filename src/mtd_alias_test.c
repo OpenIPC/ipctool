@@ -99,6 +99,24 @@ int main(void) {
     CHECK(sz == 0x800000, "partly known %llx", (unsigned long long)sz);
     CHECK(!mtd_covered_size(0, NULL, NULL, NULL), "no partitions");
 
+    // The chip reaches as far as its last partition: the GM8128 of #305,
+    // whose header at 0 and a block at 0x66000 no partition holds, is 16 MB
+    uint64_t gm_off[5] = {0x67000, 0x568000, 0x1000, 0x6000, 0xfa0000};
+    uint64_t gm_size[5] = {0x501000, 0xa38000, 0x5000, 0x60000, 0x60000};
+    bool gm_has[5] = {true, true, true, true, true};
+    sz = mtd_covered_size(5, gm_off, gm_has, gm_size);
+    CHECK(sz == 0xffe000, "gm covered %llx", (unsigned long long)sz);
+    sz = mtd_chip_size(5, gm_off, gm_has, gm_size);
+    CHECK(sz == 0x1000000, "gm chip %llx", (unsigned long long)sz);
+    sz = mtd_chip_size(4, any_off, any_has, any_size);
+    CHECK(sz == 0x800000, "chip %llx", (unsigned long long)sz);
+    // Without offsets it is what the partitions cover
+    for (int i = 0; i < 5; i++)
+        gm_has[i] = false;
+    sz = mtd_chip_size(5, gm_off, gm_has, gm_size);
+    CHECK(sz == 0xffe000, "gm no offsets %llx", (unsigned long long)sz);
+    CHECK(!mtd_chip_size(0, NULL, NULL, NULL), "no partitions, no chip");
+
     // One partition alone is never an alias.
     uint64_t one = 0x1000000, zero = 0;
     bool f = false, a;

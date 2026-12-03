@@ -60,6 +60,15 @@ uint64_t mtd_covered_size(int n, const uint64_t *off, const bool *has_off,
     }
 }
 
+uint64_t mtd_chip_size(int n, const uint64_t *off, const bool *has_off,
+                       const uint64_t *size) {
+    uint64_t reach = mtd_covered_size(n, off, has_off, size);
+    for (int i = 0; i < n; i++)
+        if (has_off[i] && off[i] + size[i] > reach)
+            reach = off[i] + size[i];
+    return reach;
+}
+
 // The kernel's memparse(): strtoull with a size suffix
 static uint64_t memparse(const char *s, const char **end) {
     char *e;

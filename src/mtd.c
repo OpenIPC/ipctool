@@ -507,8 +507,9 @@ bool mtd_flash_offset(int num, const char *name, uint64_t size,
     return known;
 }
 
-// What the last enum_mtd_info() found the partitions to cover
-static uint64_t flash_size;
+// What the last enum_mtd_info() found the partitions to cover, and how big
+// the chip is at least
+static uint64_t flash_size, chip_size;
 
 uint64_t mtd_flash_size() { return flash_size; }
 
@@ -593,6 +594,7 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
         sizes[kept++] = sizes[k];
     }
     flash_size = mtd_covered_size(kept, offs, has_off, sizes);
+    chip_size = mtd_chip_size(kept, offs, has_off, sizes);
 
     for (int i = 0; i < n; i++) {
         if (mtds[i].valid && !cb(mtds[i].i, mtds[i].name, &mtds[i].mtd, ctx))
@@ -617,7 +619,7 @@ cJSON *get_mtd_info() {
     cJSON *j_inner = ctx.json;
 
     if (ctx.totalsz)
-        ADD_PARAM_FMT("size", "%dM", (int)(mtd_flash_size() / 1024 / 1024));
+        ADD_PARAM_FMT("size", "%dM", (int)(chip_size / 1024 / 1024));
 
     if (hal_fmc_mode) {
         const char *fmc_mode = hal_fmc_mode();
