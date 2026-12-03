@@ -83,7 +83,9 @@ static unsigned long gm_pmuver() {
 /* The vendor 2.6.28 kernel of the GM8126 generation says "Hardware :
  * Faraday GM8126" whatever the die, and has no /proc/pmu/chipver. It tells
  * the dies apart on its boot line ("IC: GM8128 MP") from the PMU ID word:
- * 0x812610 GM8126, 0x812620 GM8126 MP, 0x812621 GM8128 MP. */
+ * 0x812610 GM8126, 0x812620 GM8126 MP, 0x812621 GM8128 MP. Without one of
+ * those the Hardware line names only the generation, so that is all the
+ * report claims. */
 bool gm_faraday_detect_cpu(char *chip_name) {
     char buf[256];
 
@@ -100,7 +102,7 @@ bool gm_faraday_detect_cpu(char *chip_name) {
         strcpy(chip_name, "GM8126");
         break;
     default:
-        sprintf(chip_name, "GM%.4s", buf);
+        strcpy(chip_name, "GM812x");
     }
     return true;
 }
