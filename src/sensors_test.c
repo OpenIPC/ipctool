@@ -121,6 +121,10 @@ static int mock_change_addr(int fd, unsigned char addr) {
 static const char *mock_vendor = "HiSilicon";
 const char *getchipvendor() { return mock_vendor; }
 const char *getchipname() { return "mock"; }
+/* chipid.c defines it, and is left out for the reason above. 0 is no
+ * generation in particular, so every probe takes its common path unless a
+ * check sets one. */
+int chip_generation;
 
 /* ---- one scenario per identification path ------------------------------ */
 
@@ -481,6 +485,99 @@ static void check_galaxycore_reg_width(void) {
             fprintf(stderr, "    (GC%04x: reg_width %u, wanted %u)\n",
                     cases[i].id, ctx.reg_width, cases[i].want);
     }
+}
+
+/* ---- a GC4653 on a Hi3516CV610 ---------------------------------------- */
+
+/* On that SoC the register read is one transfer, the address and then a
+ * repeated start, and a one-byte address sent that way to a GC4653 wedges it:
+ * nothing on the bus answers again until the sensor is reset. The byte-address
+ * ID has to reach it as a write ending in a stop and a separate read, which it
+ * survives, and the two-byte ID then names it. A part with one-byte addresses,
+ * the GC2063 of the same boards, is still named without a two-byte address
+ * reaching it -- the SP2305 check below is the reason that matters. */
+static bool ot_gc_wide;    /* the part takes two-byte addresses */
+static bool ot_gc_wedged;
+static int ot_gc_wide_reads;
+static int ot_gc_split_reads;
+
+static int ot_gc_read(int fd, unsigned char addr, uint32_t reg,
+                      unsigned int reg_width, unsigned int data_width) {
+    (void)fd;
+    (void)data_width;
+    if (addr != mock_addr || ot_gc_wedged)
+        return -1;
+    if (reg_width == 2)
+        ot_gc_wide_reads++;
+    if (ot_gc_wide) {
+        if (reg_width == 1) {
+            ot_gc_wedged = true;
+            return -1;
+        }
+        return reg == 0x3f0 ? 0x46 : reg == 0x3f1 ? 0x53 : 0x00;
+    }
+    if (reg_width == 2)
+        return 0x00; /* a write to registers 0x03 and 0x04, as far as it knows */
+    return reg == 0xf0 ? 0x20 : reg == 0xf1 ? 0x63 : 0x00;
+}
+
+/* What the separate write and read return: a GC4653 was left with half an
+ * address, and answers with whatever its pointer holds. */
+static int ot_gc_split(int fd, unsigned char addr, uint32_t reg,
+                       unsigned int reg_width, unsigned int data_width) {
+    (void)fd;
+    (void)reg_width;
+    (void)data_width;
+    if (addr != mock_addr || ot_gc_wedged)
+        return -1;
+    ot_gc_split_reads++;
+    if (ot_gc_wide)
+        return 0x00;
+    return reg == 0xf0 ? 0x20 : reg == 0xf1 ? 0x63 : 0x00;
+}
+
+static void check_galaxycore_on_cv610(void) {
+    static const struct {
+        int generation;
+        bool wide;
+        const char *want;
+        unsigned int want_width;
+        bool split;
+    } cases[] = {
+        {HISI_OT, true, "GC4653", 2, true},
+        {HISI_OT, false, "GC2063", 1, true},
+        /* Elsewhere the read stays one transfer: the wedge is the part's
+         * answer to this SoC's back-end, and nothing says other buses want
+         * anything different. */
+        {HISI_V4, false, "GC2063", 1, false},
+    };
+    sensor_ctx_t ctx;
+
+    i2c_read_register = ot_gc_read;
+    galaxycore_split_read = ot_gc_split;
+    for (size_t i = 0; i < ARRCNT(cases); i++) {
+        chip_generation = cases[i].generation;
+        ot_gc_wide = cases[i].wide;
+        ot_gc_wedged = false;
+        ot_gc_wide_reads = ot_gc_split_reads = 0;
+        memset(&ctx, 0, sizeof(ctx));
+
+        bool found = detect_galaxycore_sensor(&ctx, 0, mock_addr);
+        CHECK(found);
+        CHECK(!strcmp(ctx.sensor_id, cases[i].want));
+        CHECK(ctx.reg_width == cases[i].want_width);
+        CHECK(!ot_gc_wedged);
+        CHECK((ot_gc_split_reads > 0) == cases[i].split);
+        if (!cases[i].wide)
+            CHECK(ot_gc_wide_reads == 0);
+        if (!found || strcmp(ctx.sensor_id, cases[i].want) || ot_gc_wedged)
+            fprintf(stderr, "    (%s on %#x: got \"%s\", %s)\n",
+                    cases[i].want, cases[i].generation, ctx.sensor_id,
+                    ot_gc_wedged ? "bus wedged" : "bus fine");
+    }
+    chip_generation = 0;
+    galaxycore_split_read = universal_i2c_read_register;
+    i2c_read_register = mock_read;
 }
 
 /* The two IDs SmartSens gives to different parts depending on the SoC. */
@@ -924,6 +1021,7 @@ int main(int argc, char **argv) {
     check_vendor_dependent();
     check_smartsens_variants();
     check_galaxycore_reg_width();
+    check_galaxycore_on_cv610();
     check_probe_restores_console();
     check_superpix_spared_by_galaxycore();
     check_sensor_ports();
