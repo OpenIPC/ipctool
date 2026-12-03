@@ -71,6 +71,8 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_GM
     {"Grain", gm_detect_cpu, VENDOR_GM, gm_setup_hal},
 #ifndef STANDALONE_LIBRARY
+    /* GM8126 / GM8128 on the vendor 2.6.28 kernel */
+    {"Faraday", gm_faraday_detect_cpu, VENDOR_GM, gm_setup_hal},
     {NULL /* Generic */, gm_dt_detect_cpu, VENDOR_GM, gm_setup_hal},
 #endif
 #endif
