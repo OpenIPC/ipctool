@@ -17,7 +17,12 @@ static unsigned char omni_addrs[] = {0x6c, 0x42, 0};
 #else
 static unsigned char omni_addrs[] = {0x6c, 0};
 #endif
+#ifndef STANDALONE_LIBRARY
+/* 0xBA: the Aptina MT9P006, on GM8128 cameras */
+static unsigned char onsemi_addrs[] = {0x20, 0xba, 0};
+#else
 static unsigned char onsemi_addrs[] = {0x20, 0};
+#endif
 static unsigned char gc_addrs[] = {0x6e, 0};
 
 static sensor_addr_t gm_possible_i2c_addrs[] = {
