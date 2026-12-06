@@ -17,6 +17,7 @@
 
 #include "boards/xm.h"
 #include "chipid.h"
+#include "emmc.h"
 #include "hal/common.h"
 #include "hal/hisi/hal_hisi.h"
 #include "http.h" // MAX_MTDBLOCKS
@@ -602,6 +603,51 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
     }
 }
 
+/* An eMMC camera has no MTD to walk, and its rom entry says so: the type,
+ * the chip's size and the GPT's partitions, by name and size, where an MTD
+ * entry names its own. The YAML rides in every backup as its first block,
+ * so this is also how a maintainer matches each stored block to its
+ * partition. No sha1 per partition: hashing a 736 MB system for every
+ * `ipctool` run is a trade nothing on the receiving end asks for. */
+static bool emmc_rom_info(cJSON *j_inner) {
+    char dev[32];
+    if (!emmc_find_dev(dev, sizeof(dev)))
+        return false;
+
+    char node[40];
+    snprintf(node, sizeof(node), "/dev/%s", dev);
+    emmc_part parts[EMMC_PARTS_MAX];
+    int n = emmc_read_gpt(node, parts, EMMC_PARTS_MAX);
+    if (n <= 0)
+        return false;
+
+    ADD_PARAM("type", "emmc");
+
+    unsigned long long sectors = 0;
+    char path[256];
+    snprintf(path, sizeof(path), "/sys/block/%s/size", dev);
+    FILE *f = fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%llu", &sectors) != 1)
+            sectors = 0;
+        fclose(f);
+    }
+    if (sectors)
+        ADD_PARAM_FMT("size", "%dM", (int)(sectors * 512 / 1024 / 1024));
+
+    cJSON *j_part = cJSON_CreateArray();
+    for (int i = 0; i < n; i++) {
+        cJSON *j_p = cJSON_CreateObject();
+        cJSON_AddItemToArray(j_part, j_p);
+        cJSON_AddStringToObject(j_p, "name", parts[i].name);
+        char sz[32];
+        snprintf(sz, sizeof(sz), "0x%llx", (unsigned long long)parts[i].size);
+        cJSON_AddStringToObject(j_p, "size", sz);
+    }
+    cJSON_AddItemToObject(j_inner, "partitions", j_part);
+    return true;
+}
+
 cJSON *get_mtd_info() {
     enum_mtd_ctx ctx;
     memset(&ctx, 0, sizeof(ctx));
@@ -611,12 +657,15 @@ cJSON *get_mtd_info() {
     parse_partitions(ctx.mpoints);
 
     enum_mtd_info(&ctx, cb_mtd_info);
+    cJSON *j_inner = ctx.json;
     if (!ctx.mtd_type) {
         // cb_mtd_info was never called.
         cJSON_Delete(ctx.j_part);
+        // No MTD to walk: the flash may be eMMC, whose rom entry tells the
+        // chip's size and the GPT's partitions. Not there either, the entry
+        // stays empty, as it has been.
+        emmc_rom_info(j_inner);
     }
-
-    cJSON *j_inner = ctx.json;
 
     if (ctx.totalsz)
         ADD_PARAM_FMT("size", "%dM", (int)(chip_size / 1024 / 1024));

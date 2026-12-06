@@ -336,6 +336,8 @@ message(STATUS "libipchw vendor HALs: hisi ${_ipchw_selected}")
 set(IPCTOOL_SRC
     src/backup.c
     src/backup.h
+    src/emmc.c
+    src/emmc.h
     src/bitbang_i2c.c
     src/bitbang_i2c.h
     src/decoders.c
@@ -610,4 +612,10 @@ if(NOT ONLY_LIBRARY)
   # What restore --raw decides before it touches the flash.
   add_executable(raw_image_test src/raw_image_test.c src/raw_image.c)
   target_include_directories(raw_image_test PRIVATE include src)
+
+  # What the eMMC backup plans before it reads a partition: a fixture file
+  # stands in for /dev/mmcblk0's GPT, the policy keeps the backup inside
+  # what openipc.org takes. Off a camera, like the others.
+  add_executable(emmc_test src/emmc_test.c src/emmc.c)
+  target_include_directories(emmc_test PRIVATE include src)
 endif()

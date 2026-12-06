@@ -43,7 +43,6 @@
 #include "upgrade_env.h"
 #include "watchdog.h"
 
-
 typedef struct {
     size_t count;
     span_t *blocks;
@@ -207,21 +206,131 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
     return 0;
 }
 
-size_t backup_blocks(const char *yaml, size_t yaml_len, span_t *blocks,
-                     size_t *missed) {
+/* The eMMC path: the soldered chip's GPT read, the policy applied, every
+ * planned partition handed over as a span streamed from its node -- the
+ * same shape the UBI volumes take, so a 736 MB system costs no RAM. Names
+ * what was left out as it goes, on stderr, where the MTD path names what it
+ * could not read. */
+static size_t emmc_fill_blocks(span_t *blocks, size_t cap,
+                               const emmc_opts *opts, size_t *skipped,
+                               size_t *unreadable, size_t *truncated) {
+    *skipped = 0;
+    *unreadable = 0;
+    *truncated = 0;
+    char dev[32];
+    if (!emmc_find_dev(dev, sizeof(dev)))
+        return 0;
+    char node[40];
+    snprintf(node, sizeof(node), "/dev/%s", dev);
+
+    emmc_part parts[EMMC_PARTS_MAX];
+    int nparts = emmc_read_gpt(node, parts, EMMC_PARTS_MAX);
+    if (nparts <= 0) {
+        fprintf(stderr, "  %s: an eMMC without a readable GPT, not backed up\n",
+                node);
+        return 0;
+    }
+
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int nsel =
+        emmc_plan_partitions(parts, nparts, opts, plan, cap, why, sizeof(why));
+    if (nsel < 0) {
+        fprintf(stderr, "  %s: %s\n", node, why);
+        return 0;
+    }
+    if (!nsel) {
+        fprintf(stderr, "  %s: %d partitions, none backed up\n", node, nparts);
+        return 0;
+    }
+
+    fprintf(stderr, "  %s: %d partitions, backing up %d\n", node, nparts, nsel);
+    *skipped = (size_t)nparts - (size_t)nsel;
+    size_t n = 0;
+    for (int i = 0; i < nsel; i++) {
+        char partnode[48];
+        snprintf(partnode, sizeof(partnode), "/dev/%sp%d", dev,
+                 plan[i].part.node);
+        int fd = open(partnode, O_RDONLY);
+        if (fd < 0) {
+            /* The GPT knows the partition and the node is not there: not
+             * the kernel's view of its own table, so not backed up, by
+             * name, like an MTD partition that would not open. */
+            fprintf(stderr, "  %s: %s\n", partnode, strerror(errno));
+            (*unreadable)++;
+            continue;
+        }
+        close(fd);
+        char *path = strdup(partnode);
+        if (!path) {
+            (*unreadable)++;
+            continue;
+        }
+        if (plan[i].truncated) {
+            fprintf(stderr,
+                    "  %s (%s): %llu of %llu MB, truncated to the "
+                    "--backup-max-partition cap\n",
+                    partnode, plan[i].part.name,
+                    (unsigned long long)(plan[i].stored >> 20),
+                    (unsigned long long)(plan[i].part.size >> 20));
+            (*truncated)++;
+        }
+        blocks[n].data = NULL;
+        blocks[n].len = plan[i].stored;
+        blocks[n].path = path;
+        n++;
+    }
+    return n;
+}
+
+size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
+                           size_t cap, const emmc_opts *opts,
+                           backup_stats *st) {
     blocks[0].data = yaml;
     blocks[0].len = yaml_len + 1; // end string data with \0
     blocks[0].path = NULL;
-    return map_mtdblocks(blocks + 1, MAX_MTDBLOCKS, missed) + 1;
+    size_t missed = 0;
+    size_t n = map_mtdblocks(blocks + 1, cap - 1, &missed);
+    size_t skipped = 0, truncated = 0;
+    /* An eMMC camera has no MTD to walk: /proc/mtd is empty and nothing was
+     * missed. An MTD camera that answered with unreadable partitions has
+     * missed set, and stays on the MTD path. */
+    if (!n && !missed) {
+        size_t unreadable = 0;
+        n = emmc_fill_blocks(blocks + 1, cap - 1, opts, &skipped, &unreadable,
+                             &truncated);
+        missed += unreadable;
+    }
+    if (st) {
+        st->missed = missed;
+        st->skipped = skipped;
+        st->truncated = truncated;
+    }
+    return n + 1;
 }
 
-int do_backup(const char *yaml, size_t yaml_len, const char *filename) {
+int do_backup(const char *yaml, size_t yaml_len, const char *filename,
+              const emmc_opts *opts) {
     span_t blocks[MAX_MTDBLOCKS + 1];
-    size_t missed = 0;
-    size_t bl_num = backup_blocks(yaml, yaml_len, blocks, &missed);
-    if (missed)
-        fprintf(stderr, "Warning: %zu partition(s) could not be read and are "
-                        "not in the backup\n", missed);
+    backup_stats st = {0, 0, 0};
+    size_t bl_num = backup_blocks_stats(yaml, yaml_len, blocks,
+                                        MAX_MTDBLOCKS + 1, opts, &st);
+    if (st.missed)
+        fprintf(stderr,
+                "Warning: %zu partition(s) could not be read and are "
+                "not in the backup\n",
+                st.missed);
+    if (st.skipped)
+        fprintf(stderr,
+                "The backup holds %zu of the flash's partitions: "
+                "%zu left out by policy (userdata and update by "
+                "default; ipctool -h for the options)\n",
+                bl_num - 1, st.skipped);
+    if (st.truncated)
+        fprintf(stderr,
+                "Warning: %zu partition(s) are truncated to their "
+                "first bytes, a cap's worth, not the whole\n",
+                st.truncated);
     return save_file(filename, blocks, bl_num);
 }
 
@@ -1420,8 +1529,7 @@ typedef struct {
 
 // Where partition `num` (named `name`) is mounted as jffs2, if it is. The
 // kernel prints the source as it was given, and each of these mounts it.
-static bool jffs2_mountpoint(int num, const char *name, char *path,
-                             size_t sz) {
+static bool jffs2_mountpoint(int num, const char *name, char *path, size_t sz) {
     FILE *fp = fopen("/proc/mounts", "r");
     if (!fp)
         return false;
@@ -1657,8 +1765,8 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
     bool writes_boot = false;
     const char *first_written = NULL;
     cJSON_ArrayForEach(part, parts) {
-        const char *n =
-            cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(part, "name"));
+        const char *n = cJSON_GetStringValue(
+            cJSON_GetObjectItemCaseSensitive(part, "name"));
         if (n && !first_written)
             first_written = n;
         if (n && !strcmp(n, "boot"))
@@ -1891,10 +1999,10 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
         const char *nor = uboot_env_get_param("bootcmdnor");
         bool nor_edited = false;
         if (nor && strstr(nor, "sf read")) {
-            nor_edited = upgrade_bootcmd(nor, mtdwrite[kernel_part].off_flashb,
-                                         mtdwrite[kernel_part].size,
-                                         new_bootcmdnor,
-                                         sizeof(new_bootcmdnor));
+            nor_edited =
+                upgrade_bootcmd(nor, mtdwrite[kernel_part].off_flashb,
+                                mtdwrite[kernel_part].size, new_bootcmdnor,
+                                sizeof(new_bootcmdnor));
             if (!nor_edited) {
                 fprintf(stderr, "bootcmdnor reads the kernel in a way this "
                                 "cannot edit. Nothing was written.\n");
@@ -1967,8 +2075,8 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
         if (*new_bootcmdnor)
             set_env_param_ram("bootcmdnor", new_bootcmdnor);
         set_env_param_ram("bootcmd", new_bootcmd);
-        set_env_param_rom("bootargs", new_bootargs, mtd.env_dev,
-                          mtd.env_offset, mtd.erasesize);
+        set_env_param_rom("bootargs", new_bootargs, mtd.env_dev, mtd.env_offset,
+                          mtd.erasesize);
         reboot_with_msg();
     }
 
