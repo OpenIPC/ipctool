@@ -117,6 +117,17 @@ typedef struct {
     int nplan;
 } emmc_flash;
 
+/* Whether a planned entry is this partition's own: a table entry by its
+ * node, a boot area by its name. Both boot areas carry node 0 -- they
+ * have no place in the table -- so matching by node alone hands boot1's
+ * stored bytes to boot0. */
+static inline bool emmc_plan_of(const emmc_plan *pl, const emmc_part *p) {
+    if (pl->part.boot_area != p->boot_area)
+        return false;
+    return p->boot_area ? strcmp(pl->part.name, p->name) == 0
+                        : pl->part.node == p->node;
+}
+
 /* The run's emmc_flash, computed on the first call and reused after. Never
  * NULL; check `ready`. */
 const emmc_flash *emmc_flash_once(void);

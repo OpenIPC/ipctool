@@ -47,6 +47,7 @@
 #include "upgrade_env.h"
 #include "watchdog.h"
 
+
 typedef struct {
     size_t count;
     span_t *blocks;
@@ -224,10 +225,8 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
  * no backup -- no GPT, a refused plan, nothing planned -- sets *failed:
  * the caller refuses the backup rather than write a YAML-only file. */
 static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
-                               size_t *skipped, size_t *unreadable,
-                               size_t *truncated) {
+                               size_t *skipped, size_t *truncated) {
     *skipped = 0;
-    *unreadable = 0;
     *truncated = 0;
     *failed = false;
     /* One probe, one GPT read and one plan per run: the rom entry read
@@ -286,8 +285,8 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
                     !strcmp(f->plan[j].part.name, b == 0 ? "boot0" : "boot1");
             if (!planned && f->boot_found[b])
                 fprintf(stderr,
-                        "  %sboot%d is there, but its size does not read: "
-                        "left out\n",
+                        "  %sboot%d is there, but its size or its node does "
+                        "not read: left out\n",
                         f->dev, b);
         }
     size_t n = 0;
@@ -305,12 +304,17 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
         if (pl->part.boot_area) {
             /* The boot area's own node vouches for itself: the ioctl asks
              * it how big it is, and a plan that promises other bytes than
-             * the node holds is a plan gone stale -- refused, all of it. */
+             * the node holds is a plan gone stale -- refused, all of it.
+             * A node that opened at plan time and opens no more is the
+             * same gone-stale: the rom entry, of the same plan, still
+             * says how many bytes this area stores, and writing the rest
+             * would put every block after it under the wrong name. */
             int fd = open(partnode, O_RDONLY);
             if (fd < 0) {
-                fprintf(stderr, "  %s: %s\n", partnode, strerror(errno));
-                (*unreadable)++;
-                continue;
+                fprintf(stderr, "  %s: %s: the backup is refused\n", partnode,
+                        strerror(errno));
+                *failed = true;
+                return 0;
             }
             uint64_t real = 0;
             bool told = ioctl(fd, BLKGETSIZE64, &real) == 0;
@@ -375,18 +379,25 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
                     (unsigned long long)(pl->stored >> 20));
         int fd = open(partnode, O_RDONLY);
         if (fd < 0) {
-            /* The GPT knows the partition and the node is not there: not
-             * the kernel's view of its own table, so not backed up, by
-             * name, like an MTD partition that would not open. */
-            fprintf(stderr, "  %s: %s\n", partnode, strerror(errno));
-            (*unreadable)++;
-            continue;
+            /* The plan promised this partition and its node is not there:
+             * the rom entry, built from the same plan, still says how
+             * many bytes it stores -- writing the rest would put every
+             * block after this one under the wrong name. A refusal, like
+             * a node that disagrees with its own table. */
+            fprintf(stderr, "  %s: %s: the backup is refused\n", partnode,
+                    strerror(errno));
+            *failed = true;
+            return 0;
         }
         close(fd);
         char *path = strdup(partnode);
         if (!path) {
-            (*unreadable)++;
-            continue;
+            /* Same promise, same refusal: out of memory here is as if the
+             * node had not opened. */
+            fprintf(stderr, "  %s: out of memory: the backup is refused\n",
+                    partnode);
+            *failed = true;
+            return 0;
         }
         if (pl->truncated)
             (*truncated)++;
@@ -399,14 +410,16 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
      * this is a refusal, like a plan that does not fit. */
     if (!n)
         *failed = true;
-    /* The plan's own leavings, by name: the policy's, not failures. */
-    *skipped = (size_t)f->nparts - n - *unreadable;
+    /* The plan's own leavings, by name: the policy's, not failures. Every
+     * planned partition opened -- one that did not refused the backup
+     * above -- so what is left out is what the plan never took. */
+    *skipped = (size_t)f->nparts - n;
     if (*skipped) {
         fprintf(stderr, "  left out:");
         for (int i = 0; i < f->nparts; i++) {
             bool planned = false;
             for (int j = 0; j < f->nplan && !planned; j++)
-                planned = f->plan[j].part.node == f->parts[i].node;
+                planned = emmc_plan_of(&f->plan[j], &f->parts[i]);
             if (planned)
                 continue;
             fprintf(stderr, " %s",
@@ -431,10 +444,8 @@ size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
      * missed set, and stays on the MTD path. */
     if (!n && !missed) {
         bool failed = false;
-        size_t unreadable = 0;
         n = emmc_fill_blocks(blocks + 1, cap - 1, &failed, &skipped,
-                             &unreadable, &truncated);
-        missed += unreadable;
+                             &truncated);
         emmc_failed = failed;
     }
     if (st) {
@@ -1311,6 +1322,31 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     const char *uboot_env = "  U-Boot env overwrite will be skipped";
     printf("Restoring the backup\n%s\n", skip_env ? uboot_env : "");
 
+    /* An eMMC backup holds GPT partitions that exist on no MTD camera;
+     * matched by name with --force they would be written where they do
+     * not belong. The YAML is the file's first block, over at its NUL,
+     * so its head is all the answer needs: a few KB read here, before
+     * anything is stopped, and matched within the head only -- partition
+     * data past the NUL may carry the very bytes this looks for. */
+    char head[16 * 1024];
+    ssize_t got = 0;
+    int hf = open(arg, O_RDONLY);
+    if (hf >= 0) {
+        got = read(hf, head, sizeof(head));
+        close(hf);
+    }
+    if (got <= 0 || !memchr(head, 0, (size_t)got)) {
+        /* No NUL in the head is no YAML this tool writes, of either
+         * flash; refusing here leaves the camera as it was. */
+        fprintf(stderr, "Broken backup, aborting...\n");
+        return 1;
+    }
+    if (strstr(head, "type: emmc")) {
+        fprintf(stderr, "The backup is of an eMMC camera, and restore "
+                        "writes MTD flash only; aborting...\n");
+        return 1;
+    }
+
     /* An eMMC camera has no MTD at all: erasesize stays 0 and do_flash()
      * would divide by it before writing anything. Restore knows MTD only;
      * refusing here, before any process is stopped, says so and leaves the
@@ -1347,14 +1383,8 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     char *backup = file_to_buf(arg, &size);
 
     if (backup) {
-        /* The backup's YAML says what flash it is of: an eMMC backup holds
-         * GPT partitions that exist on no MTD camera, and matching them by
-         * name with --force would write them where they do not belong. */
-        if (strstr(backup, "type: emmc")) {
-            fprintf(stderr, "The backup is of an eMMC camera, and restore "
-                            "writes MTD flash only; aborting...\n");
-            goto bailout;
-        }
+        /* The eMMC check ran on the head, before free_resources(); what
+         * is left here is the MTD walk itself. */
         char *pptr = backup + strnlen(backup, size) + 1;
         if (pptr - backup >= (int)size) {
             fprintf(stderr, "Broken description found, aborting...\n");
@@ -1686,7 +1716,8 @@ typedef struct {
 
 // Where partition `num` (named `name`) is mounted as jffs2, if it is. The
 // kernel prints the source as it was given, and each of these mounts it.
-static bool jffs2_mountpoint(int num, const char *name, char *path, size_t sz) {
+static bool jffs2_mountpoint(int num, const char *name, char *path,
+                             size_t sz) {
     FILE *fp = fopen("/proc/mounts", "r");
     if (!fp)
         return false;
@@ -1922,8 +1953,8 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
     bool writes_boot = false;
     const char *first_written = NULL;
     cJSON_ArrayForEach(part, parts) {
-        const char *n = cJSON_GetStringValue(
-            cJSON_GetObjectItemCaseSensitive(part, "name"));
+        const char *n =
+            cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(part, "name"));
         if (n && !first_written)
             first_written = n;
         if (n && !strcmp(n, "boot"))
@@ -2156,10 +2187,10 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
         const char *nor = uboot_env_get_param("bootcmdnor");
         bool nor_edited = false;
         if (nor && strstr(nor, "sf read")) {
-            nor_edited =
-                upgrade_bootcmd(nor, mtdwrite[kernel_part].off_flashb,
-                                mtdwrite[kernel_part].size, new_bootcmdnor,
-                                sizeof(new_bootcmdnor));
+            nor_edited = upgrade_bootcmd(nor, mtdwrite[kernel_part].off_flashb,
+                                         mtdwrite[kernel_part].size,
+                                         new_bootcmdnor,
+                                         sizeof(new_bootcmdnor));
             if (!nor_edited) {
                 fprintf(stderr, "bootcmdnor reads the kernel in a way this "
                                 "cannot edit. Nothing was written.\n");
@@ -2232,8 +2263,8 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
         if (*new_bootcmdnor)
             set_env_param_ram("bootcmdnor", new_bootcmdnor);
         set_env_param_ram("bootcmd", new_bootcmd);
-        set_env_param_rom("bootargs", new_bootargs, mtd.env_dev, mtd.env_offset,
-                          mtd.erasesize);
+        set_env_param_rom("bootargs", new_bootargs, mtd.env_dev,
+                          mtd.env_offset, mtd.erasesize);
         reboot_with_msg();
     }
 

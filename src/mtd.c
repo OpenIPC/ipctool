@@ -638,7 +638,7 @@ static bool emmc_rom_info(cJSON *j_inner) {
                  (unsigned long long)f->parts[i].size);
         cJSON_AddStringToObject(j_p, "size", sz);
         for (int j = 0; j < f->nplan; j++) {
-            if (f->plan[j].part.node != f->parts[i].node)
+            if (!emmc_plan_of(&f->plan[j], &f->parts[i]))
                 continue;
             snprintf(sz, sizeof(sz), "0x%llx",
                      (unsigned long long)f->plan[j].stored);

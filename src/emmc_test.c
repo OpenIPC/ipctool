@@ -17,6 +17,7 @@
 
 #include "emmc.h"
 #include "http.h" // MAX_MTDBLOCKS, the cap one backup carries
+#include "nand_layout.h"
 
 static int failed;
 #define CHECK(cond, ...)                                                       \
@@ -48,20 +49,10 @@ static void put64(unsigned char *p, uint64_t v) {
 }
 
 /* zlib's CRC-32, the one the GPT carries: the same sum src/emmc.c checks
- * the header and the entries by. */
+ * the header and the entries by, and nand_layout.c's nm_crc32(0, ...) is,
+ * so no table of its own here. */
 static uint32_t tcrc(const void *data, size_t len) {
-    uint32_t table[256];
-    for (uint32_t i = 0; i < 256; i++) {
-        uint32_t r = i;
-        for (int j = 0; j < 8; j++)
-            r = (r & 1) ? (r >> 1) ^ 0xEDB88320 : r >> 1;
-        table[i] = r;
-    }
-    uint32_t crc = 0xFFFFFFFF;
-    const unsigned char *p = data;
-    while (len--)
-        crc = table[(crc ^ *p++) & 0xff] ^ (crc >> 8);
-    return crc ^ 0xFFFFFFFF;
+    return nm_crc32(0, data, len);
 }
 
 /* The GPT entry's name is UTF-16LE, padded out to 72 bytes. */
@@ -325,6 +316,157 @@ static void the_alternate_is_read(void) {
               parts[0].name);
         CHECK(parts[0].node == 1, "the same numbering: p%d", parts[0].node);
     }
+    unlink(fixture);
+}
+
+static void pmbr_checks_all_four_slots(void) {
+    /* The protective entry may sit in any of the MBR's four slots -- the
+     * kernel's is_pmbr_valid() looks in all of them -- and more than one
+     * of them is an overlay, which is no protective MBR at all. */
+    const tent ts[] = {{"system_a", 65536, 73728, false, false}};
+    emmc_part parts[EMMC_PARTS_MAX];
+
+    write_gpt(fixture, ts, 1);
+    int fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    unsigned char b = 0x00;
+    CHECK(pwrite(fd, &b, 1, 446 + 4) == 1, "slot 0 cleared");
+    b = 0xEE;
+    CHECK(pwrite(fd, &b, 1, 446 + 16 + 4) == 1, "slot 1 set");
+    close(fd);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == 1,
+          "the protective entry in slot 1 is a GPT disk all the same");
+    unlink(fixture);
+
+    write_gpt(fixture, ts, 1);
+    fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    b = 0xEE;
+    CHECK(pwrite(fd, &b, 1, 446 + 16 + 4) == 1, "slot 1 also set");
+    close(fd);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == -1,
+          "two protective entries are an overlay, not a GPT disk");
+    unlink(fixture);
+}
+
+static void no_pmbr_refuses_even_with_an_alternate(void) {
+    /* The protective MBR is the disk's own claim to be GPT-partitioned,
+     * checked once, before either header is tried. Without it the
+     * alternate -- valid though this one is -- reads nothing: the disk
+     * never said it was a GPT disk. */
+    const tent ts[] = {{"system_a", 65536, 73728, false, false}};
+    write_gpt(fixture, ts, 1);
+    flip_header_byte(fixture, 512, 1);
+    write_alternate(fixture, ts, 1, 512);
+    int fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    unsigned char b = 0x00;
+    CHECK(pwrite(fd, &b, 1, 446 + 4) == 1, "pmbr type cleared");
+    close(fd);
+    emmc_part parts[EMMC_PARTS_MAX];
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == -1,
+          "without the protective MBR the alternate is not read either");
+    unlink(fixture);
+}
+
+static void entries_at_the_last_lba_are_read(void) {
+    /* The entry array sitting on the device's very last LBA: on the
+     * device still, and so readable -- the bounds check's own edge, the
+     * one an off-by-one gets wrong in either direction. */
+    const size_t lba = 512;
+    int fd = open(fixture, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    CHECK(fd >= 0, "fixture");
+    CHECK(!ftruncate(fd, 6 * (off_t)lba), "sized"); /* LBAs 0..5 */
+
+    unsigned char mbr[EMMC_LBA_MAX];
+    memset(mbr, 0, sizeof(mbr));
+    mbr[510] = 0x55;
+    mbr[511] = 0xAA;
+    mbr[446 + 4] = 0xEE;
+    CHECK(pwrite(fd, mbr, lba, 0) == (ssize_t)lba, "pmbr");
+
+    unsigned char ents[128];
+    memset(ents, 0, sizeof(ents));
+    for (int g = 0; g < 16; g++)
+        ents[g] = 0xA0 + g;
+    put64(ents + 32, 2); /* first LBA of the one partition */
+    put64(ents + 40, 4); /* its last: on the device */
+    put_name(ents, "onesys");
+    CHECK(pwrite(fd, ents, sizeof ents, 5 * (off_t)lba) == (ssize_t)sizeof ents,
+          "entries on the last LBA");
+
+    unsigned char hdr[EMMC_LBA_MAX];
+    memset(hdr, 0, sizeof(hdr));
+    memcpy(hdr, "EFI PART", 8);
+    put32(hdr + 8, 0x10000);
+    put32(hdr + 12, 92);
+    put64(hdr + 24, 1); /* this header's own place */
+    put64(hdr + 32, 5); /* the alternate's, wherever: the primary reads */
+    put64(hdr + 72, 5); /* the entries, on the device's last LBA */
+    put32(hdr + 80, 1);
+    put32(hdr + 84, 128);
+    put32(hdr + 88, tcrc(ents, sizeof ents));
+    put32(hdr + 16, tcrc(hdr, 92));
+    CHECK(pwrite(fd, hdr, lba, lba) == (ssize_t)lba, "header written");
+    close(fd);
+
+    emmc_part parts[EMMC_PARTS_MAX];
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == 1,
+          "entries on the last LBA are on the device");
+    CHECK(parts[0].node == 1, "numbered as ever: p%d", parts[0].node);
+    unlink(fixture);
+}
+
+static void a_partition_past_the_lbas_is_refused(void) {
+    /* A partition whose last LBA is one past the device's own: the bounds
+     * check once carried an off-by-one that let such a partition through.
+     * One LBA over the end is refused; ending exactly at the device's
+     * last LBA is the boundary, and reads. */
+    const tent ts[] = {{"system_a", 65536, 73728, false, false}};
+    emmc_part parts[EMMC_PARTS_MAX];
+
+    write_gpt(fixture, ts, 1);
+    int fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    unsigned char ents[256]; /* (1+1) entries of 128 */
+    CHECK(pread(fd, ents, sizeof ents, 1024) == (ssize_t)sizeof ents,
+          "entries read");
+    uint64_t last = 0;
+    for (int i = 7; i >= 0; i--)
+        last = (last << 8) | ents[40 + i];
+    put64(ents + 40, last + 1); /* the boundary: the device's last LBA */
+    unsigned char hdr[EMMC_LBA_MAX];
+    CHECK(pread(fd, hdr, 512, 512) == 512, "header read");
+    put32(hdr + 88, tcrc(ents, sizeof ents));
+    memset(hdr + 16, 0, 4);
+    put32(hdr + 16, tcrc(hdr, 92));
+    CHECK(pwrite(fd, ents, sizeof ents, 1024) == (ssize_t)sizeof ents,
+          "entries patched");
+    CHECK(pwrite(fd, hdr, 512, 512) == 512, "header patched");
+    close(fd);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == 1,
+          "a partition ending at the device's last LBA reads");
+    unlink(fixture);
+
+    write_gpt(fixture, ts, 1);
+    fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    CHECK(pread(fd, ents, sizeof ents, 1024) == (ssize_t)sizeof ents,
+          "entries read");
+    last = 0;
+    for (int i = 7; i >= 0; i--)
+        last = (last << 8) | ents[40 + i];
+    put64(ents + 40, last + 2); /* one LBA past the device's own end */
+    CHECK(pread(fd, hdr, 512, 512) == 512, "header read");
+    put32(hdr + 88, tcrc(ents, sizeof ents));
+    memset(hdr + 16, 0, 4);
+    put32(hdr + 16, tcrc(hdr, 92));
+    CHECK(pwrite(fd, ents, sizeof ents, 1024) == (ssize_t)sizeof ents,
+          "entries patched");
+    CHECK(pwrite(fd, hdr, 512, 512) == 512, "header patched");
+    close(fd);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == 0,
+          "an entry past the device's end is no partition of the kernel's");
     unlink(fixture);
 }
 
@@ -760,6 +902,32 @@ static void plans_the_boot_areas(void) {
     }
 }
 
+static void the_smaller_slot_leaves_the_budget_to_the_bigger(void) {
+    /* A 70 MB recovery and a 2 GB rootfs, both slots by size: recovery
+     * takes what it is, and rootfs gets everything the budget still has
+     * -- handed out smallest first, the remainder carried -- not an even
+     * share under which what the smaller did not take sat idle. */
+    emmc_part parts[] = {
+        {"recovery", 1 * MIB, 70 * MIB, 1, false},
+        {"rootfs", 80 * MIB, 2048 * MIB, 2, false},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 2, plan, MAX_MTDBLOCKS, why, sizeof why);
+    CHECK(n == 2, "both slots planned");
+    CHECK(plan[0].stored == 70 * MIB && !plan[0].truncated,
+          "the smaller slot is stored whole");
+    CHECK(plan[1].stored == EMMC_BUDGET - 70 * MIB && plan[1].truncated,
+          "the bigger slot takes all that is left: %llu",
+          (unsigned long long)plan[1].stored);
+    uint64_t sum = 0;
+    for (int i = 0; i < n; i++)
+        sum += plan[i].stored;
+    CHECK(sum == EMMC_BUDGET, "the budget's last byte spent: %llu",
+          (unsigned long long)(sum >> 20));
+}
+
 static void refuses_over_the_gpt_cap(void) {
     /* A GPT with more valid entries than one read carries: a refusal with
      * a code of its own, not a table that quietly ends at the cap. */
@@ -794,6 +962,10 @@ int main(void) {
     reads_gpt();
     corrupt_tables_are_refused();
     the_alternate_is_read();
+    pmbr_checks_all_four_slots();
+    no_pmbr_refuses_even_with_an_alternate();
+    entries_at_the_last_lba_are_read();
+    a_partition_past_the_lbas_is_refused();
     a_partition_off_the_lbas_is_skipped();
     reads_a_four_k_block();
     plans_mbk();
@@ -809,6 +981,7 @@ int main(void) {
     knows_a_stock_rockchip();
     the_slot_line_is_at_64_mb();
     plans_the_boot_areas();
+    the_smaller_slot_leaves_the_budget_to_the_bigger();
     refuses_over_the_gpt_cap();
     if (!failed)
         printf("emmc_test: all cases passed\n");

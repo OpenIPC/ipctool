@@ -616,6 +616,6 @@ if(NOT ONLY_LIBRARY)
   # What the eMMC backup plans before it reads a partition: a fixture file
   # stands in for /dev/mmcblk0's GPT, the policy keeps the backup inside
   # what openipc.org takes. Off a camera, like the others.
-  add_executable(emmc_test src/emmc_test.c src/emmc.c)
+  add_executable(emmc_test src/emmc_test.c src/emmc.c src/nand_layout.c)
   target_include_directories(emmc_test PRIVATE include src)
 endif()

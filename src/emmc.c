@@ -20,6 +20,7 @@
 #include <linux/fs.h>
 
 #include "emmc.h"
+#include "nand_layout.h"
 
 /* One line out of a file under /sys, trimmed. The same read src/sdcard.c
  * does for a card's type; a static twin here keeps emmc.c free of
@@ -106,24 +107,9 @@ static int part_cmp(const void *a, const void *b) {
 }
 
 /* zlib's CRC-32, the one the GPT spec puts in the header and the entry
- * array: reflected 0xEDB88320, inverted in and out. Not the kernel-flavor
- * sum src/jffs2.c uses for its own structures, and not interchangeable
- * with it. */
-static uint32_t gcrc(const void *data, size_t len) {
-    static uint32_t table[256];
-    if (!table[1])
-        for (uint32_t i = 0; i < 256; i++) {
-            uint32_t r = i;
-            for (int j = 0; j < 8; j++)
-                r = (r & 1) ? (r >> 1) ^ 0xEDB88320 : r >> 1;
-            table[i] = r;
-        }
-    uint32_t crc = 0xFFFFFFFF;
-    const uint8_t *p = data;
-    while (len--)
-        crc = table[(crc ^ *p++) & 0xff] ^ (crc >> 8);
-    return crc ^ 0xFFFFFFFF;
-}
+ * array: reflected 0xEDB88320, inverted in and out. nand_layout.c's
+ * nm_crc32() is that same sum -- called as nm_crc32(0, ...), what a fresh
+ * sum is -- so it is used here rather than a third table of its own. */
 
 /* The GPT's fields are little-endian on the wire, on every chip; a memcpy
  * reads the host's endianness and only matches by the platform's luck. */
@@ -153,21 +139,37 @@ static size_t lba_bytes(const char *node, int fd) {
         if (v >= 512 && v <= EMMC_LBA_MAX && !(v & (v - 1)))
             return v;
     }
-    size_t v = 0;
-    if (!ioctl(fd, BLKSSZGET, &v) && v >= 512 && v <= EMMC_LBA_MAX &&
-        !(v & (v - 1)))
-        return v;
+    /* BLKSSZGET writes an int: a size_t here would keep its high bytes
+     * untouched, harmless only on little-endian where they were zero. */
+    int ssz = 0;
+    if (!ioctl(fd, BLKSSZGET, &ssz) && ssz >= 512 &&
+        (size_t)ssz <= EMMC_LBA_MAX && !(ssz & (ssz - 1)))
+        return (size_t)ssz;
     return 512;
 }
 
 /* The protective MBR of LBA 0: the 0x55AA signature and one entry of type
  * 0xEE, the mark every partitioning tool leaves so an MBR-only program
- * sees the GPT and keeps off the disk. Without it this is not a GPT disk. */
+ * sees the GPT and keeps off the disk. The kernel's is_pmbr_valid() looks
+ * for that entry in all four slots of the MBR and takes more than one --
+ * or none -- for a disk that is not protectively partitioned; so does
+ * this, while other, non-empty slots make a hybrid it still accepts. */
 static bool pmbr_ok(int fd, size_t lba) {
     unsigned char mbr[EMMC_LBA_MAX];
     if (pread(fd, mbr, lba, 0) != (ssize_t)lba)
         return false;
-    return mbr[510] == 0x55 && mbr[511] == 0xAA && mbr[446 + 4] == 0xEE;
+    if (mbr[510] != 0x55 || mbr[511] != 0xAA)
+        return false;
+    int efi = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned char type = mbr[446 + i * 16 + 4];
+        if (type == 0xEE)
+            efi++;
+    }
+    /* One 0xEE is a protective MBR, several are an overlay the kernel
+     * refuses too; other, non-empty slots make a hybrid, which the
+     * kernel still reads the GPT of, and so does this. */
+    return efi == 1;
 }
 
 /* One GPT, whose header lies at hdr_lba: the header's own checks --
@@ -180,8 +182,6 @@ static int read_gpt_at(int fd, off_t devsize, size_t lba, uint64_t hdr_lba,
     if (pread(fd, hdr, lba, (off_t)(hdr_lba * lba)) != (ssize_t)lba ||
         memcmp(hdr, "EFI PART", 8))
         return -1;
-    if (hdr_lba == 1 && !pmbr_ok(fd, lba))
-        return -1;
     uint32_t header_size = le32(hdr + 12);
     if (header_size < 92 || header_size > lba)
         return -1;
@@ -190,7 +190,7 @@ static int read_gpt_at(int fd, off_t devsize, size_t lba, uint64_t hdr_lba,
      * read as the table wrote them. */
     uint32_t header_crc = le32(hdr + 16);
     memset(hdr + 16, 0, 4);
-    if (gcrc(hdr, header_size) != header_crc)
+    if (nm_crc32(0, hdr, header_size) != header_crc)
         return -1;
     /* A header that says it lies elsewhere is not this header. */
     if (le64(hdr + 24) != hdr_lba)
@@ -207,8 +207,9 @@ static int read_gpt_at(int fd, off_t devsize, size_t lba, uint64_t hdr_lba,
         return -1;
     /* The entries must lie on the device they are read from, and not reach
      * past it: an offset out of range is a corrupt table, not one to size
-     * a read by. */
-    uint64_t last_lba = (uint64_t)devsize / lba;
+     * a read by. LBAs count from nought, so the last one the device has
+     * is one under their count. */
+    uint64_t last_lba = (uint64_t)devsize / lba - 1;
     uint64_t ents_bytes = (uint64_t)num * esize;
     if (entries_lba < 2 || entries_lba > last_lba ||
         ents_bytes > (last_lba - entries_lba + 1) * lba)
@@ -219,7 +220,7 @@ static int read_gpt_at(int fd, off_t devsize, size_t lba, uint64_t hdr_lba,
         return -1;
     if (pread(fd, ents, ents_bytes, (off_t)(entries_lba * lba)) !=
             (ssize_t)ents_bytes ||
-        gcrc(ents, ents_bytes) != le32(hdr + 88)) {
+        nm_crc32(0, ents, ents_bytes) != le32(hdr + 88)) {
         free(ents);
         return -1;
     }
@@ -268,6 +269,14 @@ int emmc_read_gpt_lba(const char *node, size_t lba, emmc_part *out,
      * this code misread, not a layout to back up. */
     off_t devsize = lseek(fd, 0, SEEK_END);
     if (devsize <= (off_t)(2 * lba)) {
+        close(fd);
+        return -1;
+    }
+    /* The protective MBR is the disk's own claim to be GPT-partitioned:
+     * one check of it, before either header is tried -- the kernel's
+     * is_pmbr_valid() runs on the MBR alone. Without it, neither header
+     * is a table to trust, the alternate at the disk's end included. */
+    if (!pmbr_ok(fd, lba)) {
         close(fd);
         return -1;
     }
@@ -332,6 +341,8 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
      * made the total wrap would look like it fits. */
     uint64_t whole = 0;
     size_t nslots = 0;
+    size_t order[EMMC_PARTS_MAX];
+    uint64_t slot_stored[EMMC_PARTS_MAX] = {0};
     for (size_t i = 0; i < n; i++) {
         const emmc_part *p = &in[i];
         if (!p->name[0] || left_out(p->name) || slot(p))
@@ -342,9 +353,16 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
         else
             whole = next;
     }
-    for (size_t i = 0; i < n; i++)
-        if (in[i].name[0] && !left_out(in[i].name) && slot(&in[i]))
-            nslots++;
+    for (size_t i = 0; i < n; i++) {
+        if (!in[i].name[0] || left_out(in[i].name) || !slot(&in[i]))
+            continue;
+        if (nslots == EMMC_PARTS_MAX) {
+            snprintf(why, why_cap, "more partitions than one read carries (%d)",
+                     EMMC_PARTS_MAX);
+            return -1;
+        }
+        order[nslots++] = i;
+    }
     if (whole > EMMC_BUDGET) {
         snprintf(why, why_cap,
                  "the camera's own partitions -- the bootloaders, kernels "
@@ -355,9 +373,27 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
                  (unsigned long long)(EMMC_BUDGET >> 20));
         return -1;
     }
-    /* What is left of the budget, split evenly: both slots are where the
-     * camera lives, neither worth more than the other. */
-    uint64_t share = nslots ? (EMMC_BUDGET - whole) / nslots : 0;
+    /* What is left of the budget, the slots share: handed out smallest
+     * first, each taking what it is or an even cut of what is left,
+     * whichever is smaller, the remainder carried to the next. A slot
+     * smaller than the even cut leaves the budget to the bigger ones
+     * instead of idling it, and equal slots still take an equal cut, as
+     * they did. */
+    for (size_t a = 1; a < nslots; a++) { /* insertion sort, by size */
+        size_t idx = order[a], b = a;
+        while (b && in[order[b - 1]].size > in[idx].size) {
+            order[b] = order[b - 1];
+            b--;
+        }
+        order[b] = idx;
+    }
+    uint64_t left = EMMC_BUDGET - whole;
+    for (size_t k = 0; k < nslots; k++) {
+        size_t i = order[k];
+        uint64_t even = left / (nslots - k);
+        slot_stored[i] = in[i].size < even ? in[i].size : even;
+        left -= slot_stored[i];
+    }
 
     size_t nsel = 0;
     for (size_t i = 0; i < n; i++) {
@@ -367,7 +403,7 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
         uint64_t stored;
         bool truncated;
         if (slot(p)) {
-            stored = p->size < share ? p->size : share;
+            stored = slot_stored[i];
             if (!stored)
                 continue; /* nothing left of the budget for this slot */
             truncated = stored < p->size;
@@ -439,8 +475,11 @@ const emmc_flash *emmc_flash_once(void) {
      * devices beside the GPT that no table entry names, and where several
      * vendors keep the bootloader. They ride in the plan like the other
      * settings -- stored whole -- and in the rom entry by name and size.
-     * One whose size does not read is left out and said so at backup time;
-     * no node, no entry. */
+     * One is planned only when its own node is there and opens: a sysfs
+     * entry without a /dev node, or one whose size does not read, is left
+     * out and said so at backup time -- never a plan entry promising
+     * bytes nothing can then read, which would refuse the whole upload
+     * this path exists to produce. */
     for (int b = 0; b < 2; b++) {
         char bname[16], bpath[96];
         struct stat st;
@@ -451,8 +490,13 @@ const emmc_flash *emmc_flash_once(void) {
         flash_cache.boot_found[b] = true;
         uint64_t bytes = 0;
         if (!sysfs_size(bname, &bytes))
-            continue; /* there, unreadable: a skip with its reason, not a
-                       * plan entry promising bytes nobody read */
+            continue; /* there, unreadable: a skip with its reason */
+        char bnode[48];
+        snprintf(bnode, sizeof(bnode), "/dev/%s", bname);
+        int bfd = open(bnode, O_RDONLY);
+        if (bfd < 0)
+            continue; /* sysfs knows it, /dev does not: left out */
+        close(bfd);
         if (flash_cache.nparts >= EMMC_PARTS_MAX)
             break; /* no room beside the table's own partitions */
         emmc_part *p = &flash_cache.parts[flash_cache.nparts++];
