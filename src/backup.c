@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
@@ -24,6 +25,8 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <linux/fs.h>
 
 #include "backup.h"
 #include "boards/common.h"
@@ -266,50 +269,102 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
 
     fprintf(stderr, "  %s: %d partitions, backing up %d\n", node, f->nparts,
             f->nplan);
+    /* The hardware boot areas, out loud: a chip may have none, and one
+     * whose size does not read is left out with its reason -- the plan
+     * carries only what somebody read. */
+    if (!f->boot_found[0] && !f->boot_found[1])
+        fprintf(stderr,
+                "  no hardware boot areas (%sboot0, %sboot1) on this chip: "
+                "left out\n",
+                f->dev, f->dev);
+    else
+        for (int b = 0; b < 2; b++) {
+            bool planned = false;
+            for (int j = 0; j < f->nplan && !planned; j++)
+                planned =
+                    f->plan[j].part.boot_area &&
+                    !strcmp(f->plan[j].part.name, b == 0 ? "boot0" : "boot1");
+            if (!planned && f->boot_found[b])
+                fprintf(stderr,
+                        "  %sboot%d is there, but its size does not read: "
+                        "left out\n",
+                        f->dev, b);
+        }
     size_t n = 0;
     for (int i = 0; i < f->nplan; i++) {
         const emmc_plan *pl = &f->plan[i];
         char partnode[48];
-        snprintf(partnode, sizeof(partnode), "/dev/%sp%d", f->dev,
-                 pl->part.node);
-        /* The kernel's own word on where this node starts and how long it
-         * is, in 512-byte sectors as the block layer reports them. A
-         * mismatch means the name and the node have come apart -- the GPT
-         * read, the kernel numbered otherwise -- and the bytes behind the
-         * node belong to nobody this backup can name: refused, all of it,
-         * a backup of the wrong flash being worse than none. Sysfs not
-         * answering at all is the same refusal -- nobody vouched for where
-         * these bytes lie. */
-        char sysfs[96];
-        unsigned long long sysstart = 0, syssize = 0;
-        bool answered = true;
-        snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/start", f->dev,
-                 partnode + strlen("/dev/"));
-        FILE *sf = fopen(sysfs, "r");
-        if (sf) {
-            answered = fscanf(sf, "%llu", &sysstart) == 1;
-            fclose(sf);
-        } else
-            answered = false;
-        snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/size", f->dev,
-                 partnode + strlen("/dev/"));
-        sf = fopen(sysfs, "r");
-        if (sf) {
-            answered = answered && fscanf(sf, "%llu", &syssize) == 1;
-            fclose(sf);
-        } else
-            answered = false;
-        if (!answered || sysstart * 512ULL != pl->part.start ||
-            syssize * 512ULL != pl->part.size) {
-            fprintf(stderr,
-                    "  %s: the kernel has it at %llu for %llu bytes, the "
-                    "GPT at %llu for %llu: the node and the name have come "
-                    "apart, the backup is refused\n",
-                    partnode, sysstart * 512ULL, syssize * 512ULL,
-                    (unsigned long long)pl->part.start,
-                    (unsigned long long)pl->part.size);
-            *failed = true;
-            return 0;
+        /* A hardware boot area is a block device of its own, named by its
+         * suffix; a GPT partition is a pN of the chip. */
+        if (pl->part.boot_area)
+            snprintf(partnode, sizeof(partnode), "/dev/%s%s", f->dev,
+                     pl->part.name);
+        else
+            snprintf(partnode, sizeof(partnode), "/dev/%sp%d", f->dev,
+                     pl->part.node);
+        if (pl->part.boot_area) {
+            /* The boot area's own node vouches for itself: the ioctl asks
+             * it how big it is, and a plan that promises other bytes than
+             * the node holds is a plan gone stale -- refused, all of it. */
+            int fd = open(partnode, O_RDONLY);
+            if (fd < 0) {
+                fprintf(stderr, "  %s: %s\n", partnode, strerror(errno));
+                (*unreadable)++;
+                continue;
+            }
+            uint64_t real = 0;
+            bool told = ioctl(fd, BLKGETSIZE64, &real) == 0;
+            close(fd);
+            if (!told || real != pl->part.size) {
+                fprintf(stderr,
+                        "  %s: the kernel says %llu bytes, the plan %llu: "
+                        "the node and the plan have come apart, the backup "
+                        "is refused\n",
+                        partnode, (unsigned long long)real,
+                        (unsigned long long)pl->part.size);
+                *failed = true;
+                return 0;
+            }
+        } else {
+            /* The kernel's own word on where this node starts and how long it
+             * is, in 512-byte sectors as the block layer reports them. A
+             * mismatch means the name and the node have come apart -- the GPT
+             * read, the kernel numbered otherwise -- and the bytes behind the
+             * node belong to nobody this backup can name: refused, all of it,
+             * a backup of the wrong flash being worse than none. Sysfs not
+             * answering at all is the same refusal -- nobody vouched for where
+             * these bytes lie. */
+            char sysfs[96];
+            unsigned long long sysstart = 0, syssize = 0;
+            bool answered = true;
+            snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/start", f->dev,
+                     partnode + strlen("/dev/"));
+            FILE *sf = fopen(sysfs, "r");
+            if (sf) {
+                answered = fscanf(sf, "%llu", &sysstart) == 1;
+                fclose(sf);
+            } else
+                answered = false;
+            snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/size", f->dev,
+                     partnode + strlen("/dev/"));
+            sf = fopen(sysfs, "r");
+            if (sf) {
+                answered = answered && fscanf(sf, "%llu", &syssize) == 1;
+                fclose(sf);
+            } else
+                answered = false;
+            if (!answered || sysstart * 512ULL != pl->part.start ||
+                syssize * 512ULL != pl->part.size) {
+                fprintf(stderr,
+                        "  %s: the kernel has it at %llu for %llu bytes, the "
+                        "GPT at %llu for %llu: the node and the name have come "
+                        "apart, the backup is refused\n",
+                        partnode, sysstart * 512ULL, syssize * 512ULL,
+                        (unsigned long long)pl->part.start,
+                        (unsigned long long)pl->part.size);
+                *failed = true;
+                return 0;
+            }
         }
         if (pl->truncated)
             fprintf(stderr, "  %s (%s): %llu of %llu MB, truncated\n", partnode,

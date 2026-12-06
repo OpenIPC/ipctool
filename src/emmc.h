@@ -40,12 +40,19 @@
 #define EMMC_SLOT_MIN (64ULL << 20)
 
 typedef struct {
-    char name[36];  /* GPT name, UTF-16LE decoded, NUL-terminated */
-    uint64_t start; /* first byte on the device */
+    char name[36];  /* GPT name, UTF-16LE decoded, NUL-terminated; for a
+                     * hardware boot area, the device's suffix ("boot0") */
+    uint64_t start; /* first byte on the device; 0 for a boot area, whose
+                     * place nobody needs to vouch for beyond its node */
     uint64_t size;  /* bytes on the device */
     int node;       /* the entry's own 1-based place in the GPT: /dev/
                      * mmcblk0pN's N, which the kernel numbers by the
-                     * entry's index, unused entries and all, not by start */
+                     * entry's index, unused entries and all, not by start;
+                     * 0 for a hardware boot area, which has no place in
+                     * the table */
+    bool boot_area; /* one of the chip's hardware boot areas -- a block
+                     * device of its own, <dev>boot0/1, that no GPT entry
+                     * names: opened as /dev/<dev><name>, not /dev/<dev>pN */
 } emmc_part;
 
 /* One partition as the backup will store it: `stored` is at most `size`,
@@ -93,13 +100,17 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
 /* The soldered eMMC, read once per run: the device, its GPT and the plan
  * off it, in one place that the rom entry and the backup both take -- so
  * the first caller pays for the probe, the read and the plan, and the two
- * cannot disagree about what is stored. `ready` says a plan exists; when
- * it does not, `dev` names the chip if there was one and `why` says what
- * came of it, for the caller to tell. */
+ * cannot disagree about what is stored. The chip's hardware boot areas,
+ * when it has them, are appended to the partitions and planned like the
+ * other settings. `ready` says a plan exists; when it does not, `dev`
+ * names the chip if there was one and `why` says what came of it, for the
+ * caller to tell. */
 typedef struct {
     bool ready;
     char dev[32];
     char why[512];
+    bool boot_found[2]; /* a <dev>boot0/boot1 node is there, planned or not:
+                         * what a skip at backup time can name */
     emmc_part parts[EMMC_PARTS_MAX];
     int nparts;
     emmc_plan plan[EMMC_PARTS_MAX];

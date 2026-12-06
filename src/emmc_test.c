@@ -446,12 +446,12 @@ static void plans_one_slot(void) {
     /* A camera with one firmware slot: it takes the whole of what is left,
      * not a half of it. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"system_a", 8 * MIB, 736 * MIB, 2},
-        {"param", 744 * MIB, 64 * MIB, 3},
-        {"var", 808 * MIB, 12 * MIB, 4},
-        {"update", 820 * MIB, MIB, 5},
-        {"userdata", 821 * MIB, 512 * MIB, 6},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"system_a", 8 * MIB, 736 * MIB, 2, false},
+        {"param", 744 * MIB, 64 * MIB, 3, false},
+        {"var", 808 * MIB, 12 * MIB, 4, false},
+        {"update", 820 * MIB, MIB, 5, false},
+        {"userdata", 821 * MIB, 512 * MIB, 6, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -472,9 +472,9 @@ static void a_giant_shares_the_budget(void) {
      * sizes, so a vendor's own name for its firmware slot needs no
      * guessing. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"kernel", 8 * MIB, 300 * MIB, 2},
-        {"system_a", 400 * MIB, 64 * MIB, 3},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"kernel", 8 * MIB, 300 * MIB, 2, false},
+        {"system_a", 400 * MIB, 64 * MIB, 3, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -499,8 +499,10 @@ static void refuses_when_the_whole_sum_overflows(void) {
     char names[MAX_MTDBLOCKS][8];
     for (int i = 0; i < 5; i++) {
         snprintf(names[i], sizeof(names[i]), "set%d", i);
-        parts[i] = (emmc_part){
-            .start = (uint64_t)(i + 1) * MIB, .size = 60 * MIB, .node = i + 1};
+        parts[i] = (emmc_part){.start = (uint64_t)(i + 1) * MIB,
+                               .size = 60 * MIB,
+                               .node = i + 1,
+                               .boot_area = false};
         memcpy(parts[i].name, names[i], sizeof(names[i]));
     }
     emmc_plan plan[MAX_MTDBLOCKS];
@@ -516,9 +518,9 @@ static void the_giant_shares_and_the_settings_go_whole(void) {
     /* The whole-stored set filling what it may, the giant partition is a
      * slot and takes what is left, and no block of nothing is written. */
     emmc_part parts[] = {
-        {"param", MIB, 250 * MIB, 1},
-        {"system_a", 300 * MIB, 64 * MIB, 2},
-        {"system_b", 400 * MIB, 64 * MIB, 3},
+        {"param", MIB, 250 * MIB, 1, false},
+        {"system_a", 300 * MIB, 64 * MIB, 2, false},
+        {"system_b", 400 * MIB, 64 * MIB, 3, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -544,7 +546,8 @@ static void refuses_past_the_span_cap(void) {
         parts[i] = (emmc_part){.name = {0},
                                .start = (uint64_t)(i + 1) * MIB,
                                .size = MIB,
-                               .node = i + 1};
+                               .node = i + 1,
+                               .boot_area = false};
         memcpy(parts[i].name, names[i], sizeof(names[i]));
     }
     emmc_plan plan[MAX_MTDBLOCKS];
@@ -560,8 +563,8 @@ static void skips_the_unnamed(void) {
     /* A partition with no GPT name cannot be asked about by name, and the
      * policy is names: it is left out, not stored on a guess. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"", 8 * MIB, 700 * MIB, 2},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"", 8 * MIB, 700 * MIB, 2, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -576,8 +579,8 @@ static void knows_a_plain_system(void) {
      * its name, is what makes it one: it shares the budget the way
      * system_a and system_b do. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"system", 8 * MIB, 736 * MIB, 2},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"system", 8 * MIB, 736 * MIB, 2, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -597,11 +600,11 @@ static void keeps_system_config(void) {
      * keep up -- and the two slots still split the budget's rest between
      * the two of them, not among three. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"system_a", 8 * MIB, 200 * MIB, 2},
-        {"system_b", 300 * MIB, 200 * MIB, 3},
-        {"system_config", 500 * MIB, 64 * MIB, 4},
-        {"param", 600 * MIB, 8 * MIB, 5},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"system_a", 8 * MIB, 200 * MIB, 2, false},
+        {"system_b", 300 * MIB, 200 * MIB, 3, false},
+        {"system_config", 500 * MIB, 64 * MIB, 4, false},
+        {"param", 600 * MIB, 8 * MIB, 5, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -626,9 +629,9 @@ static void a_prefixed_giant_is_still_a_slot(void) {
      * like any firmware slot: the line is a size, so no vendor name buys a
      * partition a whole storing it does not fit in. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"system_config", 8 * MIB, 300 * MIB, 2},
-        {"system_a", 400 * MIB, 64 * MIB, 3},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"system_config", 8 * MIB, 300 * MIB, 2, false},
+        {"system_a", 400 * MIB, 64 * MIB, 3, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -649,18 +652,18 @@ static void knows_a_stock_rockchip(void) {
      * something a name list never had: rootfs is a slot by size, oem and
      * recovery are settings, and the backup carries them. */
     emmc_part parts[] = {
-        {"uboot", 4 * MIB, 4 * MIB, 1},
-        {"trust", 8 * MIB, MIB, 2},
-        {"misc", 9 * MIB, MIB, 3},
-        {"baseparamer", 10 * MIB, MIB, 4},
-        {"boot", 16 * MIB, 32 * MIB, 5},
-        {"recovery", 48 * MIB, 60 * MIB, 6},
-        {"backup", 108 * MIB, 32 * MIB, 7},
-        {"security", 140 * MIB, 2 * MIB, 8},
-        {"rootfs", 142 * MIB, 400 * MIB, 9},
-        {"oem", 542 * MIB, 40 * MIB, 10},
-        {"userdata", 582 * MIB, 2048 * MIB, 11},
-        {"update", 2630 * MIB, 1024 * MIB, 12},
+        {"uboot", 4 * MIB, 4 * MIB, 1, false},
+        {"trust", 8 * MIB, MIB, 2, false},
+        {"misc", 9 * MIB, MIB, 3, false},
+        {"baseparamer", 10 * MIB, MIB, 4, false},
+        {"boot", 16 * MIB, 32 * MIB, 5, false},
+        {"recovery", 48 * MIB, 60 * MIB, 6, false},
+        {"backup", 108 * MIB, 32 * MIB, 7, false},
+        {"security", 140 * MIB, 2 * MIB, 8, false},
+        {"rootfs", 142 * MIB, 400 * MIB, 9, false},
+        {"oem", 542 * MIB, 40 * MIB, 10, false},
+        {"userdata", 582 * MIB, 2048 * MIB, 11, false},
+        {"update", 2630 * MIB, 1024 * MIB, 12, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -686,9 +689,9 @@ static void the_slot_line_is_at_64_mb(void) {
      * slot, planned as one. The line is the policy's own, and a partition
      * sitting on it must not flip with an off-by-one. */
     emmc_part parts[] = {
-        {"uboot_a", 2 * MIB, 4 * MIB, 1},
-        {"settings", 8 * MIB, 64 * MIB, 2},
-        {"big_settings", 80 * MIB, 64 * MIB + 1, 3},
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"settings", 8 * MIB, 64 * MIB, 2, false},
+        {"big_settings", 80 * MIB, 64 * MIB + 1, 3, false},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
@@ -702,6 +705,58 @@ static void the_slot_line_is_at_64_mb(void) {
         CHECK(plan[2].stored == 64 * MIB + 1 && !plan[2].truncated,
               "64 MB and one byte fits its share whole: %llu",
               (unsigned long long)plan[2].stored);
+    }
+}
+
+static void plans_the_boot_areas(void) {
+    /* The RV1109 layout behind r-zjj9rear with the chip's hardware boot
+     * areas in: they are not GPT entries -- no table names them -- but
+     * they ride in the plan like the other settings, stored whole, and
+     * the two firmware slots share what the budget has left after them.
+     * Nine GPT partitions and two boot areas, eleven blocks. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1, false},
+        {"uboot_b", 6 * MIB, 4 * MIB, 2, false},
+        {"misc", 10 * MIB, MIB, 3, false},
+        {"boot_a", 12 * MIB, 16 * MIB, 4, false},
+        {"boot_b", 28 * MIB, 16 * MIB, 5, false},
+        {"system_a", 44 * MIB, 80 * MIB, 6, false},
+        {"system_b", 124 * MIB, 80 * MIB, 7, false},
+        {"param", 204 * MIB, 64 * MIB, 8, false},
+        {"var", 268 * MIB, 12 * MIB, 9, false},
+        {"update", 280 * MIB, MIB, 10, false},
+        {"userdata", 282 * MIB, 512 * MIB, 11, false},
+        {"boot0", 0, 4 * MIB, 0, true},
+        {"boot1", 0, 4 * MIB, 0, true},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 13, plan, MAX_MTDBLOCKS, why, sizeof why);
+    /* update and userdata out; nine GPT partitions whole (117 MB) and the
+     * two boot areas after them (8 MB); the slots share the 125 MB that
+     * is left, evenly. */
+    const char *const names[] = {"uboot_a", "uboot_b",  "misc",     "boot_a",
+                                 "boot_b",  "system_a", "system_b", "param",
+                                 "var",     "boot0",    "boot1"};
+    planned(plan, n, names, sizeof(names) / sizeof(names[0]), "boot areas");
+    if (n == 11) {
+        CHECK(plan[9].part.boot_area && plan[10].part.boot_area,
+              "the last two planned are the boot areas");
+        CHECK(plan[9].stored == 4 * MIB && !plan[9].truncated,
+              "boot0 stored whole");
+        CHECK(plan[10].stored == 4 * MIB && !plan[10].truncated,
+              "boot1 stored whole");
+        CHECK(plan[5].stored == (EMMC_BUDGET - 125 * MIB) / 2 &&
+                  plan[5].truncated,
+              "system_a's share shrank by the boot areas: %llu",
+              (unsigned long long)plan[5].stored);
+        CHECK(plan[6].stored == plan[5].stored, "both slots take the same");
+        uint64_t sum = 0;
+        for (int i = 0; i < n; i++)
+            sum += plan[i].stored;
+        CHECK(sum == EMMC_BUDGET, "%llu MB stored, wanted the full budget",
+              (unsigned long long)(sum >> 20));
     }
 }
 
@@ -753,6 +808,7 @@ int main(void) {
     a_prefixed_giant_is_still_a_slot();
     knows_a_stock_rockchip();
     the_slot_line_is_at_64_mb();
+    plans_the_boot_areas();
     refuses_over_the_gpt_cap();
     if (!failed)
         printf("emmc_test: all cases passed\n");

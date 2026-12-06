@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <linux/fs.h>
@@ -247,6 +248,7 @@ static int read_gpt_at(int fd, off_t devsize, size_t lba, uint64_t hdr_lba,
          * unused entries and all: an entry's node is its index, whatever
          * the entries around it and wherever they start. */
         out[n].node = (int)i + 1;
+        out[n].boot_area = false;
         n++;
     }
     free(ents);
@@ -392,6 +394,22 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
 static emmc_flash flash_cache;
 static bool flash_tried;
 
+/* The size of a block device, in bytes, off its sysfs: 512-byte sectors
+ * as the block layer reports them. */
+static bool sysfs_size(const char *sysdev, uint64_t *out) {
+    char path[128];
+    unsigned long long sectors = 0;
+    snprintf(path, sizeof(path), "/sys/block/%s/size", sysdev);
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return false;
+    bool ok = fscanf(f, "%llu", &sectors) == 1 && sectors;
+    fclose(f);
+    if (ok)
+        *out = sectors * 512;
+    return ok;
+}
+
 const emmc_flash *emmc_flash_once(void) {
     if (flash_tried)
         return &flash_cache;
@@ -416,6 +434,34 @@ const emmc_flash *emmc_flash_once(void) {
         flash_cache.nparts = 0;
         return &flash_cache;
     }
+
+    /* The hardware boot areas, when the chip has them: two small block
+     * devices beside the GPT that no table entry names, and where several
+     * vendors keep the bootloader. They ride in the plan like the other
+     * settings -- stored whole -- and in the rom entry by name and size.
+     * One whose size does not read is left out and said so at backup time;
+     * no node, no entry. */
+    for (int b = 0; b < 2; b++) {
+        char bname[16], bpath[96];
+        struct stat st;
+        snprintf(bname, sizeof(bname), "%sboot%d", flash_cache.dev, b);
+        snprintf(bpath, sizeof(bpath), "/sys/block/%s", bname);
+        if (stat(bpath, &st))
+            continue; /* the chip, or the kernel, has no such area */
+        flash_cache.boot_found[b] = true;
+        uint64_t bytes = 0;
+        if (!sysfs_size(bname, &bytes))
+            continue; /* there, unreadable: a skip with its reason, not a
+                       * plan entry promising bytes nobody read */
+        if (flash_cache.nparts >= EMMC_PARTS_MAX)
+            break; /* no room beside the table's own partitions */
+        emmc_part *p = &flash_cache.parts[flash_cache.nparts++];
+        memset(p, 0, sizeof(*p));
+        snprintf(p->name, sizeof(p->name), "boot%d", b);
+        p->size = bytes;
+        p->boot_area = true; /* node 0: it has no place in the table */
+    }
+
     flash_cache.nplan = emmc_plan_partitions(
         flash_cache.parts, flash_cache.nparts, flash_cache.plan, EMMC_PARTS_MAX,
         flash_cache.why, sizeof(flash_cache.why));

@@ -303,23 +303,26 @@ sensors:
   There are no knobs: the only limit is what openipc.org takes from one
   report, a 256 MB backup, and the tool fits itself to it. `userdata` and
   `update` are left out -- the vendor's stash and the owner's data say
-  nothing about the camera -- and so are the unnamed and the hardware boot
-  partitions (`mmcblk0boot0/1`), which no GPT names. What fits is stored
-  whole: the bootloaders, kernels and settings are the minimum a backup
-  must carry, they are MBs, and their not fitting the limit is a refusal,
-  not a truncation. Every partition over 64 MB is a firmware slot --
+  nothing about the camera -- and so are the unnamed partitions. The
+  chip's hardware boot areas (`mmcblk0boot0/1`, 4 MB each here) have no
+  GPT entry to name them; they are appended to the plan by their own
+  nodes and stored whole with the settings. What fits is stored whole:
+  the bootloaders, kernels and settings are the minimum a backup must
+  carry, they are MBs, and their not fitting the limit is a refusal, not
+  a truncation. Every partition over 64 MB is a firmware slot --
   `system_a`, a stock Rockchip `rootfs`, whatever the vendor named it --
   and shares whatever the limit has left, evenly, stored truncated to its
   share. Every choice prints as the backup is written:
 
     ```console
     # ipctool backup /var/utils/mybackup-00:12:17:83:d6:39
-      /dev/mmcblk0: 11 partitions, backing up 9
+      /dev/mmcblk0: 13 partitions, backing up 11
       /dev/mmcblk0p1 (uboot_a): 4 MB
-      /dev/mmcblk0p6 (system_a): 66 of 736 MB, truncated
+      /dev/mmcblk0p6 (system_a): 64 of 736 MB, truncated
+      /dev/mmcblk0boot0 (boot0): 4 MB
       ...
       left out: update userdata
-    The backup holds 9 of the flash's partitions: 2 left out, named above
+    The backup holds 11 of the flash's partitions: 2 left out, named above
     ```
 
   Before a partition is streamed, the kernel's own word on its node -- where
