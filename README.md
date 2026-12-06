@@ -293,18 +293,24 @@ sensors:
 
   On a camera whose flash is eMMC there is no MTD to read, so the backup
   takes the chip's GPT instead and stores the partitions it names, streamed
-  from their nodes. The YAML's `rom` entry lists every partition by name and
-  size, so each block in the file can be matched to its partition.
+  from their nodes. The table is read the way the kernel reads it -- the
+  protective MBR, the header's and the entries' CRCs, and when the primary
+  header does not read, the alternate at the chip's end, said out loud. The
+  YAML's `rom` entry lists every partition by name and size, and, for each
+  one the backup stores, how many bytes of it are in the file, so each
+  block can be matched to its partition.
 
   There are no knobs: the only limit is what openipc.org takes from one
   report, a 256 MB backup, and the tool fits itself to it. `userdata` and
   `update` are left out -- the vendor's stash and the owner's data say
-  nothing about the camera. The bootloaders, kernels and settings are
-  stored whole: they are the minimum a backup must carry, they are MBs, and
-  their not fitting the limit is a refusal, not a truncation. The firmware
-  slots (`system_a`, `system_b`) share whatever the limit has left, evenly,
-  stored truncated to their share. Every choice prints as the backup is
-  written:
+  nothing about the camera -- and so are the unnamed and the hardware boot
+  partitions (`mmcblk0boot0/1`), which no GPT names. What fits is stored
+  whole: the bootloaders, kernels and settings are the minimum a backup
+  must carry, they are MBs, and their not fitting the limit is a refusal,
+  not a truncation. Every partition over 64 MB is a firmware slot --
+  `system_a`, a stock Rockchip `rootfs`, whatever the vendor named it --
+  and shares whatever the limit has left, evenly, stored truncated to its
+  share. Every choice prints as the backup is written:
 
     ```console
     # ipctool backup /var/utils/mybackup-00:12:17:83:d6:39
@@ -316,8 +322,15 @@ sensors:
     The backup holds 9 of the flash's partitions: 2 left out, named above
     ```
 
+  Before a partition is streamed, the kernel's own word on its node -- where
+  it starts, how long it is -- is checked against the GPT, and sysfs not
+  answering at all refuses the backup: the file is only made of bytes whose
+  place somebody vouches for. A node that disagrees with the table refuses
+  the whole backup; a partition that cannot be opened is named and left
+  out, and `upload` refuses to send a backup missing any partition.
+
   `restore` stays an MTD tool: an eMMC camera has no `/dev/mtdN` to write
-  back through.
+  back through, and an eMMC backup refuses to be written to an MTD camera.
 
 * Write a plain image of the whole NOR flash, from a programmer or `dd`:
 

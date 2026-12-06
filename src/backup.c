@@ -1256,9 +1256,10 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     const char *uboot_env = "  U-Boot env overwrite will be skipped";
     printf("Restoring the backup\n%s\n", skip_env ? uboot_env : "");
 
-    if (!free_resources(force))
-        return 1;
-
+    /* An eMMC camera has no MTD at all: erasesize stays 0 and do_flash()
+     * would divide by it before writing anything. Restore knows MTD only;
+     * refusing here, before any process is stopped, says so and leaves the
+     * camera as it was. */
     mtd_restore_ctx_t mtd;
     memset(&mtd, 0, sizeof(mtd));
     if (skip_env) {
@@ -1267,14 +1268,15 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     }
     enum_mtd_info(&mtd, cb_mtd_restore);
     mtd.totalsz = mtd_flash_size();
-    /* An eMMC camera has no MTD at all: erasesize stays 0 and do_flash()
-     * would divide by it before writing anything. Restore knows MTD only;
-     * refusing here, before processes are killed, says so instead. */
     if (!mtd.erasesize) {
         fprintf(stderr, "This camera has no MTD flash to restore to; "
                         "aborting...\n");
         return 1;
     }
+
+    if (!free_resources(force))
+        return 1;
+
     if (skip_env) {
         if (mtd.env_dev != -1)
             printf("U-Boot env detected at #%d/0x%x\n", mtd.env_dev,
