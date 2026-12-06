@@ -151,7 +151,8 @@ jobs:
                                       axera_test hal_hisi_test novatek_test sstar_test \
                                       report_test http_test mtd_alias_test \
                                       nand_layout_test upgrade_env_test \
-                                      jffs2_test raw_image_test decoders_test
+                                      jffs2_test raw_image_test decoders_test \
+                                      emmc_test
           ./build/cYAML_test
           ./build/decoders_test
           ./build/report_test
@@ -161,6 +162,7 @@ jobs:
           ./build/jffs2_test
           ./build/nand_layout_test
           ./build/raw_image_test
+          ./build/emmc_test
           ./build/reginfo_test
           ./build/longse_test
           ./build/anyka_test

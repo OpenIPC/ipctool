@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
@@ -25,12 +26,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <linux/fs.h>
+
 #include "backup.h"
 #include "boards/common.h"
 #include "boards/xm.h"
 #include "chipid.h"
 #include "cjson/cJSON.h"
 #include "dns.h"
+#include "emmc.h"
 #include "hal/common.h"
 #include "http.h"
 #include "jffs2.h"
@@ -156,8 +160,14 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
 
     for (size_t i = 0; i < blocks_num; i++) {
         if (i) {
-            uint32_t len_header = blocks[i].len;
-            fwrite(&len_header, 1, sizeof(len_header), fp);
+            /* Little-endian on the wire: what restore's read_le32() and the
+             * site's parser both read, whatever this build's endianness. */
+            unsigned char len_header[4] = {
+                (unsigned char)blocks[i].len,
+                (unsigned char)(blocks[i].len >> 8),
+                (unsigned char)(blocks[i].len >> 16),
+                (unsigned char)(blocks[i].len >> 24)};
+            fwrite(len_header, 1, sizeof(len_header), fp);
         }
 
         if (blocks[i].path) {
@@ -207,21 +217,270 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
     return 0;
 }
 
-size_t backup_blocks(const char *yaml, size_t yaml_len, span_t *blocks,
-                     size_t *missed) {
+/* The eMMC path: the soldered chip's GPT read, the policy applied, every
+ * planned partition handed over as a span streamed from its node -- the
+ * same shape the UBI volumes take, so a 736 MB system costs no RAM. Names
+ * what it stores, what it leaves out and what it truncates, on stderr,
+ * where the MTD path names what it could not read. When the flash offers
+ * no backup -- no GPT, a refused plan, nothing planned -- sets *failed:
+ * the caller refuses the backup rather than write a YAML-only file. */
+static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
+                               size_t *skipped, size_t *truncated) {
+    *skipped = 0;
+    *truncated = 0;
+    *failed = false;
+    /* One probe, one GPT read and one plan per run: the rom entry read
+     * them first, this reuses what it saw -- the catalogue and the backup
+     * cannot disagree about what is stored. */
+    const emmc_flash *f = emmc_flash_once();
+    if (!f->dev[0]) {
+        /* No MTD brought us here, and no eMMC either: a file of YAML alone
+         * is not a backup, so this is a refusal, not an empty one. */
+        fprintf(stderr,
+                "  no soldered eMMC was found, and there is no MTD either: "
+                "nothing to back up\n");
+        *failed = true;
+        return 0;
+    }
+    char node[40];
+    snprintf(node, sizeof(node), "/dev/%s", f->dev);
+    if (!f->ready) {
+        if (f->why[0])
+            fprintf(stderr, "  %s: %s\n", node, f->why);
+        else
+            fprintf(stderr,
+                    "  %s: an eMMC without a readable GPT, not backed up\n",
+                    node);
+        *failed = true;
+        return 0;
+    }
+    /* The plan was made against the run's own ceiling of blocks: more
+     * planned than this backup carries is a refusal, said the same way the
+     * plan refuses. */
+    if ((size_t)f->nplan > cap) {
+        fprintf(stderr,
+                "  %s: %d partitions planned, more than one backup carries "
+                "(%zu)\n",
+                node, f->nplan, cap);
+        *failed = true;
+        return 0;
+    }
+
+    fprintf(stderr, "  %s: %d partitions, backing up %d\n", node, f->nparts,
+            f->nplan);
+    /* The hardware boot areas, out loud: a chip may have none, and one
+     * whose size does not read is left out with its reason -- the plan
+     * carries only what somebody read. */
+    if (!f->boot_found[0] && !f->boot_found[1])
+        fprintf(stderr,
+                "  no hardware boot areas (%sboot0, %sboot1) on this chip: "
+                "left out\n",
+                f->dev, f->dev);
+    else
+        for (int b = 0; b < 2; b++) {
+            bool planned = false;
+            for (int j = 0; j < f->nplan && !planned; j++)
+                planned =
+                    f->plan[j].part.boot_area &&
+                    !strcmp(f->plan[j].part.name, b == 0 ? "boot0" : "boot1");
+            if (!planned && f->boot_found[b])
+                fprintf(stderr,
+                        "  %sboot%d is there, but its size or its node does "
+                        "not read: left out\n",
+                        f->dev, b);
+        }
+    size_t n = 0;
+    for (int i = 0; i < f->nplan; i++) {
+        const emmc_plan *pl = &f->plan[i];
+        char partnode[48];
+        /* A hardware boot area is a block device of its own, named by its
+         * suffix; a GPT partition is a pN of the chip. */
+        if (pl->part.boot_area)
+            snprintf(partnode, sizeof(partnode), "/dev/%s%s", f->dev,
+                     pl->part.name);
+        else
+            snprintf(partnode, sizeof(partnode), "/dev/%sp%d", f->dev,
+                     pl->part.node);
+        if (pl->part.boot_area) {
+            /* The boot area's own node vouches for itself: the ioctl asks
+             * it how big it is, and a plan that promises other bytes than
+             * the node holds is a plan gone stale -- refused, all of it.
+             * A node that opened at plan time and opens no more is the
+             * same gone-stale: the rom entry, of the same plan, still
+             * says how many bytes this area stores, and writing the rest
+             * would put every block after it under the wrong name. */
+            int fd = open(partnode, O_RDONLY);
+            if (fd < 0) {
+                fprintf(stderr, "  %s: %s: the backup is refused\n", partnode,
+                        strerror(errno));
+                *failed = true;
+                return 0;
+            }
+            uint64_t real = 0;
+            bool told = ioctl(fd, BLKGETSIZE64, &real) == 0;
+            close(fd);
+            if (!told || real != pl->part.size) {
+                fprintf(stderr,
+                        "  %s: the kernel says %llu bytes, the plan %llu: "
+                        "the node and the plan have come apart, the backup "
+                        "is refused\n",
+                        partnode, (unsigned long long)real,
+                        (unsigned long long)pl->part.size);
+                *failed = true;
+                return 0;
+            }
+        } else {
+            /* The kernel's own word on where this node starts and how long it
+             * is, in 512-byte sectors as the block layer reports them. A
+             * mismatch means the name and the node have come apart -- the GPT
+             * read, the kernel numbered otherwise -- and the bytes behind the
+             * node belong to nobody this backup can name: refused, all of it,
+             * a backup of the wrong flash being worse than none. Sysfs not
+             * answering at all is the same refusal -- nobody vouched for where
+             * these bytes lie. */
+            char sysfs[96];
+            unsigned long long sysstart = 0, syssize = 0;
+            bool answered = true;
+            snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/start", f->dev,
+                     partnode + strlen("/dev/"));
+            FILE *sf = fopen(sysfs, "r");
+            if (sf) {
+                answered = fscanf(sf, "%llu", &sysstart) == 1;
+                fclose(sf);
+            } else
+                answered = false;
+            snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/size", f->dev,
+                     partnode + strlen("/dev/"));
+            sf = fopen(sysfs, "r");
+            if (sf) {
+                answered = answered && fscanf(sf, "%llu", &syssize) == 1;
+                fclose(sf);
+            } else
+                answered = false;
+            if (!answered || sysstart * 512ULL != pl->part.start ||
+                syssize * 512ULL != pl->part.size) {
+                fprintf(stderr,
+                        "  %s: the kernel has it at %llu for %llu bytes, the "
+                        "GPT at %llu for %llu: the node and the name have come "
+                        "apart, the backup is refused\n",
+                        partnode, sysstart * 512ULL, syssize * 512ULL,
+                        (unsigned long long)pl->part.start,
+                        (unsigned long long)pl->part.size);
+                *failed = true;
+                return 0;
+            }
+        }
+        if (pl->truncated)
+            fprintf(stderr, "  %s (%s): %llu of %llu MB, truncated\n", partnode,
+                    pl->part.name, (unsigned long long)(pl->stored >> 20),
+                    (unsigned long long)(pl->part.size >> 20));
+        else
+            fprintf(stderr, "  %s (%s): %llu MB\n", partnode, pl->part.name,
+                    (unsigned long long)(pl->stored >> 20));
+        int fd = open(partnode, O_RDONLY);
+        if (fd < 0) {
+            /* The plan promised this partition and its node is not there:
+             * the rom entry, built from the same plan, still says how
+             * many bytes it stores -- writing the rest would put every
+             * block after this one under the wrong name. A refusal, like
+             * a node that disagrees with its own table. */
+            fprintf(stderr, "  %s: %s: the backup is refused\n", partnode,
+                    strerror(errno));
+            *failed = true;
+            return 0;
+        }
+        close(fd);
+        char *path = strdup(partnode);
+        if (!path) {
+            /* Same promise, same refusal: out of memory here is as if the
+             * node had not opened. */
+            fprintf(stderr, "  %s: out of memory: the backup is refused\n",
+                    partnode);
+            *failed = true;
+            return 0;
+        }
+        if (pl->truncated)
+            (*truncated)++;
+        blocks[n].data = NULL;
+        blocks[n].len = pl->stored;
+        blocks[n].path = path;
+        n++;
+    }
+    /* Not one partition opened: a file of YAML alone is not a backup, so
+     * this is a refusal, like a plan that does not fit. */
+    if (!n)
+        *failed = true;
+    /* The plan's own leavings, by name: the policy's, not failures. Every
+     * planned partition opened -- one that did not refused the backup
+     * above -- so what is left out is what the plan never took. */
+    *skipped = (size_t)f->nparts - n;
+    if (*skipped) {
+        fprintf(stderr, "  left out:");
+        for (int i = 0; i < f->nparts; i++) {
+            bool planned = false;
+            for (int j = 0; j < f->nplan && !planned; j++)
+                planned = emmc_plan_of(&f->plan[j], &f->parts[i]);
+            if (planned)
+                continue;
+            fprintf(stderr, " %s",
+                    f->parts[i].name[0] ? f->parts[i].name : "(unnamed)");
+        }
+        fprintf(stderr, "\n");
+    }
+    return n;
+}
+
+size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
+                           size_t cap, backup_stats *st) {
     blocks[0].data = yaml;
     blocks[0].len = yaml_len + 1; // end string data with \0
     blocks[0].path = NULL;
-    return map_mtdblocks(blocks + 1, MAX_MTDBLOCKS, missed) + 1;
+    size_t missed = 0;
+    size_t n = map_mtdblocks(blocks + 1, cap - 1, &missed);
+    size_t skipped = 0, truncated = 0;
+    bool emmc_failed = false;
+    /* An eMMC camera has no MTD to walk: /proc/mtd is empty and nothing was
+     * missed. An MTD camera that answered with unreadable partitions has
+     * missed set, and stays on the MTD path. */
+    if (!n && !missed) {
+        bool failed = false;
+        n = emmc_fill_blocks(blocks + 1, cap - 1, &failed, &skipped,
+                             &truncated);
+        emmc_failed = failed;
+    }
+    if (st) {
+        st->missed = missed;
+        st->skipped = skipped;
+        st->truncated = truncated;
+        st->emmc_failed = emmc_failed;
+    }
+    return n + 1;
 }
 
 int do_backup(const char *yaml, size_t yaml_len, const char *filename) {
     span_t blocks[MAX_MTDBLOCKS + 1];
-    size_t missed = 0;
-    size_t bl_num = backup_blocks(yaml, yaml_len, blocks, &missed);
-    if (missed)
-        fprintf(stderr, "Warning: %zu partition(s) could not be read and are "
-                        "not in the backup\n", missed);
+    backup_stats st = {0, 0, 0, false};
+    size_t bl_num =
+        backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1, &st);
+    /* The eMMC path said why it has no backup, on stderr: refuse here, a
+     * YAML-only file is not a backup, and not one the site would take. */
+    if (st.emmc_failed)
+        return EXIT_FAILURE;
+    if (st.missed)
+        fprintf(stderr,
+                "Warning: %zu partition(s) could not be read and are "
+                "not in the backup\n",
+                st.missed);
+    if (st.skipped)
+        fprintf(stderr,
+                "The backup holds %zu of the flash's partitions: %zu left "
+                "out, named above\n",
+                bl_num - 1, st.skipped);
+    if (st.truncated)
+        fprintf(stderr,
+                "Warning: %zu partition(s) are truncated to their "
+                "first bytes, what the budget had left, not the whole\n",
+                st.truncated);
     return save_file(filename, blocks, bl_num);
 }
 
@@ -1063,9 +1322,35 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     const char *uboot_env = "  U-Boot env overwrite will be skipped";
     printf("Restoring the backup\n%s\n", skip_env ? uboot_env : "");
 
-    if (!free_resources(force))
+    /* An eMMC backup holds GPT partitions that exist on no MTD camera;
+     * matched by name with --force they would be written where they do
+     * not belong. The YAML is the file's first block, over at its NUL,
+     * so its head is all the answer needs: a few KB read here, before
+     * anything is stopped, and matched within the head only -- partition
+     * data past the NUL may carry the very bytes this looks for. */
+    char head[16 * 1024];
+    ssize_t got = 0;
+    int hf = open(arg, O_RDONLY);
+    if (hf >= 0) {
+        got = read(hf, head, sizeof(head));
+        close(hf);
+    }
+    if (got <= 0 || !memchr(head, 0, (size_t)got)) {
+        /* No NUL in the head is no YAML this tool writes, of either
+         * flash; refusing here leaves the camera as it was. */
+        fprintf(stderr, "Broken backup, aborting...\n");
         return 1;
+    }
+    if (strstr(head, "type: emmc")) {
+        fprintf(stderr, "The backup is of an eMMC camera, and restore "
+                        "writes MTD flash only; aborting...\n");
+        return 1;
+    }
 
+    /* An eMMC camera has no MTD at all: erasesize stays 0 and do_flash()
+     * would divide by it before writing anything. Restore knows MTD only;
+     * refusing here, before any process is stopped, says so and leaves the
+     * camera as it was. */
     mtd_restore_ctx_t mtd;
     memset(&mtd, 0, sizeof(mtd));
     if (skip_env) {
@@ -1074,6 +1359,15 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     }
     enum_mtd_info(&mtd, cb_mtd_restore);
     mtd.totalsz = mtd_flash_size();
+    if (!mtd.erasesize) {
+        fprintf(stderr, "This camera has no MTD flash to restore to; "
+                        "aborting...\n");
+        return 1;
+    }
+
+    if (!free_resources(force))
+        return 1;
+
     if (skip_env) {
         if (mtd.env_dev != -1)
             printf("U-Boot env detected at #%d/0x%x\n", mtd.env_dev,
@@ -1089,6 +1383,8 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     char *backup = file_to_buf(arg, &size);
 
     if (backup) {
+        /* The eMMC check ran on the head, before free_resources(); what
+         * is left here is the MTD walk itself. */
         char *pptr = backup + strnlen(backup, size) + 1;
         if (pptr - backup >= (int)size) {
             fprintf(stderr, "Broken description found, aborting...\n");
