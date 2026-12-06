@@ -27,6 +27,10 @@
  * both. */
 #define EMMC_PARTS_MAX 64
 
+/* The largest logical block a read believes: 512 bytes on nearly every
+ * chip, 2048 and 4096 on a few. */
+#define EMMC_LBA_MAX 4096ULL
+
 typedef struct {
     char name[36];  /* GPT name, UTF-16LE decoded, NUL-terminated */
     uint64_t start; /* first byte on the device */
@@ -53,10 +57,18 @@ bool emmc_find_dev(char *dev, size_t cap);
  * tests): the entries with a type GUID, sorted by where they start, which
  * is the order the plan and the rom entry read in. Each partition's `node`
  * is its own place in the table, one-based, unused entries and all -- that
- * is how the kernel numbers the /dev/mmcblk0pN nodes. Returns how many,
- * -1 when the table is not a GPT or does not read, -2 when it holds more
- * valid entries than `cap` holds: a refusal, not a partial table. */
+ * is how the kernel numbers the /dev/mmcblk0pN nodes. The header's size,
+ * place and CRC and the entry array's CRC are checked, and a primary that
+ * does not read falls back to the alternate at the device's last LBA, said
+ * out loud on stderr. Returns how many, -1 when neither header is a GPT to
+ * trust or the table does not read, -2 when it holds more valid entries
+ * than `cap` holds: a refusal, not a partial table. */
 int emmc_read_gpt(const char *node, emmc_part *out, size_t cap);
+
+/* The same read with the block size given instead of asked off the device
+ * (its queue, then its ioctl): what the tests use to read a fixture whose
+ * block size is the test's to choose. */
+int emmc_read_gpt_lba(const char *node, size_t lba, emmc_part *out, size_t cap);
 
 /* The backup's partition plan out of the GPT's, on its own: userdata and
  * update left out, the bootloaders, kernels and settings stored whole --

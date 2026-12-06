@@ -34,9 +34,7 @@ static int failed;
 static char fixture[64] = "/tmp/ipctool-emmc-test-XXXXXX";
 static char empty_fixture[64] = "/tmp/ipctool-emmc-test-XXXXXX";
 
-#define LBA 512ULL
 #define MIB (1024ULL * 1024)
-
 static void put32(unsigned char *p, uint32_t v) {
     p[0] = v;
     p[1] = v >> 8;
@@ -47,6 +45,23 @@ static void put32(unsigned char *p, uint32_t v) {
 static void put64(unsigned char *p, uint64_t v) {
     for (int i = 0; i < 8; i++)
         p[i] = v >> (8 * i);
+}
+
+/* zlib's CRC-32, the one the GPT carries: the same sum src/emmc.c checks
+ * the header and the entries by. */
+static uint32_t tcrc(const void *data, size_t len) {
+    uint32_t table[256];
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t r = i;
+        for (int j = 0; j < 8; j++)
+            r = (r & 1) ? (r >> 1) ^ 0xEDB88320 : r >> 1;
+        table[i] = r;
+    }
+    uint32_t crc = 0xFFFFFFFF;
+    const unsigned char *p = data;
+    while (len--)
+        crc = table[(crc ^ *p++) & 0xff] ^ (crc >> 8);
+    return crc ^ 0xFFFFFFFF;
 }
 
 /* The GPT entry's name is UTF-16LE, padded out to 72 bytes. */
@@ -68,29 +83,28 @@ typedef struct {
                      * kernel numbers the nodes past it by entry index */
 } tent;
 
-/* A device with a GPT: a header at LBA 1, the entries at LBA 2, out of
- * order, holes kept as places. The file is sparse to its last partition's
- * end. */
-static void write_gpt(const char *path, const tent *ts, size_t n) {
+/* A device with a GPT: a protective MBR at LBA 0, a header at LBA 1, the
+ * entries at LBA 2, out of order, holes kept as places -- header and entry
+ * CRCs and all, what a real table carries. The file is sparse to one LBA
+ * past the last partition's end, which is where the alternate header would
+ * live. */
+static void write_gpt_lba(const char *path, const tent *ts, size_t n,
+                          size_t lba) {
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
     CHECK(fd >= 0, "fixture: %s", path);
 
-    unsigned char hdr[LBA];
-    memset(hdr, 0, sizeof(hdr));
-    memcpy(hdr, "EFI PART", 8);
-    put32(hdr + 8, 0x10000); /* revision */
-    put32(hdr + 12, 92);     /* header size */
-    put64(hdr + 24, 1);      /* this header's LBA */
-    put64(hdr + 72, 2);      /* entries' LBA */
-    put32(hdr + 80, n + 1);  /* one more than used: the unused entry */
-    put32(hdr + 84, 128);    /* entry size */
-    CHECK(pwrite(fd, hdr, sizeof(hdr), LBA) == (ssize_t)sizeof(hdr),
-          "header written");
+    unsigned char mbr[EMMC_LBA_MAX];
+    memset(mbr, 0, sizeof(mbr));
+    mbr[510] = 0x55;
+    mbr[511] = 0xAA;
+    mbr[446 + 4] = 0xEE;
+    CHECK(pwrite(fd, mbr, lba, 0) == (ssize_t)lba, "pmbr written");
 
     uint64_t end = 0;
-    unsigned char ent[128];
+    static unsigned char ents[66 * 128];
+    memset(ents, 0, sizeof(ents));
     for (size_t i = 0; i <= n; i++) {
-        memset(ent, 0, sizeof(ent));
+        unsigned char *ent = ents + i * 128;
         if (i < n && !ts[i].hole) {
             for (int g = 0; g < 16; g++)
                 ent[g] = 0xA0 + g; /* a type GUID: the entry is in use */
@@ -112,11 +126,84 @@ static void write_gpt(const char *path, const tent *ts, size_t n) {
             if (e > end)
                 end = e;
         }
-        CHECK(pwrite(fd, ent, sizeof(ent), LBA * 2 + i * 128) ==
-                  (ssize_t)sizeof(ent),
-              "entry %zu written", i);
     }
-    CHECK(!ftruncate(fd, (off_t)(end * LBA)), "device sized");
+    CHECK(pwrite(fd, ents, (n + 1) * 128, lba * 2) == (ssize_t)((n + 1) * 128),
+          "entries written");
+
+    unsigned char hdr[EMMC_LBA_MAX];
+    memset(hdr, 0, sizeof(hdr));
+    memcpy(hdr, "EFI PART", 8);
+    put32(hdr + 8, 0x10000);  /* revision */
+    put32(hdr + 12, 92);      /* header size */
+    put64(hdr + 24, 1);       /* this header's LBA */
+    put64(hdr + 32, end + 1); /* the alternate's LBA, past the partitions */
+    put64(hdr + 72, 2);       /* entries' LBA */
+    put32(hdr + 80, n + 1);   /* one more than used: the unused entry */
+    put32(hdr + 84, 128);     /* entry size */
+    put32(hdr + 88, tcrc(ents, (n + 1) * 128));
+    put32(hdr + 16, tcrc(hdr, 92)); /* CRC field zeroed when summed */
+    CHECK(pwrite(fd, hdr, lba, lba) == (ssize_t)lba, "header written");
+
+    CHECK(!ftruncate(fd, (off_t)((end + 1) * lba)), "device sized");
+    close(fd);
+}
+
+static void write_gpt(const char *path, const tent *ts, size_t n) {
+    write_gpt_lba(path, ts, n, 512);
+}
+
+/* One flipped byte inside a header's CRC-covered 92: the table stops
+ * reading, whether by accident of the flash or a hand on it. */
+static void flip_header_byte(const char *path, size_t lba, uint64_t at) {
+    int fd = open(path, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    unsigned char b;
+    CHECK(pread(fd, &b, 1, (off_t)(at * lba) + 40) == 1, "header byte read");
+    b ^= 0xFF;
+    CHECK(pwrite(fd, &b, 1, (off_t)(at * lba) + 40) == 1, "header byte flip");
+    close(fd);
+}
+
+/* The alternate header, valid and written to the device's last LBA: the
+ * same entries, its own place and CRC. */
+static void write_alternate(const char *path, const tent *ts, size_t n,
+                            size_t lba) {
+    static unsigned char ents[66 * 128];
+    int fd = open(path, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    CHECK(pread(fd, ents, (n + 1) * 128, lba * 2) == (ssize_t)((n + 1) * 128),
+          "entries read back");
+    off_t devsize = lseek(fd, 0, SEEK_END);
+    uint64_t alt = (uint64_t)devsize / lba - 1;
+
+    unsigned char hdr[EMMC_LBA_MAX];
+    memset(hdr, 0, sizeof(hdr));
+    memcpy(hdr, "EFI PART", 8);
+    put32(hdr + 8, 0x10000);
+    put32(hdr + 12, 92);
+    put64(hdr + 24, alt); /* this header's own place */
+    put64(hdr + 32, 1);   /* the primary's */
+    put64(hdr + 72, 2);
+    put32(hdr + 80, n + 1);
+    put32(hdr + 84, 128);
+    put32(hdr + 88, tcrc(ents, (n + 1) * 128));
+    put32(hdr + 16, tcrc(hdr, 92));
+    CHECK(pwrite(fd, hdr, lba, (off_t)(alt * lba)) == (ssize_t)lba,
+          "alternate written");
+    close(fd);
+}
+
+/* entries_lba pointed off the device, with the header CRC fixed up to
+ * match: the bounds check is what must refuse it, not the CRC. */
+static void point_entries_off_device(const char *path, size_t lba) {
+    int fd = open(path, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    unsigned char hdr[EMMC_LBA_MAX];
+    CHECK(pread(fd, hdr, lba, lba) == (ssize_t)lba, "header read");
+    put64(hdr + 72, 1ULL << 30);
+    memset(hdr + 16, 0, 4);
+    put32(hdr + 16, tcrc(hdr, 92));
+    CHECK(pwrite(fd, hdr, lba, lba) == (ssize_t)lba, "header patched");
     close(fd);
 }
 
@@ -176,6 +263,108 @@ static void reads_gpt(void) {
 
     unlink(path);
     unlink(empty_fixture);
+}
+
+static void corrupt_tables_are_refused(void) {
+    /* A byte flipped inside a header's CRC-covered 92, and the table is
+     * not a GPT to back up from; the same for a byte inside the entries,
+     * whose CRC the header carries. */
+    const tent ts[] = {{"system_a", 65536, 73728, false, false}};
+    emmc_part parts[EMMC_PARTS_MAX];
+
+    write_gpt(fixture, ts, 1);
+    flip_header_byte(fixture, 512, 1);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == -1,
+          "a corrupt header is not a GPT");
+    unlink(fixture);
+
+    write_gpt(fixture, ts, 1);
+    int fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    unsigned char b;
+    CHECK(pread(fd, &b, 1, 512 * 2 + 60) == 1, "entry byte read");
+    b ^= 0xFF;
+    CHECK(pwrite(fd, &b, 1, 512 * 2 + 60) == 1, "entry byte flip");
+    close(fd);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == -1,
+          "corrupt entries are not a GPT");
+    unlink(fixture);
+
+    /* The entries pointed off the device, with the header CRC fixed up to
+     * match: the bounds check is what refuses this, not the CRC. */
+    write_gpt(fixture, ts, 1);
+    point_entries_off_device(fixture, 512);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == -1,
+          "entries past the device's end are refused");
+    unlink(fixture);
+
+    /* No protective MBR: not a GPT disk, whatever LBA 1 says. */
+    write_gpt(fixture, ts, 1);
+    fd = open(fixture, O_RDWR);
+    CHECK(fd >= 0, "fixture open");
+    b = 0x00; /* the 0xEE protective entry, cleared */
+    CHECK(pwrite(fd, &b, 1, 446 + 4) == 1, "pmbr type cleared");
+    close(fd);
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == -1,
+          "a disk without the protective MBR is not a GPT");
+    unlink(fixture);
+}
+
+static void the_alternate_is_read(void) {
+    /* The primary corrupted, the alternate at the device's end valid: the
+     * same table comes off the alternate, and says so on stderr. */
+    const tent ts[] = {{"system_a", 65536, 73728, false, false}};
+    write_gpt(fixture, ts, 1);
+    flip_header_byte(fixture, 512, 1);
+    write_alternate(fixture, ts, 1, 512);
+
+    emmc_part parts[EMMC_PARTS_MAX];
+    CHECK(emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX) == 1,
+          "the alternate reads when the primary does not");
+    if (parts[0].name[0]) {
+        CHECK(!strcmp(parts[0].name, "system_a"), "the same table: %s",
+              parts[0].name);
+        CHECK(parts[0].node == 1, "the same numbering: p%d", parts[0].node);
+    }
+    unlink(fixture);
+}
+
+static void a_partition_off_the_lbas_is_skipped(void) {
+    /* LBAs 0 and 1 belong to the protective MBR and the header: an entry
+     * claiming them is not a partition the kernel would name. */
+    const tent ts[] = {
+        {"p0", 0, 64, false, false},
+        {"p2", 2048, 64, false, false},
+    };
+    write_gpt(fixture, ts, 2);
+    emmc_part parts[EMMC_PARTS_MAX];
+    int n = emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX);
+    CHECK(n == 1, "the LBA-0 entry is skipped, got %d", n);
+    if (n == 1)
+        CHECK(!strcmp(parts[0].name, "p2"), "the other one is %s",
+              parts[0].name);
+    unlink(fixture);
+}
+
+static void reads_a_four_k_block(void) {
+    /* A chip whose logical block is 4096: the same table, every byte
+     * offset four times what a 512-byte chip would name. */
+    const tent ts[] = {{"system_a", 65536, 73728, false, false}};
+    write_gpt_lba(fixture, ts, 1, 4096);
+    emmc_part parts[EMMC_PARTS_MAX];
+    int n = emmc_read_gpt_lba(fixture, 4096, parts, EMMC_PARTS_MAX);
+    CHECK(n == 1, "the 4K table reads, got %d", n);
+    if (n == 1) {
+        CHECK(parts[0].start == 65536ULL * 4096, "starts at %llu",
+              (unsigned long long)parts[0].start);
+        CHECK(parts[0].size == 73728ULL * 4096, "is %llu bytes",
+              (unsigned long long)parts[0].size);
+        CHECK(parts[0].node == 1, "numbered as ever: p%d", parts[0].node);
+    }
+    /* A 4K table read on the 512 it was not written for is not a GPT. */
+    CHECK(emmc_read_gpt_lba(fixture, 512, parts, EMMC_PARTS_MAX) == -1,
+          "the wrong block size does not read");
+    unlink(fixture);
 }
 
 /* The plan is these, in the flash's order, and it never goes over the
@@ -448,6 +637,10 @@ int main(void) {
         return failed;
 
     reads_gpt();
+    corrupt_tables_are_refused();
+    the_alternate_is_read();
+    a_partition_off_the_lbas_is_skipped();
+    reads_a_four_k_block();
     plans_mbk();
     plans_one_slot();
     refuses_when_whole_overflows();

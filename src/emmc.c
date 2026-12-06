@@ -13,20 +13,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
+
+#include <linux/fs.h>
 
 #include "emmc.h"
 
-/* The GPT speaks in logical blocks; every eMMC answers to 512. */
-#define EMMC_LBA 512ULL
-
-/* One line out of /sys, trimmed. The same read src/sdcard.c does for a
- * card's type; a static twin here keeps emmc.c free of sdcard.c's ioctl
- * machinery. */
-static bool sysfs_str(const char *dev, const char *attr, char *out,
-                      size_t cap) {
-    char path[256];
-    snprintf(path, sizeof(path), "/sys/block/%s/device/%s", dev, attr);
+/* One line out of a file under /sys, trimmed. The same read src/sdcard.c
+ * does for a card's type; a static twin here keeps emmc.c free of
+ * sdcard.c's ioctl machinery. */
+static bool sysfs_line(const char *path, char *out, size_t cap) {
     FILE *f = fopen(path, "r");
     if (!f)
         return false;
@@ -58,10 +55,12 @@ bool emmc_find_dev(char *dev, size_t cap) {
             if (!isdigit((unsigned char)*p))
                 goto next;
         }
+        char path[96];
         char type[16];
         /* An SD card in a slot reports "SD"; the soldered chip, "MMC". The
          * backup is the camera's flash, never the card in the slot. */
-        if (!sysfs_str(e->d_name, "type", type, sizeof(type)))
+        snprintf(path, sizeof(path), "/sys/block/%s/device/type", e->d_name);
+        if (!sysfs_line(path, type, sizeof(type)))
             continue;
         if (strcmp(type, "MMC"))
             continue;
@@ -100,49 +99,122 @@ static int part_cmp(const void *a, const void *b) {
     return pa->start > pb->start;
 }
 
-int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
-    int fd = open(node, O_RDONLY);
-    if (fd < 0)
+/* zlib's CRC-32, the one the GPT spec puts in the header and the entry
+ * array: reflected 0xEDB88320, inverted in and out. Not the kernel-flavor
+ * sum src/jffs2.c uses for its own structures, and not interchangeable
+ * with it. */
+static uint32_t gcrc(const void *data, size_t len) {
+    static uint32_t table[256];
+    if (!table[1])
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t r = i;
+            for (int j = 0; j < 8; j++)
+                r = (r & 1) ? (r >> 1) ^ 0xEDB88320 : r >> 1;
+            table[i] = r;
+        }
+    uint32_t crc = 0xFFFFFFFF;
+    const uint8_t *p = data;
+    while (len--)
+        crc = table[(crc ^ *p++) & 0xff] ^ (crc >> 8);
+    return crc ^ 0xFFFFFFFF;
+}
+
+/* The GPT's fields are little-endian on the wire, on every chip; a memcpy
+ * reads the host's endianness and only matches by the platform's luck. */
+static uint64_t le64(const unsigned char *p) {
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; i--)
+        v = (v << 8) | p[i];
+    return v;
+}
+
+static uint32_t le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
+/* The block size in bytes: what the device's queue says, then what the
+ * ioctl says, then 512 -- which is what a plain file (a fixture) is read
+ * as, having neither. A size that is not a sane power of two is nobody's
+ * block size; 512 is the answer to fall back on. */
+static size_t lba_bytes(const char *node, int fd) {
+    char path[128], out[16];
+    const char *slash = strrchr(node, '/');
+    snprintf(path, sizeof(path), "/sys/block/%s/queue/logical_block_size",
+             slash ? slash + 1 : node);
+    if (sysfs_line(path, out, sizeof(out))) {
+        size_t v = (size_t)strtoul(out, NULL, 10);
+        if (v >= 512 && v <= EMMC_LBA_MAX && !(v & (v - 1)))
+            return v;
+    }
+    size_t v = 0;
+    if (!ioctl(fd, BLKSSZGET, &v) && v >= 512 && v <= EMMC_LBA_MAX &&
+        !(v & (v - 1)))
+        return v;
+    return 512;
+}
+
+/* The protective MBR of LBA 0: the 0x55AA signature and one entry of type
+ * 0xEE, the mark every partitioning tool leaves so an MBR-only program
+ * sees the GPT and keeps off the disk. Without it this is not a GPT disk. */
+static bool pmbr_ok(int fd, size_t lba) {
+    unsigned char mbr[EMMC_LBA_MAX];
+    if (pread(fd, mbr, lba, 0) != (ssize_t)lba)
+        return false;
+    return mbr[510] == 0x55 && mbr[511] == 0xAA && mbr[446 + 4] == 0xEE;
+}
+
+/* One GPT, whose header lies at hdr_lba: the header's own checks --
+ * signature, size, its CRC, its place -- then the entry array's place and
+ * CRC, then the entries themselves. Returns what emmc_read_gpt_lba
+ * returns; -1 when this header is not a table to trust. */
+static int read_gpt_at(int fd, off_t devsize, size_t lba, uint64_t hdr_lba,
+                       emmc_part *out, size_t cap) {
+    unsigned char hdr[EMMC_LBA_MAX];
+    if (pread(fd, hdr, lba, (off_t)(hdr_lba * lba)) != (ssize_t)lba ||
+        memcmp(hdr, "EFI PART", 8))
+        return -1;
+    if (hdr_lba == 1 && !pmbr_ok(fd, lba))
+        return -1;
+    uint32_t header_size = le32(hdr + 12);
+    if (header_size < 92 || header_size > lba)
+        return -1;
+    /* The header's CRC covers its first header_size bytes with the CRC
+     * field itself zeroed: zero it, check it, and the fields after it are
+     * read as the table wrote them. */
+    uint32_t header_crc = le32(hdr + 16);
+    memset(hdr + 16, 0, 4);
+    if (gcrc(hdr, header_size) != header_crc)
+        return -1;
+    /* A header that says it lies elsewhere is not this header. */
+    if (le64(hdr + 24) != hdr_lba)
         return -1;
 
-    /* Where the device ends: a partition that claims past it is a table
-     * this code misread, not a layout to back up. */
-    off_t devsize = lseek(fd, 0, SEEK_END);
-    if (devsize <= (off_t)(2 * EMMC_LBA)) {
-        close(fd);
-        return -1;
-    }
-
-    unsigned char hdr[EMMC_LBA];
-    if (pread(fd, hdr, sizeof(hdr), EMMC_LBA) != sizeof(hdr) ||
-        memcmp(hdr, "EFI PART", 8)) {
-        close(fd);
-        return -1;
-    }
-    uint64_t entries_lba;
+    uint64_t entries_lba = le64(hdr + 72);
     /* Both 32-bit fields in the header: a 64-bit variable here would leave
      * its upper half uninitialized, and whether the table passed the sanity
      * check below would depend on what the stack had in it. */
-    uint32_t num, esize;
-    memcpy(&entries_lba, hdr + 72, 8);
-    memcpy(&num, hdr + 80, 4);
-    memcpy(&esize, hdr + 84, 4);
+    uint32_t num = le32(hdr + 80), esize = le32(hdr + 84);
     /* 128 entries of 128 bytes is the spec's own default; anything wildly
      * off is not a table to trust. */
-    if (!num || num > 128 || esize < 128 || esize > 1024) {
-        close(fd);
+    if (!num || num > 128 || esize < 128 || esize > 1024)
         return -1;
-    }
+    /* The entries must lie on the device they are read from, and not reach
+     * past it: an offset out of range is a corrupt table, not one to size
+     * a read by. */
+    uint64_t last_lba = (uint64_t)devsize / lba;
+    uint64_t ents_bytes = (uint64_t)num * esize;
+    if (entries_lba < 2 || entries_lba > last_lba ||
+        ents_bytes > (last_lba - entries_lba + 1) * lba)
+        return -1;
 
-    unsigned char *ents = malloc((size_t)num * esize);
-    if (!ents) {
-        close(fd);
+    unsigned char *ents = malloc(ents_bytes);
+    if (!ents)
         return -1;
-    }
-    ssize_t got = pread(fd, ents, (size_t)num * esize, entries_lba * EMMC_LBA);
-    if (got != (ssize_t)((size_t)num * esize)) {
+    if (pread(fd, ents, ents_bytes, (off_t)(entries_lba * lba)) !=
+            (ssize_t)ents_bytes ||
+        gcrc(ents, ents_bytes) != le32(hdr + 88)) {
         free(ents);
-        close(fd);
         return -1;
     }
 
@@ -152,18 +224,19 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
         static const unsigned char zero_guid[16];
         if (!memcmp(e, zero_guid, 16))
             continue; /* an unused entry */
-        uint64_t first, last;
-        memcpy(&first, e + 32, 8);
-        memcpy(&last, e + 40, 8);
-        if (first > last || last * EMMC_LBA >= (uint64_t)devsize)
-            continue; /* not a layout the kernel would have nodes for */
+        uint64_t first = le64(e + 32), last = le64(e + 40);
+        /* LBAs 0 and 1 are the protective MBR and the header; a partition
+         * claiming either, or reaching past the device, is not a layout
+         * the kernel would have nodes for. */
+        if (first < 2 || first > last || last > last_lba)
+            continue;
         valid++;
         if (n >= cap)
             continue; /* count the rest: a table fuller than the room it
                        * is read into is a refusal, not a partial read */
         gpt_name(e + 56, 36, out[n].name, sizeof(out[n].name));
-        out[n].start = first * EMMC_LBA;
-        out[n].size = (last - first + 1) * EMMC_LBA;
+        out[n].start = first * lba;
+        out[n].size = (last - first + 1) * lba;
         /* The kernel numbers the nodes by the entry's own place in the
          * table (block/partitions/efi.c, put_partition(state, i+1, ...)),
          * unused entries and all: an entry's node is its index, whatever
@@ -172,12 +245,56 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
         n++;
     }
     free(ents);
-    close(fd);
 
     /* The plan and the rom entry read in start order; the node numbers
      * stay the kernel's. */
     qsort(out, n, sizeof(*out), part_cmp);
     return valid > cap ? -2 : (int)n;
+}
+
+int emmc_read_gpt_lba(const char *node, size_t lba, emmc_part *out,
+                      size_t cap) {
+    int fd = open(node, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    /* Where the device ends: a partition that claims past it is a table
+     * this code misread, not a layout to back up. */
+    off_t devsize = lseek(fd, 0, SEEK_END);
+    if (devsize <= (off_t)(2 * lba)) {
+        close(fd);
+        return -1;
+    }
+    int n = read_gpt_at(fd, devsize, lba, 1, out, cap);
+    close(fd);
+    if (n >= 0 || n == -2)
+        return n;
+
+    /* The primary does not read: the alternate, whose header the spec
+     * keeps at the device's last LBA, is where the same table lives in
+     * second copy -- the kernel reads it too when the primary fails, and
+     * says so. Said out loud here: a backup read off the alternate header
+     * is worth knowing about. */
+    fd = open(node, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    devsize = lseek(fd, 0, SEEK_END);
+    n = read_gpt_at(fd, devsize, lba, devsize / (off_t)lba - 1, out, cap);
+    close(fd);
+    if (n > 0 || n == -2)
+        fprintf(stderr,
+                "  %s: the primary GPT does not read, the alternate does; "
+                "read from the alternate\n",
+                node);
+    return n;
+}
+
+int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
+    int fd = open(node, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    size_t lba = lba_bytes(node, fd);
+    close(fd);
+    return emmc_read_gpt_lba(node, lba, out, cap);
 }
 
 /* Is this partition one the backup leaves out by name? The vendor's update
@@ -203,14 +320,20 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
     if (why && why_cap)
         why[0] = 0;
 
-    /* What must be stored whole, and how many slots want a share. */
+    /* What must be stored whole, and how many slots want a share. The sum
+     * is taken in a guarded add: sizes come off a read table, and one that
+     * made the total wrap would look like it fits. */
     uint64_t whole = 0;
     size_t nslots = 0;
     for (size_t i = 0; i < n; i++) {
         const emmc_part *p = &in[i];
         if (!p->name[0] || left_out(p->name) || system_slot(p->name))
             continue;
-        whole += p->size;
+        uint64_t next = whole + p->size;
+        if (next < whole || next > EMMC_BUDGET)
+            whole = EMMC_BUDGET + (1ULL << 20); /* past it, saturated */
+        else
+            whole = next;
     }
     for (size_t i = 0; i < n; i++) {
         if (in[i].name[0] && system_slot(in[i].name))
