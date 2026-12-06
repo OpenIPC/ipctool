@@ -1,6 +1,7 @@
 #ifndef BACKUP_H
 #define BACKUP_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "dns.h"
@@ -13,6 +14,10 @@ typedef struct {
     size_t missed;    /* on the flash, but not read */
     size_t skipped;   /* on the flash, left out by the eMMC policy */
     size_t truncated; /* stored shorter than they are on the flash */
+    bool emmc_failed; /* the eMMC path has no backup to write: no GPT, a
+                       * refused plan, or nothing planned. The reason is
+                       * already on stderr; the caller refuses the backup,
+                       * a YAML-only file is not one. */
 } backup_stats;
 
 int do_backup(const char *yaml, size_t yaml_len, const char *filename);

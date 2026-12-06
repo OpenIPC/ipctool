@@ -211,12 +211,16 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
  * planned partition handed over as a span streamed from its node -- the
  * same shape the UBI volumes take, so a 736 MB system costs no RAM. Names
  * what it stores, what it leaves out and what it truncates, on stderr,
- * where the MTD path names what it could not read. */
-static size_t emmc_fill_blocks(span_t *blocks, size_t cap, size_t *skipped,
-                               size_t *unreadable, size_t *truncated) {
+ * where the MTD path names what it could not read. When the flash offers
+ * no backup -- no GPT, a refused plan, nothing planned -- sets *failed:
+ * the caller refuses the backup rather than write a YAML-only file. */
+static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
+                               size_t *skipped, size_t *unreadable,
+                               size_t *truncated) {
     *skipped = 0;
     *unreadable = 0;
     *truncated = 0;
+    *failed = false;
     char dev[32];
     if (!emmc_find_dev(dev, sizeof(dev)))
         return 0;
@@ -226,8 +230,16 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, size_t *skipped,
     emmc_part parts[EMMC_PARTS_MAX];
     int nparts = emmc_read_gpt(node, parts, EMMC_PARTS_MAX);
     if (nparts <= 0) {
-        fprintf(stderr, "  %s: an eMMC without a readable GPT, not backed up\n",
-                node);
+        if (nparts == -2)
+            fprintf(stderr,
+                    "  %s: the GPT declares more partitions than ipctool "
+                    "carries (%d), not backed up\n",
+                    node, EMMC_PARTS_MAX);
+        else
+            fprintf(stderr,
+                    "  %s: an eMMC without a readable GPT, not backed up\n",
+                    node);
+        *failed = true;
         return 0;
     }
 
@@ -236,10 +248,12 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, size_t *skipped,
     int nsel = emmc_plan_partitions(parts, nparts, plan, cap, why, sizeof(why));
     if (nsel < 0) {
         fprintf(stderr, "  %s: %s\n", node, why);
+        *failed = true;
         return 0;
     }
     if (!nsel) {
         fprintf(stderr, "  %s: %d partitions, none backed up\n", node, nparts);
+        *failed = true;
         return 0;
     }
 
@@ -249,6 +263,29 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, size_t *skipped,
         char partnode[48];
         snprintf(partnode, sizeof(partnode), "/dev/%sp%d", dev,
                  plan[i].part.node);
+        /* The kernel's own word on where this node starts, in 512-byte
+         * sectors as the block layer reports it. A mismatch means the
+         * name and the node have come apart -- the GPT read, the kernel
+         * numbered otherwise -- and the bytes behind the node belong to
+         * nobody this backup can name. */
+        char sysfs[96];
+        snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/start", dev,
+                 partnode + strlen("/dev/"));
+        FILE *sf = fopen(sysfs, "r");
+        if (sf) {
+            unsigned long long sysstart = 0;
+            int read = fscanf(sf, "%llu", &sysstart) == 1;
+            fclose(sf);
+            if (read && sysstart * 512ULL != plan[i].part.start) {
+                fprintf(stderr,
+                        "  %s: the kernel starts it at %llu, the GPT at "
+                        "%llu: not backed up\n",
+                        partnode, sysstart * 512ULL,
+                        (unsigned long long)plan[i].part.start);
+                (*unreadable)++;
+                continue;
+            }
+        }
         if (plan[i].truncated)
             fprintf(stderr, "  %s (%s): %llu of %llu MB, truncated\n", partnode,
                     plan[i].part.name,
@@ -305,28 +342,36 @@ size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
     size_t missed = 0;
     size_t n = map_mtdblocks(blocks + 1, cap - 1, &missed);
     size_t skipped = 0, truncated = 0;
+    bool emmc_failed = false;
     /* An eMMC camera has no MTD to walk: /proc/mtd is empty and nothing was
      * missed. An MTD camera that answered with unreadable partitions has
      * missed set, and stays on the MTD path. */
     if (!n && !missed) {
+        bool failed = false;
         size_t unreadable = 0;
-        n = emmc_fill_blocks(blocks + 1, cap - 1, &skipped, &unreadable,
-                             &truncated);
+        n = emmc_fill_blocks(blocks + 1, cap - 1, &failed, &skipped,
+                             &unreadable, &truncated);
         missed += unreadable;
+        emmc_failed = failed;
     }
     if (st) {
         st->missed = missed;
         st->skipped = skipped;
         st->truncated = truncated;
+        st->emmc_failed = emmc_failed;
     }
     return n + 1;
 }
 
 int do_backup(const char *yaml, size_t yaml_len, const char *filename) {
     span_t blocks[MAX_MTDBLOCKS + 1];
-    backup_stats st = {0, 0, 0};
+    backup_stats st = {0, 0, 0, false};
     size_t bl_num =
         backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1, &st);
+    /* The eMMC path said why it has no backup, on stderr: refuse here, a
+     * YAML-only file is not a backup, and not one the site would take. */
+    if (st.emmc_failed)
+        return EXIT_FAILURE;
     if (st.missed)
         fprintf(stderr,
                 "Warning: %zu partition(s) could not be read and are "

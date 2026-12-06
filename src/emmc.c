@@ -144,8 +144,8 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
         return -1;
     }
 
-    size_t n = 0;
-    for (size_t i = 0; i < num && n < cap; i++) {
+    size_t n = 0, valid = 0;
+    for (size_t i = 0; i < num; i++) {
         unsigned char *e = ents + i * esize;
         static const unsigned char zero_guid[16];
         if (!memcmp(e, zero_guid, 16))
@@ -155,22 +155,27 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
         memcpy(&last, e + 40, 8);
         if (first > last || last * EMMC_LBA >= (uint64_t)devsize)
             continue; /* not a layout the kernel would have nodes for */
+        valid++;
+        if (n >= cap)
+            continue; /* count the rest: a table fuller than the room it
+                       * is read into is a refusal, not a partial read */
         gpt_name(e + 56, 36, out[n].name, sizeof(out[n].name));
         out[n].start = first * EMMC_LBA;
         out[n].size = (last - first + 1) * EMMC_LBA;
-        if (!out[n].size)
-            continue;
+        /* The kernel numbers the nodes by the entry's own place in the
+         * table (block/partitions/efi.c, put_partition(state, i+1, ...)),
+         * unused entries and all: an entry's node is its index, whatever
+         * the entries around it and wherever they start. */
+        out[n].node = (int)i + 1;
         n++;
     }
     free(ents);
     close(fd);
 
-    /* The kernel numbers partition nodes by where they start, not by the
-     * order the table lists them in: sort so /dev/mmcblk0pK is plan[K-1]. */
+    /* The plan and the rom entry read in start order; the node numbers
+     * stay the kernel's. */
     qsort(out, n, sizeof(*out), part_cmp);
-    for (int i = 0; i < (int)n; i++)
-        out[i].node = i + 1;
-    return (int)n;
+    return valid > cap ? -2 : (int)n;
 }
 
 /* Is this partition one the backup leaves out by name? The vendor's update
@@ -183,9 +188,12 @@ static bool left_out(const char *name) {
 
 /* The firmware slots: system_a and system_b, or a vendor's plain "system".
  * They are where the camera's lives are, and they are the only partitions
- * too big to store whole -- they share what the budget has left. */
+ * too big to store whole -- they share what the budget has left. Exact
+ * names: a vendor's system_config or system_ext is one of the partitions
+ * stored whole, not a slot to divide the budget by. */
 static bool system_slot(const char *name) {
-    return !strncmp(name, "system", 6);
+    return !strcmp(name, "system") || !strcmp(name, "system_a") ||
+           !strcmp(name, "system_b");
 }
 
 int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,

@@ -57,10 +57,13 @@ typedef struct {
     uint64_t first; /* LBA */
     uint64_t nsec;  /* sectors */
     bool named_bad; /* a name no ASCII decoder should carry through */
+    bool hole;      /* an unused entry: the table keeps the place, the
+                     * kernel numbers the nodes past it by entry index */
 } tent;
 
 /* A device with a GPT: a header at LBA 1, the entries at LBA 2, out of
- * order, and one unused. The file is sparse to its last partition's end. */
+ * order, holes kept as places. The file is sparse to its last partition's
+ * end. */
 static void write_gpt(const char *path, const tent *ts, size_t n) {
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
     CHECK(fd >= 0, "fixture: %s", path);
@@ -81,7 +84,7 @@ static void write_gpt(const char *path, const tent *ts, size_t n) {
     unsigned char ent[128];
     for (size_t i = 0; i <= n; i++) {
         memset(ent, 0, sizeof(ent));
-        if (i < n) {
+        if (i < n && !ts[i].hole) {
             for (int g = 0; g < 16; g++)
                 ent[g] = 0xA0 + g; /* a type GUID: the entry is in use */
             put64(ent + 32, ts[i].first);
@@ -111,16 +114,18 @@ static void write_gpt(const char *path, const tent *ts, size_t n) {
 }
 
 static void reads_gpt(void) {
-    /* Out of order on purpose: userdata starts before uboot_a, system_a
-     * after boot_a, and the table lists them system first. The kernel
-     * numbers nodes by where a partition starts, and the plan has to match
-     * /dev/mmcblk0pK. */
+    /* Out of order on purpose, with a hole in the middle: userdata starts
+     * before uboot_a, system_a after boot_a, and the table's second place
+     * is an unused entry. The kernel numbers the nodes by the entry's own
+     * place in the table -- userdata is p2, boot_a skips to p4 -- and the
+     * reader has to match that, not renumber by where entries start. */
     const tent ts[] = {
-        {"system_a", 65536, 73728, false}, /* 36 MB from 32 MB in */
-        {"userdata", 2048, 512, false},    /* 256 KB from 1 MB in */
-        {"boot_a", 16384, 32768, false},   /* 16 MB from 8 MB in */
-        {"uboot_a", 4096, 8192, false},    /* 4 MB from 2 MB in */
-        {"", 81920, 64, true},             /* a name that is not ASCII */
+        {"system_a", 65536, 73728, false, false}, /* 36 MB, entry 0: p1 */
+        {"userdata", 2048, 512, false, false},    /* 256 KB, entry 1: p2 */
+        {"", 0, 0, false, true},                  /* entry 2: unused */
+        {"boot_a", 16384, 32768, false, false},   /* 16 MB, entry 3: p4 */
+        {"uboot_a", 4096, 8192, false, false},    /* 4 MB, entry 4: p5 */
+        {"", 81920, 64, true, false},             /* not ASCII, entry 5: p6 */
     };
     const char *path = "/tmp/opencode/ipctool-gpt-fixture.img";
     write_gpt(path, ts, sizeof(ts) / sizeof(ts[0]));
@@ -141,7 +146,13 @@ static void reads_gpt(void) {
               (unsigned long long)parts[1].start);
         CHECK(parts[1].size == 4 * MIB, "uboot_a is %llu bytes",
               (unsigned long long)parts[1].size);
-        CHECK(parts[1].node == 2, "uboot_a is p%d", parts[1].node);
+        /* The kernel's numbering, hole and all: no compacting. */
+        CHECK(parts[0].node == 2, "userdata is p%d, not p1", parts[0].node);
+        CHECK(parts[1].node == 5, "uboot_a is p%d, not p2", parts[1].node);
+        CHECK(parts[2].node == 4, "boot_a is p%d, not p3", parts[2].node);
+        CHECK(parts[3].node == 1, "system_a is p%d", parts[3].node);
+        CHECK(parts[4].node == 6, "the unnamed one is p%d, not p5",
+              parts[4].node);
         CHECK(parts[3].size == 36 * MIB, "system_a is %llu bytes",
               (unsigned long long)parts[3].size);
     }
@@ -194,17 +205,17 @@ static void lays_out(const tent *ts, size_t n, emmc_part *parts, int *np) {
 
 static void plans_mbk(void) {
     const tent ts[] = {
-        {"update", 571392, 2048, false},     /* 1 MB, the vendor's stash */
-        {"var", 546816, 24576, false},       /* 12 MB */
-        {"userdata", 2048, 512, false},      /* 256 KB, the owner's */
-        {"system_b", 251904, 163840, false}, /* 80 MB */
-        {"boot_a", 22528, 32768, false},     /* 16 MB */
-        {"uboot_a", 4096, 8192, false},      /* 4 MB */
-        {"param", 415744, 131072, false},    /* 64 MB */
-        {"system_a", 88064, 163840, false},  /* 80 MB */
-        {"misc", 20480, 2048, false},        /* 1 MB */
-        {"boot_b", 55296, 32768, false},     /* 16 MB */
-        {"uboot_b", 12288, 8192, false},     /* 4 MB */
+        {"update", 571392, 2048, false, false},     /* 1 MB, the stash */
+        {"var", 546816, 24576, false, false},       /* 12 MB */
+        {"userdata", 2048, 512, false, false},      /* 256 KB, the owner's */
+        {"system_b", 251904, 163840, false, false}, /* 80 MB */
+        {"boot_a", 22528, 32768, false, false},     /* 16 MB */
+        {"uboot_a", 4096, 8192, false, false},      /* 4 MB */
+        {"param", 415744, 131072, false, false},    /* 64 MB */
+        {"system_a", 88064, 163840, false, false},  /* 80 MB */
+        {"misc", 20480, 2048, false, false},        /* 1 MB */
+        {"boot_b", 55296, 32768, false, false},     /* 16 MB */
+        {"uboot_b", 12288, 8192, false, false},     /* 4 MB */
     };
     emmc_part parts[EMMC_PARTS_MAX];
     int np;
@@ -354,6 +365,74 @@ static void knows_a_plain_system(void) {
               (unsigned long long)plan[1].stored);
 }
 
+static void keeps_system_config(void) {
+    /* A vendor's system_config is not a slot: it is stored whole with the
+     * other settings, and the two slots still split the budget's rest
+     * between the two of them, not among three. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"system_a", 8 * MIB, 200 * MIB, 2},
+        {"system_b", 300 * MIB, 200 * MIB, 3},
+        {"system_config", 500 * MIB, 64 * MIB, 4},
+        {"param", 600 * MIB, 8 * MIB, 5},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 5, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"uboot_a", "system_a", "system_b",
+                                 "system_config", "param"};
+    planned(plan, n, names, 5, "system_config");
+    if (n == 5) {
+        CHECK(plan[3].stored == 64 * MIB && !plan[3].truncated,
+              "system_config whole, got %llu",
+              (unsigned long long)plan[3].stored);
+        CHECK(plan[1].stored == (EMMC_BUDGET - 76 * MIB) / 2 &&
+                  plan[1].truncated,
+              "the slots still split the rest in two: %llu",
+              (unsigned long long)plan[1].stored);
+    }
+}
+
+static void refuses_system_config_overflow(void) {
+    /* A system-prefixed partition that is not a slot counts against the
+     * budget whole: too big for it, the plan is refused -- under a prefix
+     * match it would be silently truncated to a slot's share. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"system_config", 8 * MIB, 300 * MIB, 2},
+        {"system_a", 400 * MIB, 64 * MIB, 3},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
+    CHECK(n == -1, "a 300 MB system_config is refused, got %d", n);
+    CHECK(strstr(why, "256 MB") && strstr(why, "nothing left"),
+          "refusal says why: %s", why);
+}
+
+static void refuses_over_the_gpt_cap(void) {
+    /* A GPT with more valid entries than one read carries: a refusal with
+     * a code of its own, not a table that quietly ends at the cap. */
+    char names[65][6];
+    tent ts[65];
+    for (int i = 0; i < 65; i++) {
+        snprintf(names[i], sizeof(names[i]), "p%02d", i);
+        ts[i] = (tent){.name = names[i],
+                       .first = 2048 + (uint64_t)i * 128,
+                       .nsec = 64,
+                       .named_bad = false,
+                       .hole = false};
+    }
+    const char *path = "/tmp/opencode/ipctool-gpt-fixture.img";
+    write_gpt(path, ts, 65);
+    emmc_part parts[EMMC_PARTS_MAX];
+    CHECK(emmc_read_gpt(path, parts, EMMC_PARTS_MAX) == -2,
+          "65 valid entries are refused, not cut to %d", EMMC_PARTS_MAX);
+    unlink(path);
+}
+
 int main(void) {
     reads_gpt();
     plans_mbk();
@@ -363,6 +442,9 @@ int main(void) {
     refuses_past_the_span_cap();
     skips_the_unnamed();
     knows_a_plain_system();
+    keeps_system_config();
+    refuses_system_config_overflow();
+    refuses_over_the_gpt_cap();
     if (!failed)
         printf("emmc_test: all cases passed\n");
     return failed;
