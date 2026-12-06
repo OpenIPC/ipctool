@@ -46,8 +46,9 @@
  * and the Ethernet MAC on RMII_* (GPIO1..8, GPIO11) with its reference clock
  * on OPCLK1 (GPIO0). Moving any of those loses the flash or the network --
  * on a camera at the end of an SSH session that looks like a hang
- * (OpenIPC/majestic#380). So a pad carrying an SPI0_*, RMII_* or OPCLK*
- * function is in_use(). So is any pad the kernel holds, whatever it carries
+ * (OpenIPC/majestic#380). So a pad carrying one of AK_LIVE's functions is
+ * in_use(): those, and the sensor's bus and I2C, the serial console and the
+ * SD card or SDIO Wi-Fi. So is any pad the kernel holds, whatever it carries
  * (anyka_gpio_owner()): GPIO23 is muxed as a GPIO and owned by the MAC on
  * that camera, GPIO71 is its PHY's reset-gpios, GPIO37 the SD card's. Moving
  * either kind takes ipchw_padmux_set_forced(). */
@@ -236,8 +237,17 @@ static int ak_set(int pad, const char *func_name, const padmux_io_t *io) {
     return 0;
 }
 
-/* The boot flash, the network and whatever else the kernel holds, on this
- * pad alone. */
+/* Functions a board runs from, by the name's start: the boot flash, the
+ * network, the sensor's bus and its I2C, the serial console, the SD card and
+ * SDIO Wi-Fi. The kernel claims most of these through drivers that never ask
+ * pinctrl or gpiolib for the pad, so its debugfs cannot be relied on to name
+ * them (on the EV200 twin it names none). */
+static const char *const AK_LIVE[] = {
+    "SPI0_", "RMII_", "MII_", "OPCLK", "CIS", "CSI",
+    "TWI0_", "UART0_", "SD0_", "SD1_", "SDIO",
+};
+
+/* The pads above and whatever else the kernel holds, on this pad alone. */
 static bool pad_in_use(int pad, const padmux_io_t *io) {
     ipchw_padmux_t now;
     int got = ak_get(pad, &now, io);
@@ -246,12 +256,12 @@ static bool pad_in_use(int pad, const padmux_io_t *io) {
         return true; /* a selector with no name: nobody can say it is free */
     if (got != 1)
         return false;
-    return !strncmp(now.func_name, "SPI0_", 5) ||
-           !strncmp(now.func_name, "RMII_", 5) ||
-           !strncmp(now.func_name, "MII_", 4) ||
-           !strncmp(now.func_name, "OPCLK", 5) ||
-           anyka_gpio_owner(pad, who, sizeof who);
+    for (size_t k = 0; k < sizeof AK_LIVE / sizeof *AK_LIVE; k++)
+        if (!strncmp(now.func_name, AK_LIVE[k], strlen(AK_LIVE[k])))
+            return true;
+    return anyka_gpio_owner(pad, who, sizeof who);
 }
+
 
 /* ...and on the pads that share its field, which a write moves too. Asked
  * only after the front door has read the pad successfully, so a failed read

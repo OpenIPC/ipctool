@@ -3808,8 +3808,8 @@ static int padmux_refuse(int code, const char *pad_spec, const char *func) {
     case IPCHW_PADMUX_IN_USE:
         fprintf(stderr,
                 "GPIO %s is carrying a line the board runs from (its boot "
-                "flash or network); not moving it. Add --force if you are "
-                "sure\n",
+                "flash, network, sensor, console or SD card); not moving it. "
+                "Add --force if you are sure\n",
                 pad_spec);
         break;
     default:

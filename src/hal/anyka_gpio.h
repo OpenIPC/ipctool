@@ -46,8 +46,10 @@ bool anyka_gpio_write(int pad, bool level);
  * "sensor-reset", "switch0_gpio"; a pad the user exported through sysfs is
  * not counted), and the *-gpio / *-gpios properties of the enabled
  * device-tree nodes (the PHY's reset-gpios, GPIO71 on #380's camera, which
- * the MAC driver releases after its reset pulse). Driving such a pad takes
- * away what uses it: the network, the SD card, the sensor. */
+ * the MAC driver releases after its reset pulse). And a pad carrying a
+ * function the pad mux cannot see: the EV200's GPIO77, the MII receive clock
+ * while GPIO76 is MII_TXCLK. Driving such a pad takes away what uses it: the
+ * network, the SD card, the sensor. */
 bool anyka_gpio_owner(int pad, char *who, size_t len);
 
 /* A directory standing in for / in anyka_gpio_owner(), or NULL for /. A

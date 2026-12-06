@@ -244,9 +244,31 @@ static void read_owners(void) {
     owners_read = true;
 }
 
+/* A pad that carries a function with no share-pin field of its own, so the
+ * pad mux always reads it as GPIO: the EV200's GPIO77 is the MII receive
+ * clock (the vendor's XGPIO_077_FUNC_MII_RXCLK) whenever the MAC runs MII,
+ * which its neighbour GPIO76 at MII_TXCLK shows. Asked of the registers each
+ * time, not cached: a mux write can change it. */
+static const struct {
+    int generation, pad, follows;
+    const char *func, *who;
+} follows[] = {
+    {AK39_EV2, 77, 76, "MII_TXCLK", "the MAC (MII_RXCLK)"},
+};
+
 bool anyka_gpio_owner(int pad, char *who, size_t len) {
     if (pad < 0 || pad >= AK_GPIO_NPADS)
         return false;
+    for (size_t k = 0; k < sizeof follows / sizeof *follows; k++) {
+        ipchw_padmux_t r;
+        if (follows[k].generation == chip_generation &&
+            follows[k].pad == pad &&
+            ipchw_padmux_get(follows[k].follows, &r) == 1 &&
+            !strcmp(r.func_name, follows[k].func)) {
+            copy_name(who, len, follows[k].who);
+            return true;
+        }
+    }
     if (!owners_read)
         read_owners();
     if (!owners[pad][0])
