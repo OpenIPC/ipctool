@@ -196,8 +196,8 @@ int report_cmd(int argc, char **argv) {
     if (with_backup) {
         backup_stats st;
         // Each partition that cannot be read is named, with why, as it is met.
-        nblocks = backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1,
-                                      NULL, &st);
+        nblocks =
+            backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1, &st);
         for (size_t i = 1; i < nblocks; i++)
             flash += blocks[i].len;
         if (nblocks < 2 && !st.missed) {

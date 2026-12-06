@@ -1,9 +1,10 @@
 /*
  * emmc_test: what the eMMC backup path decides off a camera. The GPT is
  * read from a fixture file that stands in for /dev/mmcblk0, the plan is the
- * include/skip lists and the caps that keep a backup inside what
- * openipc.org takes. The probe of /sys/block cannot run on a host and is
- * not tested here; the reads it feeds are.
+ * automatic one -- what the policy leaves out, what is stored whole, how
+ * the system slots share the budget -- and every plan is checked against
+ * the one contract, the 256 MB openipc.org takes. The probe of /sys/block
+ * cannot run on a host and is not tested here; the reads it feeds are.
  */
 #include <fcntl.h>
 #include <stdbool.h>
@@ -13,6 +14,7 @@
 #include <unistd.h>
 
 #include "emmc.h"
+#include "http.h" // MAX_MTDBLOCKS, the cap one backup carries
 
 static int failed;
 #define CHECK(cond, ...)                                                       \
@@ -26,6 +28,7 @@ static int failed;
     } while (0)
 
 #define LBA 512ULL
+#define MIB (1024ULL * 1024)
 
 static void put32(unsigned char *p, uint32_t v) {
     p[0] = v;
@@ -107,7 +110,7 @@ static void write_gpt(const char *path, const tent *ts, size_t n) {
     close(fd);
 }
 
-static void parses(void) {
+static void reads_gpt(void) {
     /* Out of order on purpose: userdata starts before uboot_a, system_a
      * after boot_a, and the table lists them system first. The kernel
      * numbers nodes by where a partition starts, and the plan has to match
@@ -134,15 +137,16 @@ static void parses(void) {
         CHECK(!strcmp(parts[4].name, "sy"),
               "the non-ASCII name is cut at it, not half-kept: '%s'",
               parts[4].name);
-        CHECK(parts[1].start == 2 * 1024 * 1024, "uboot_a starts at %llu",
+        CHECK(parts[1].start == 2 * MIB, "uboot_a starts at %llu",
               (unsigned long long)parts[1].start);
-        CHECK(parts[1].size == 4ULL * 1024 * 1024, "uboot_a is %llu bytes",
+        CHECK(parts[1].size == 4 * MIB, "uboot_a is %llu bytes",
               (unsigned long long)parts[1].size);
-        CHECK(parts[3].size == 36ULL * 1024 * 1024, "system_a is %llu bytes",
+        CHECK(parts[1].node == 2, "uboot_a is p%d", parts[1].node);
+        CHECK(parts[3].size == 36 * MIB, "system_a is %llu bytes",
               (unsigned long long)parts[3].size);
     }
 
-    /* Not a GPT: an empty file, and one whose signature is cut. */
+    /* Not a GPT: an empty file, and one whose node is not there. */
     int fd = open("/tmp/opencode/ipctool-gpt-empty.img",
                   O_RDWR | O_CREAT | O_TRUNC, 0600);
     CHECK(fd >= 0, "empty fixture");
@@ -154,119 +158,211 @@ static void parses(void) {
                         EMMC_PARTS_MAX) == -1,
           "a node that is not there is not a GPT");
 
-    emmc_opts o;
-    emmc_opts_defaults(&o);
-    emmc_plan plan[EMMC_PARTS_MAX];
-    char why[512];
-
-    /* The defaults: userdata skipped, the rest in, system_a truncated.
-     * The partition whose name no ASCII decoder carries through is flash
-     * like any other: it rides along, and no name list can catch it. */
-    int np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                                  sizeof why);
-    CHECK(np == 4, "4 of 5 planned by default, got %d: %s", np, why);
-    if (np == 4) {
-        CHECK(!strcmp(plan[0].part.name, "uboot_a") &&
-                  !strcmp(plan[1].part.name, "boot_a") &&
-                  !strcmp(plan[2].part.name, "system_a") &&
-                  !strcmp(plan[3].part.name, "sy"),
-              "the plan is %s, %s, %s, %s", plan[0].part.name,
-              plan[1].part.name, plan[2].part.name, plan[3].part.name);
-        CHECK(plan[0].stored == 4ULL << 20 && !plan[0].truncated,
-              "uboot_a whole");
-        CHECK(plan[2].stored == 32ULL << 20 && plan[2].truncated,
-              "system_a truncated to its first 32 MB");
-        CHECK(plan[3].stored == parts[4].size && !plan[3].truncated,
-              "the unnamed one whole");
-    }
-
-    /* A skip list of one: system_a comes back, whole. */
-    o.skip = "userdata,system_a";
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == 3, "3 with system_a skipped, got %d: %s", np, why);
-    if (np == 3)
-        CHECK(!plan[1].truncated, "nothing left to truncate");
-
-    /* An include list of one: only it, still capped. Spaces around the
-     * names are the terminal's, not part of them. */
-    o.include = " uboot_a ,system_a";
-    o.skip = "";
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == 2, "2 with an include list, got %d: %s", np, why);
-    if (np == 2)
-        CHECK(!strcmp(plan[0].part.name, "uboot_a"), "include keeps the "
-                                                     "flash's order");
-
-    /* An include list that names nothing is a typo, said so. */
-    o.include = "system_b";
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == -1 && strstr(why, "no partition named"), "typo said: %s", why);
-
-    /* A smaller per-partition cap truncates the boot partition too. */
-    o.include = "";
-    o.skip = "userdata,update";
-    o.part_max = 1024 * 1024;
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == 4, "4 with a 1 MB cap, got %d: %s", np, why);
-    if (np == 4)
-        CHECK(plan[1].stored == 1024 * 1024 && plan[1].truncated,
-              "boot_a truncated to 1 MB");
-
-    /* A total the plan cannot fit is refused with the way out, never cut
-     * silently into a file the site would refuse. */
-    o.total_max = 2ULL << 20;
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == -1 && strstr(why, "backup-skip"), "over budget said: %s", why);
-
-    /* Over what openipc.org takes: refused before any byte is read. */
-    o.part_max = 0;
-    o.total_max = 260ULL << 20;
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == -1 && strstr(why, "256 MB"), "over the site's cap said: %s",
-          why);
-
-    /* A per-partition cap over the total is an options mistake. */
-    o.total_max = 8ULL << 20;
-    o.part_max = 32ULL << 20;
-    np = emmc_plan_partitions(parts, n, &o, plan, EMMC_PARTS_MAX, why,
-                              sizeof why);
-    CHECK(np == -1 && strstr(why, "backup-max-partition"), "cap mixup: %s",
-          why);
-
-    /* Two partitions and room for two: a third is an options job. */
-    o.part_max = 0;
-    o.total_max = 0;
-    o.skip = "";
-    np = emmc_plan_partitions(parts, n, &o, plan, 2, why, sizeof why);
-    CHECK(np == -1 && strstr(why, "backup-partitions"), "span cap said: %s",
-          why);
-
     unlink(path);
     unlink("/tmp/opencode/ipctool-gpt-empty.img");
 }
 
-static void parse_bytes(void) {
-    uint64_t v = 0;
-    CHECK(emmc_parse_bytes("32M", &v) && v == 32ULL << 20, "32M is %llu",
-          (unsigned long long)v);
-    CHECK(emmc_parse_bytes("512K", &v) && v == 512ULL << 10, "512K");
-    CHECK(emmc_parse_bytes("1G", &v) && v == 1ULL << 30, "1G");
-    CHECK(emmc_parse_bytes("1073741824", &v) && v == 1ULL << 30, "plain");
-    CHECK(!emmc_parse_bytes("", &v), "empty is not a size");
-    CHECK(!emmc_parse_bytes("12X", &v), "12X is not a size");
-    CHECK(!emmc_parse_bytes("1 MB", &v), "1 MB is not a size");
-    CHECK(!emmc_parse_bytes("abc", &v), "abc is not a size");
+/* The plan is these, in the flash's order, and it never goes over the
+ * budget: that is the whole contract. */
+static void planned(const emmc_plan *plan, int n, const char *const *names,
+                    size_t m, const char *what) {
+    CHECK((size_t)n == m, "%s: %d planned, wanted %zu", what, n, m);
+    uint64_t sum = 0;
+    for (int i = 0; i < n; i++) {
+        sum += plan[i].stored;
+        CHECK(plan[i].stored > 0, "%s: %s stores nothing", what,
+              plan[i].part.name);
+        if ((size_t)i < m)
+            CHECK(!strcmp(plan[i].part.name, names[i]),
+                  "%s: plan[%d] is %s, wanted %s", what, i, plan[i].part.name,
+                  names[i]);
+    }
+    CHECK(sum <= EMMC_BUDGET, "%s: %llu MB stored, over the %llu MB budget",
+          what, (unsigned long long)(sum >> 20),
+          (unsigned long long)(EMMC_BUDGET >> 20));
+}
+
+/* An RV1109's vendor layout, the one behind report r-zjj9rear: two 736 MB
+ * firmware slots nothing else on the flash comes near. */
+static void lays_out(const tent *ts, size_t n, emmc_part *parts, int *np) {
+    write_gpt("/tmp/opencode/ipctool-gpt-fixture.img", ts, n);
+    *np = emmc_read_gpt("/tmp/opencode/ipctool-gpt-fixture.img", parts,
+                        EMMC_PARTS_MAX);
+    CHECK(*np > 0, "layout read, got %d", *np);
+    unlink("/tmp/opencode/ipctool-gpt-fixture.img");
+}
+
+static void plans_mbk(void) {
+    const tent ts[] = {
+        {"update", 571392, 2048, false},     /* 1 MB, the vendor's stash */
+        {"var", 546816, 24576, false},       /* 12 MB */
+        {"userdata", 2048, 512, false},      /* 256 KB, the owner's */
+        {"system_b", 251904, 163840, false}, /* 80 MB */
+        {"boot_a", 22528, 32768, false},     /* 16 MB */
+        {"uboot_a", 4096, 8192, false},      /* 4 MB */
+        {"param", 415744, 131072, false},    /* 64 MB */
+        {"system_a", 88064, 163840, false},  /* 80 MB */
+        {"misc", 20480, 2048, false},        /* 1 MB */
+        {"boot_b", 55296, 32768, false},     /* 16 MB */
+        {"uboot_b", 12288, 8192, false},     /* 4 MB */
+    };
+    emmc_part parts[EMMC_PARTS_MAX];
+    int np;
+    lays_out(ts, sizeof(ts) / sizeof(ts[0]), parts, &np);
+    if (np != 11)
+        return;
+
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, np, plan, MAX_MTDBLOCKS, why, sizeof why);
+    /* userdata and update out; uboot_a/b, misc, boot_a/b, param, var whole
+     * (117 MB); the two slots share the 133 MB that is left, evenly. */
+    const char *const names[] = {"uboot_a",  "uboot_b", "misc",
+                                 "boot_a",   "boot_b",  "system_a",
+                                 "system_b", "param",   "var"};
+    planned(plan, n, names, sizeof(names) / sizeof(names[0]), "MBK");
+    if (n == 9) {
+        CHECK(plan[0].stored == 4 * MIB && !plan[0].truncated, "uboot_a whole");
+        CHECK(plan[2].stored == MIB && !plan[2].truncated, "misc whole");
+        CHECK(plan[5].stored == (EMMC_BUDGET - 117 * MIB) / 2 &&
+                  plan[5].truncated,
+              "system_a truncated to its share, %llu",
+              (unsigned long long)plan[5].stored);
+        CHECK(plan[6].stored == plan[5].stored && plan[6].truncated,
+              "both slots take the same share");
+        uint64_t sum = 0;
+        for (int i = 0; i < n; i++)
+            sum += plan[i].stored;
+        CHECK(sum == EMMC_BUDGET, "%llu MB stored, wanted the full budget",
+              (unsigned long long)(sum >> 20));
+    }
+}
+
+static void plans_one_slot(void) {
+    /* A camera with one firmware slot: it takes the whole of what is left,
+     * not a half of it. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"system_a", 8 * MIB, 736 * MIB, 2},
+        {"param", 744 * MIB, 64 * MIB, 3},
+        {"var", 808 * MIB, 12 * MIB, 4},
+        {"update", 820 * MIB, MIB, 5},
+        {"userdata", 821 * MIB, 512 * MIB, 6},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 6, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"uboot_a", "system_a", "param", "var"};
+    planned(plan, n, names, 4, "one slot");
+    if (n == 4) {
+        CHECK(plan[1].stored == EMMC_BUDGET - 80 * MIB && plan[1].truncated,
+              "the slot takes all that is left: %llu",
+              (unsigned long long)plan[1].stored);
+    }
+}
+
+static void refuses_when_whole_overflows(void) {
+    /* A partition too big to store whole and no name to leave it out by:
+     * refused, with the site's own limit named, not cut into a file the
+     * site would refuse. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"kernel", 8 * MIB, 300 * MIB, 2},
+        {"system_a", 400 * MIB, 736 * MIB, 3},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
+    CHECK(n == -1, "a 300 MB kernel is refused, got %d", n);
+    CHECK(strstr(why, "256 MB") && strstr(why, "nothing left"),
+          "refusal says why: %s", why);
+}
+
+static void drops_slots_when_nothing_is_left(void) {
+    /* The whole-stored set filling the budget to its last byte: the slots
+     * go, and no block of nothing is written. */
+    emmc_part parts[] = {
+        {"param", MIB, 250 * MIB, 1},
+        {"system_a", 300 * MIB, 64 * MIB, 2},
+        {"system_b", 400 * MIB, 64 * MIB, 3},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"param"};
+    planned(plan, n, names, 1, "no room left");
+    if (n == 1)
+        CHECK(plan[0].stored == 250 * MIB && !plan[0].truncated, "param whole");
+}
+
+static void refuses_past_the_span_cap(void) {
+    /* More partitions than one backup carries: a refusal, not a cut. */
+    emmc_part parts[MAX_MTDBLOCKS + 5];
+    char names[MAX_MTDBLOCKS + 5][8];
+    for (int i = 0; i < MAX_MTDBLOCKS + 5; i++) {
+        snprintf(names[i], sizeof(names[i]), "p%02d", i);
+        parts[i] = (emmc_part){.name = {0},
+                               .start = (uint64_t)(i + 1) * MIB,
+                               .size = MIB,
+                               .node = i + 1};
+        memcpy(parts[i].name, names[i], sizeof(names[i]));
+    }
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n = emmc_plan_partitions(parts, MAX_MTDBLOCKS + 5, plan, MAX_MTDBLOCKS,
+                                 why, sizeof why);
+    CHECK(n == -1, "%d partitions on the flash are refused", MAX_MTDBLOCKS + 5);
+    CHECK(strstr(why, "more partitions than one backup carries"),
+          "refusal says why: %s", why);
+}
+
+static void skips_the_unnamed(void) {
+    /* A partition with no GPT name cannot be asked about by name, and the
+     * policy is names: it is left out, not stored on a guess. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"", 8 * MIB, 700 * MIB, 2},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 2, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"uboot_a"};
+    planned(plan, n, names, 1, "unnamed skipped");
+}
+
+static void knows_a_plain_system(void) {
+    /* "system" with no letter is a vendor's single slot, and it shares the
+     * budget the way system_a and system_b do. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"system", 8 * MIB, 736 * MIB, 2},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 2, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"uboot_a", "system"};
+    planned(plan, n, names, 2, "plain system");
+    if (n == 2)
+        CHECK(plan[1].stored == EMMC_BUDGET - 4 * MIB && plan[1].truncated,
+              "the slot truncated to the budget's rest: %llu",
+              (unsigned long long)plan[1].stored);
 }
 
 int main(void) {
-    parse_bytes();
-    parses();
+    reads_gpt();
+    plans_mbk();
+    plans_one_slot();
+    refuses_when_whole_overflows();
+    drops_slots_when_nothing_is_left();
+    refuses_past_the_span_cap();
+    skips_the_unnamed();
+    knows_a_plain_system();
     if (!failed)
         printf("emmc_test: all cases passed\n");
     return failed;

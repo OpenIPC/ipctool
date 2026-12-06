@@ -83,14 +83,6 @@ void print_usage() {
         "  -t, --temp                read chip temperature (where supported)\n"
         "\n"
         "  backup <filename>         save backup into a file\n"
-        "     [--backup-partitions=n] eMMC: only these partitions, by GPT\n"
-        "                             name, comma-separated\n"
-        "     [--backup-skip=n]       eMMC: leave these out (default:\n"
-        "                             userdata,update)\n"
-        "     [--backup-max-partition=N]  eMMC: store at most this much of\n"
-        "                             one partition (default 32M)\n"
-        "     [--backup-max-total=N]  eMMC: cap the whole backup (default\n"
-        "                             240M, at most 254M)\n"
         "  upload [--backup [--public] | --no-backup] [--yes]\n"
         "                            send this report to openipc.org's board\n"
         "                            catalogue; reviewed before publishing.\n"
@@ -227,13 +219,13 @@ char *build_report_yaml(void) {
     return string;
 }
 
-static int backup_with_yaml(const char *backup_file, const emmc_opts *opts) {
+static int backup_with_yaml(const char *backup_file) {
     cJSON *yaml = build_yaml();
     if (!yaml)
         return EXIT_FAILURE;
     char *string = cYAML_Print(yaml);
 
-    int ret = do_backup(string, strlen(string), backup_file, opts);
+    int ret = do_backup(string, strlen(string), backup_file);
 
     free(string);
     cJSON_Delete(yaml);
@@ -299,15 +291,7 @@ int main(int argc, char *argv[]) {
         {"help", no_argument, NULL, 'h'},
         {"sensor-name", no_argument, NULL, 's'},
         {"temp", no_argument, NULL, 't'},
-        /* The eMMC backup's knobs; an MTD camera reads none of them. */
-        {"backup-partitions", required_argument, NULL, 1001},
-        {"backup-skip", required_argument, NULL, 1002},
-        {"backup-max-partition", required_argument, NULL, 1003},
-        {"backup-max-total", required_argument, NULL, 1004},
         {NULL, 0, NULL, 0}};
-
-    static const char *opt_backup_partitions, *opt_backup_skip;
-    static const char *opt_backup_max_partition, *opt_backup_max_total;
 
     int res;
     int option_index;
@@ -315,18 +299,6 @@ int main(int argc, char *argv[]) {
     while ((res = getopt_long_only(argc, argv, "chst", long_options,
                                    &option_index)) != -1) {
         switch (res) {
-        case 1001:
-            opt_backup_partitions = optarg;
-            break;
-        case 1002:
-            opt_backup_skip = optarg;
-            break;
-        case 1003:
-            opt_backup_max_partition = optarg;
-            break;
-        case 1004:
-            opt_backup_max_total = optarg;
-            break;
         case 'h':
             print_usage();
             return EXIT_SUCCESS;
@@ -388,25 +360,7 @@ int main(int argc, char *argv[]) {
                 print_usage();
                 return EXIT_FAILURE;
             }
-            emmc_opts emmc;
-            emmc_opts_defaults(&emmc);
-            if (opt_backup_partitions)
-                emmc.include = opt_backup_partitions;
-            if (opt_backup_skip)
-                emmc.skip = opt_backup_skip;
-            if (opt_backup_max_partition &&
-                !emmc_parse_bytes(opt_backup_max_partition, &emmc.part_max)) {
-                fprintf(stderr, "cannot read --backup-max-partition=%s\n",
-                        opt_backup_max_partition);
-                return EXIT_FAILURE;
-            }
-            if (opt_backup_max_total &&
-                !emmc_parse_bytes(opt_backup_max_total, &emmc.total_max)) {
-                fprintf(stderr, "cannot read --backup-max-total=%s\n",
-                        opt_backup_max_total);
-                return EXIT_FAILURE;
-            }
-            return backup_with_yaml(argv[optind + 1], &emmc);
+            return backup_with_yaml(argv[optind + 1]);
 
         } else {
             printf("found unknown command: %s\n\n", argv[optind]);

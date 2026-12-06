@@ -13,24 +13,19 @@
  * YAML and a NUL, then each partition as a uint32 LE length and that many
  * bytes, src/backup.c save_file), so openipc.org takes it as any other. */
 
-/* An MTD partition list has no room for an 8 GB eMMC's every partition: a
- * backup that big openipc.org refuses (its MaxBackup is 256 MB, and its
- * parser caps partitions at 64). The default plan keeps the partitions that
- * say what the camera runs -- the bootloaders, the kernels, the systems,
- * the settings -- and leaves out what only the vendor's update flow needs:
- * the update stash and the user data. A partition longer than the per-
- * partition cap is stored from its start, truncated; nothing is silently
- * dropped, every choice is printed as the backup is written. */
-#define EMMC_PART_MAX_DEFAULT (32ULL << 20)   /* one partition's stored cap */
-#define EMMC_TOTAL_MAX_DEFAULT (240ULL << 20) /* all partitions' stored sum */
-/* Nothing over this is accepted from the options: openipc.org refuses a
- * backup over 256 MB, and the YAML with its NUL rides on top of the
- * partitions. */
-#define EMMC_TOTAL_MAX_CEILING (254ULL << 20)
+/* The one contract: openipc.org refuses a backup over 256 MB -- MaxBackup,
+ * service/internal/reports/backup.go in the website -- and the parser
+ * counts the YAML with its NUL and a uint32 length header on top of every
+ * partition. The working budget takes those off the 256 MB and asks for no
+ * more than this much of the flash, so a backup written under it is one the
+ * site takes, whatever its YAML weighed. There are no knobs to move it: an
+ * owner either has a flash that fits or has no backup to send. */
+#define EMMC_BUDGET (250ULL << 20)
 
-/* GPT names at most 128 partitions; MAX_MTDBLOCKS (src/http.h) is what one
- * backup carries, and that is the tighter of the two. */
-#define EMMC_PARTS_MAX 36
+/* GPT names at most 128 partitions; 64 is what openipc.org's parser counts,
+ * and MAX_MTDBLOCKS (src/http.h), what one backup carries, is tighter than
+ * both. */
+#define EMMC_PARTS_MAX 64
 
 typedef struct {
     char name[36];  /* GPT name, UTF-16LE decoded, NUL-terminated */
@@ -49,20 +44,6 @@ typedef struct {
     bool truncated;
 } emmc_plan;
 
-typedef struct {
-    /* Only these partitions, by GPT name, comma-separated; empty takes the
-     * default set. */
-    const char *include;
-    /* Left out of the default set, comma-separated; empty skips the
-     * defaults. Answered by --include too: a name on both lists is left
-     * out. */
-    const char *skip;
-    uint64_t part_max;  /* 0 puts the default back */
-    uint64_t total_max; /* 0 puts the default back */
-} emmc_opts;
-
-void emmc_opts_defaults(emmc_opts *o);
-
 /* The soldered eMMC, as /sys/block names it: an "mmcblkN" of type MMC, not
  * an SD card and not a partition or a boot hardware partition of one. The
  * numbering is probe order, so the walk is by type, not by number. */
@@ -74,16 +55,15 @@ bool emmc_find_dev(char *dev, size_t cap);
  * table is not a GPT or does not read. */
 int emmc_read_gpt(const char *node, emmc_part *out, size_t cap);
 
-/* The backup's partition plan out of the GPT's: the include and skip lists
- * applied, every partition capped at part_max, and the sum capped at
- * total_max -- a plan over either cap is refused with `why` saying what to
- * tighten, never silently cut to a file the site would refuse. Returns how
- * many are planned, -1 with `why` when nothing usable comes of the options. */
-int emmc_plan_partitions(const emmc_part *in, size_t n, const emmc_opts *o,
-                         emmc_plan *out, size_t cap, char *why, size_t why_cap);
-
-/* "32M", "512K", "1073741824": bytes from a number with an optional K/M/G
- * suffix. true when the whole string reads as one. */
-bool emmc_parse_bytes(const char *s, uint64_t *out);
+/* The backup's partition plan out of the GPT's, on its own: userdata and
+ * update left out, the bootloaders, kernels and settings stored whole --
+ * they are the minimum a backup must carry, and their not fitting is a
+ * refusal, not a truncation -- and the system slots sharing whatever the
+ * budget has left, evenly, stored truncated to their share. A plan never
+ * goes over the budget, so what `save_file` writes from it is a file
+ * openipc.org takes. Returns how many are planned, -1 with `why` when
+ * nothing that fits comes of the flash. */
+int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
+                         size_t cap, char *why, size_t why_cap);
 
 #endif /* EMMC_H */

@@ -4,7 +4,6 @@
 #include <stddef.h>
 
 #include "dns.h"
-#include "emmc.h"
 #include "http.h"
 
 /* What a backup left out, and why: a partition that could not be read is
@@ -16,8 +15,7 @@ typedef struct {
     size_t truncated; /* stored shorter than they are on the flash */
 } backup_stats;
 
-int do_backup(const char *yaml, size_t yaml_len, const char *filename,
-              const emmc_opts *opts);
+int do_backup(const char *yaml, size_t yaml_len, const char *filename);
 /* blocks[0] is the YAML with its NUL, then what the flash yields: every MTD
  * partition (or UBI volume) mapped read-only, or -- an eMMC camera's, which
  * has no MTD -- the partitions the policy backs up: what `backup` writes
@@ -25,7 +23,7 @@ int do_backup(const char *yaml, size_t yaml_len, const char *filename,
  * counts what was missed (could not be read), skipped (left out by the
  * eMMC policy) and truncated (stored shorter than on the flash). */
 size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
-                           size_t cap, const emmc_opts *opts, backup_stats *st);
+                           size_t cap, backup_stats *st);
 int upgrade_restore_cmd(int argc, char **argv);
 
 #endif /* BACKUP_H */

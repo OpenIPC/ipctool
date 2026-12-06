@@ -31,6 +31,7 @@
 #include "chipid.h"
 #include "cjson/cJSON.h"
 #include "dns.h"
+#include "emmc.h"
 #include "hal/common.h"
 #include "http.h"
 #include "jffs2.h"
@@ -209,10 +210,9 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
 /* The eMMC path: the soldered chip's GPT read, the policy applied, every
  * planned partition handed over as a span streamed from its node -- the
  * same shape the UBI volumes take, so a 736 MB system costs no RAM. Names
- * what was left out as it goes, on stderr, where the MTD path names what it
- * could not read. */
-static size_t emmc_fill_blocks(span_t *blocks, size_t cap,
-                               const emmc_opts *opts, size_t *skipped,
+ * what it stores, what it leaves out and what it truncates, on stderr,
+ * where the MTD path names what it could not read. */
+static size_t emmc_fill_blocks(span_t *blocks, size_t cap, size_t *skipped,
                                size_t *unreadable, size_t *truncated) {
     *skipped = 0;
     *unreadable = 0;
@@ -233,8 +233,7 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap,
 
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
-    int nsel =
-        emmc_plan_partitions(parts, nparts, opts, plan, cap, why, sizeof(why));
+    int nsel = emmc_plan_partitions(parts, nparts, plan, cap, why, sizeof(why));
     if (nsel < 0) {
         fprintf(stderr, "  %s: %s\n", node, why);
         return 0;
@@ -245,12 +244,19 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap,
     }
 
     fprintf(stderr, "  %s: %d partitions, backing up %d\n", node, nparts, nsel);
-    *skipped = (size_t)nparts - (size_t)nsel;
     size_t n = 0;
     for (int i = 0; i < nsel; i++) {
         char partnode[48];
         snprintf(partnode, sizeof(partnode), "/dev/%sp%d", dev,
                  plan[i].part.node);
+        if (plan[i].truncated)
+            fprintf(stderr, "  %s (%s): %llu of %llu MB, truncated\n", partnode,
+                    plan[i].part.name,
+                    (unsigned long long)(plan[i].stored >> 20),
+                    (unsigned long long)(plan[i].part.size >> 20));
+        else
+            fprintf(stderr, "  %s (%s): %llu MB\n", partnode, plan[i].part.name,
+                    (unsigned long long)(plan[i].stored >> 20));
         int fd = open(partnode, O_RDONLY);
         if (fd < 0) {
             /* The GPT knows the partition and the node is not there: not
@@ -266,26 +272,33 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap,
             (*unreadable)++;
             continue;
         }
-        if (plan[i].truncated) {
-            fprintf(stderr,
-                    "  %s (%s): %llu of %llu MB, truncated to the "
-                    "--backup-max-partition cap\n",
-                    partnode, plan[i].part.name,
-                    (unsigned long long)(plan[i].stored >> 20),
-                    (unsigned long long)(plan[i].part.size >> 20));
+        if (plan[i].truncated)
             (*truncated)++;
-        }
         blocks[n].data = NULL;
         blocks[n].len = plan[i].stored;
         blocks[n].path = path;
         n++;
     }
+    /* The plan's own leavings, by name: the policy's, not failures. */
+    *skipped = (size_t)nparts - n - *unreadable;
+    if (*skipped) {
+        fprintf(stderr, "  left out:");
+        for (int i = 0; i < nparts; i++) {
+            bool planned = false;
+            for (int j = 0; j < nsel && !planned; j++)
+                planned = plan[j].part.node == parts[i].node;
+            if (planned)
+                continue;
+            fprintf(stderr, " %s",
+                    parts[i].name[0] ? parts[i].name : "(unnamed)");
+        }
+        fprintf(stderr, "\n");
+    }
     return n;
 }
 
 size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
-                           size_t cap, const emmc_opts *opts,
-                           backup_stats *st) {
+                           size_t cap, backup_stats *st) {
     blocks[0].data = yaml;
     blocks[0].len = yaml_len + 1; // end string data with \0
     blocks[0].path = NULL;
@@ -297,7 +310,7 @@ size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
      * missed set, and stays on the MTD path. */
     if (!n && !missed) {
         size_t unreadable = 0;
-        n = emmc_fill_blocks(blocks + 1, cap - 1, opts, &skipped, &unreadable,
+        n = emmc_fill_blocks(blocks + 1, cap - 1, &skipped, &unreadable,
                              &truncated);
         missed += unreadable;
     }
@@ -309,12 +322,11 @@ size_t backup_blocks_stats(const char *yaml, size_t yaml_len, span_t *blocks,
     return n + 1;
 }
 
-int do_backup(const char *yaml, size_t yaml_len, const char *filename,
-              const emmc_opts *opts) {
+int do_backup(const char *yaml, size_t yaml_len, const char *filename) {
     span_t blocks[MAX_MTDBLOCKS + 1];
     backup_stats st = {0, 0, 0};
-    size_t bl_num = backup_blocks_stats(yaml, yaml_len, blocks,
-                                        MAX_MTDBLOCKS + 1, opts, &st);
+    size_t bl_num =
+        backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1, &st);
     if (st.missed)
         fprintf(stderr,
                 "Warning: %zu partition(s) could not be read and are "
@@ -322,14 +334,13 @@ int do_backup(const char *yaml, size_t yaml_len, const char *filename,
                 st.missed);
     if (st.skipped)
         fprintf(stderr,
-                "The backup holds %zu of the flash's partitions: "
-                "%zu left out by policy (userdata and update by "
-                "default; ipctool -h for the options)\n",
+                "The backup holds %zu of the flash's partitions: %zu left "
+                "out, named above\n",
                 bl_num - 1, st.skipped);
     if (st.truncated)
         fprintf(stderr,
                 "Warning: %zu partition(s) are truncated to their "
-                "first bytes, a cap's worth, not the whole\n",
+                "first bytes, what the budget had left, not the whole\n",
                 st.truncated);
     return save_file(filename, blocks, bl_num);
 }

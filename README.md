@@ -294,34 +294,30 @@ sensors:
   On a camera whose flash is eMMC there is no MTD to read, so the backup
   takes the chip's GPT instead and stores the partitions it names, streamed
   from their nodes. The YAML's `rom` entry lists every partition by name and
-  size, so each block in the file can be matched to its partition. The
-  policy keeps the backup inside what openipc.org takes from one report
-  (256 MB): `userdata` and `update` are left out by default, and a partition
-  longer than 32 MB is stored truncated, from its start. Every choice prints
-  as the backup is written:
+  size, so each block in the file can be matched to its partition.
+
+  There are no knobs: the only limit is what openipc.org takes from one
+  report, a 256 MB backup, and the tool fits itself to it. `userdata` and
+  `update` are left out -- the vendor's stash and the owner's data say
+  nothing about the camera. The bootloaders, kernels and settings are
+  stored whole: they are the minimum a backup must carry, they are MBs, and
+  their not fitting the limit is a refusal, not a truncation. The firmware
+  slots (`system_a`, `system_b`) share whatever the limit has left, evenly,
+  stored truncated to their share. Every choice prints as the backup is
+  written:
 
     ```console
     # ipctool backup /var/utils/mybackup-00:12:17:83:d6:39
       /dev/mmcblk0: 11 partitions, backing up 9
-      /dev/mmcblk0p6 (system_a): 32 of 736 MB, truncated to the
-      --backup-max-partition cap
-    The backup holds 9 of the flash's partitions: 2 left out by policy ...
+      /dev/mmcblk0p1 (uboot_a): 4 MB
+      /dev/mmcblk0p6 (system_a): 66 of 736 MB, truncated
+      ...
+      left out: update userdata
+    The backup holds 9 of the flash's partitions: 2 left out, named above
     ```
 
-  The knobs, all eMMC-only:
-
-    ```console
-    # ipctool --backup-partitions=uboot_a,boot_a,system_a \
-        --backup-max-partition=64M --backup-max-total=200M \
-        backup /var/utils/mybackup.img
-    ```
-
-  `--backup-partitions` names the only partitions to store, by GPT name;
-  `--backup-skip` takes names out of the default set; the two caps accept
-  bytes, `K`, `M` or `G`. A plan over either cap is refused with the way
-  out, not silently cut: openipc.org refuses a backup over 256 MB, so one
-  that size would be dead weight. `restore` stays an MTD tool: an eMMC
-  camera has no `/dev/mtdN` to write back through.
+  `restore` stays an MTD tool: an eMMC camera has no `/dev/mtdN` to write
+  back through.
 
 * Write a plain image of the whole NOR flash, from a programmer or `dd`:
 
