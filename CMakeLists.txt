@@ -51,7 +51,7 @@ include_directories(./src/)
 # directly rather than through the table. Affects libipchw only; the ipctool
 # executable is a diagnostic tool and always carries every vendor.
 set(IPCHW_OPTIONAL_VENDORS
-    allwinner ambarella anyka axera bcm fh gm ingenic novatek rockchip sstar tegra xilinx xm)
+    allwinner ambarella anyka axera bcm fh gm goke ingenic novatek rockchip sstar tegra xilinx xm)
 set(IPCHW_VENDORS "all" CACHE STRING
     "Vendor HALs to compile into libipchw: 'all', 'none', or a ;-separated \
 subset of: ${IPCHW_OPTIONAL_VENDORS}")
@@ -563,6 +563,16 @@ if(NOT ONLY_LIBRARY)
                                 ${VERSION_OBJ})
   target_include_directories(ambarella_test PRIVATE include src)
   target_link_libraries(ambarella_test m Threads::Threads)
+
+  # Same reason as ambarella_test: the parser is all that can run off a
+  # camera. The two model sources are the kernel release string and the media
+  # driver's chip id; the ioctl itself needs the vendor module, so only the
+  # mapping is covered here -- as are the sensor table's invariants, which
+  # the table being exported for exactly that check.
+  add_executable(goke_test src/hal/goke_test.c src/hal/goke.c
+                           src/hal/common.c src/tools.c ${VERSION_OBJ})
+  target_include_directories(goke_test PRIVATE include src)
+  target_link_libraries(goke_test m Threads::Threads)
 
   # The Axera part naming, BL1's eFuse decode and ax_hwinfo.ko's bond rule,
   # off a camera. axera.c is included, as novatek.c is in novatek_test, for

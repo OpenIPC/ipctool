@@ -98,6 +98,14 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_ALLWINNER
     {NULL, allwinner_detect_cpu, VENDOR_ALLWINNER, allwinner_setup_hal},
 #endif
+#ifdef IPCHW_VENDOR_GOKE
+    /* GK7101/GK7102: the vendor kernel registers no UART0 with
+     * /proc/iomem, so the Hisilicon-style dispatch above never sees it.
+     * The pattern is the Hardware line every one of these kernels carries
+     * ("Goke IPC Board"), so non-Goke boards skip the entry and the HAL
+     * never reads /proc/cpuinfo itself. */
+    {"Goke", gk710x_detect_cpu, VENDOR_GOKE, gk710x_setup_hal},
+#endif
 #endif
 #if defined(__aarch64__) || defined(_M_ARM64)
 #ifdef IPCHW_VENDOR_NOVATEK
@@ -381,6 +389,12 @@ const char *getchipfamily() {
         return "ax620e";
     case AXERA_AX620U:
         return "ax620u";
+#endif
+#ifdef IPCHW_VENDOR_GOKE
+    /* One die wearing several labels, so the family, not the part: the
+     * string the firmware tree's OPENIPC_SOC_FAMILY carries. */
+    case GOKE_710X:
+        return "gk710x";
 #endif
 
     default:
