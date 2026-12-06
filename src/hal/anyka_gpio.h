@@ -5,14 +5,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The AK3918AV100-family GPIO controller (AV100, AV100X, EV300L). Pads are
- * numbered as the kernel numbers them, GPIO0..GPIO104; each bank is one
- * 32-bit word per 32 pads. */
+/* The GPIO controller of the AK3918AV100 family (AV100, AV100X, EV300L) and
+ * of the AK3918EV200, at the same address. Pads are numbered as the kernel
+ * numbers them, GPIO0..GPIO104 on the AV100 and GPIO0..GPIO78 on the EV200;
+ * each bank is one 32-bit word per 32 pads, the banks four words apart on the
+ * AV100 family and three on the EV200. AK_GPIO_DIR/OUT/IN name a bank, not
+ * its offset: anyka_gpio_reg() has the chip's. */
 #define AK_GPIO_BASE 0x20170000u
-#define AK_GPIO_DIR 0x00 /* 1: output */
-#define AK_GPIO_OUT 0x14 /* the level an output drives */
-#define AK_GPIO_IN 0x28  /* the level an input reads */
-#define AK_GPIO_NPADS 105
+#define AK_GPIO_DIR 0 /* 1: output */
+#define AK_GPIO_OUT 1 /* the level an output drives */
+#define AK_GPIO_IN 2  /* the level an input reads */
+#define AK_GPIO_NPADS 105 /* the most of any of them */
 
 bool anyka_gpio_supported(void);
 

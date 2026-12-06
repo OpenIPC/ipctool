@@ -169,6 +169,54 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_INGENIC)
     char CIM2_VIC_MCLK_PC[sizeof "CIM2_VIC_MCLK_PC"];
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D0[sizeof "CIS0_D0"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D1[sizeof "CIS0_D1"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D10[sizeof "CIS0_D10"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D11[sizeof "CIS0_D11"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D2[sizeof "CIS0_D2"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D3[sizeof "CIS0_D3"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D4[sizeof "CIS0_D4"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D5[sizeof "CIS0_D5"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D6[sizeof "CIS0_D6"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D7[sizeof "CIS0_D7"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D8[sizeof "CIS0_D8"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_D9[sizeof "CIS0_D9"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_HSYNC[sizeof "CIS0_HSYNC"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_PCLK[sizeof "CIS0_PCLK"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_SCLK[sizeof "CIS0_SCLK"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char CIS0_VSYNC[sizeof "CIS0_VSYNC"];
+#endif
 #if defined(IPCHW_PADMUX_FH)
     char CIS_CLK[sizeof "CIS_CLK"];
 #endif
@@ -967,7 +1015,7 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
     char GPIO12_7[sizeof "GPIO12_7"];
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     char GPIO13[sizeof "GPIO13"];
 #endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
@@ -994,7 +1042,7 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     char GPIO13_7[sizeof "GPIO13_7"];
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     char GPIO14[sizeof "GPIO14"];
 #endif
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
@@ -1021,7 +1069,7 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     char GPIO14_7[sizeof "GPIO14_7"];
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     char GPIO15[sizeof "GPIO15"];
 #endif
 #if defined(IPCHW_PADMUX_V2A)
@@ -1383,6 +1431,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
     char GPIO75[sizeof "GPIO75"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char GPIO76[sizeof "GPIO76"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
     char GPIO77[sizeof "GPIO77"];
@@ -1832,7 +1883,13 @@ struct padmux_names {
     char I2S_DAC_MCLK[sizeof "I2S_DAC_MCLK"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+    char I2S_DI[sizeof "I2S_DI"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
     char I2S_DIN[sizeof "I2S_DIN"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char I2S_DO[sizeof "I2S_DO"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
     char I2S_DOUT[sizeof "I2S_DOUT"];
@@ -1969,6 +2026,9 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
     char I2S_WS_TX[sizeof "I2S_WS_TX"];
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char IRDA_RX[sizeof "IRDA_RX"];
+#endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
     char IR_IN[sizeof "IR_IN"];
 #endif
@@ -1977,6 +2037,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
     char JTAG_RSTN[sizeof "JTAG_RSTN"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char JTAG_RTCK[sizeof "JTAG_RTCK"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char JTAG_TCK[sizeof "JTAG_TCK"];
@@ -2311,11 +2374,17 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_3536C)
     char MII1_TXCK[sizeof "MII1_TXCK"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_COL[sizeof "MII_COL"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_CRS[sizeof "MII_CRS"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char MII_MDC[sizeof "MII_MDC"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char MII_MDIO[sizeof "MII_MDIO"];
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
     char MII_PORTBDF[sizeof "MII_PORTBDF"];
@@ -2323,43 +2392,46 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
     char MII_RXCK[sizeof "MII_RXCK"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_RXD0[sizeof "MII_RXD0"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_RXD1[sizeof "MII_RXD1"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_RXD2[sizeof "MII_RXD2"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_RXD3[sizeof "MII_RXD3"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_RXDV[sizeof "MII_RXDV"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_RXER[sizeof "MII_RXER"];
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
     char MII_TXCK[sizeof "MII_TXCK"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_ANYKA)
+    char MII_TXCLK[sizeof "MII_TXCLK"];
+#endif
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_TXD0[sizeof "MII_TXD0"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_TXD1[sizeof "MII_TXD1"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_TXD2[sizeof "MII_TXD2"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_TXD3[sizeof "MII_TXD3"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_TXEN[sizeof "MII_TXEN"];
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     char MII_TXER[sizeof "MII_TXER"];
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
@@ -2652,6 +2724,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_V2A)
     char NF_WEN[sizeof "NF_WEN"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char OPCLK[sizeof "OPCLK"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
     char OPCLK1[sizeof "OPCLK1"];
@@ -5812,11 +5887,38 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_SSTAR)
     char SD0_CDZ_MODE_1[sizeof "SD0_CDZ_MODE_1"];
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     char SD0_CLK[sizeof "SD0_CLK"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_CMD[sizeof "SD0_CMD"];
 #endif
 #if defined(IPCHW_PADMUX_FH)
     char SD0_CMD_RSP[sizeof "SD0_CMD_RSP"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D0[sizeof "SD0_D0"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D1[sizeof "SD0_D1"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D2[sizeof "SD0_D2"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D3[sizeof "SD0_D3"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D4[sizeof "SD0_D4"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D5[sizeof "SD0_D5"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D6[sizeof "SD0_D6"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD0_D7[sizeof "SD0_D7"];
 #endif
 #if defined(IPCHW_PADMUX_FH)
     char SD0_DATA_0[sizeof "SD0_DATA_0"];
@@ -5854,8 +5956,23 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_FH)
     char SD1_CLK[sizeof "SD1_CLK"];
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD1_CMD[sizeof "SD1_CMD"];
+#endif
 #if defined(IPCHW_PADMUX_FH)
     char SD1_CMD_RSP[sizeof "SD1_CMD_RSP"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD1_D0[sizeof "SD1_D0"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD1_D1[sizeof "SD1_D1"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD1_D2[sizeof "SD1_D2"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD1_D3[sizeof "SD1_D3"];
 #endif
 #if defined(IPCHW_PADMUX_FH)
     char SD1_DATA_0[sizeof "SD1_DATA_0"];
@@ -5868,6 +5985,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_FH)
     char SD1_DATA_3[sizeof "SD1_DATA_3"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SD1_MCK[sizeof "SD1_MCK"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     char SD1_MODE_1[sizeof "SD1_MODE_1"];
@@ -6473,7 +6593,13 @@ struct padmux_names {
     char SPI0_CZ1_MODE_2[sizeof "SPI0_CZ1_MODE_2"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+    char SPI0_DI[sizeof "SPI0_DI"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
     char SPI0_DIN[sizeof "SPI0_DIN"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SPI0_DO[sizeof "SPI0_DO"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
     char SPI0_DOUT[sizeof "SPI0_DOUT"];
@@ -6496,7 +6622,7 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_INGENIC)
     char SPI0_PC[sizeof "SPI0_PC"];
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char SPI0_SCLK[sizeof "SPI0_SCLK"];
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -6545,10 +6671,19 @@ struct padmux_names {
     char SPI1_CZ1_MODE_3[sizeof "SPI1_CZ1_MODE_3"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+    char SPI1_DI[sizeof "SPI1_DI"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
     char SPI1_DIN[sizeof "SPI1_DIN"];
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+    char SPI1_DO[sizeof "SPI1_DO"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
     char SPI1_DOUT[sizeof "SPI1_DOUT"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SPI1_HOLD[sizeof "SPI1_HOLD"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     char SPI1_MODE_1[sizeof "SPI1_MODE_1"];
@@ -6571,7 +6706,7 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_INGENIC)
     char SPI1_PC[sizeof "SPI1_PC"];
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char SPI1_SCLK[sizeof "SPI1_SCLK"];
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -6579,6 +6714,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char SPI1_SDO[sizeof "SPI1_SDO"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char SPI1_WP[sizeof "SPI1_WP"];
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
     char SPI2_1_CLK[sizeof "SPI2_1_CLK"];
@@ -7525,6 +7663,9 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char UART0_TXD[sizeof "UART0_TXD"];
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char UART1_CTS[sizeof "UART1_CTS"];
+#endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char UART1_CTSN[sizeof "UART1_CTSN"];
 #endif
@@ -7557,6 +7698,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
     char UART1_PORTB[sizeof "UART1_PORTB"];
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+    char UART1_RTS[sizeof "UART1_RTS"];
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     char UART1_RTSN[sizeof "UART1_RTSN"];
@@ -8563,6 +8707,54 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_CIM2_VIC_MCLK_PC ((uint16_t)offsetof(struct padmux_names, CIM2_VIC_MCLK_PC))
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D0 ((uint16_t)offsetof(struct padmux_names, CIS0_D0))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D1 ((uint16_t)offsetof(struct padmux_names, CIS0_D1))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D10 ((uint16_t)offsetof(struct padmux_names, CIS0_D10))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D11 ((uint16_t)offsetof(struct padmux_names, CIS0_D11))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D2 ((uint16_t)offsetof(struct padmux_names, CIS0_D2))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D3 ((uint16_t)offsetof(struct padmux_names, CIS0_D3))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D4 ((uint16_t)offsetof(struct padmux_names, CIS0_D4))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D5 ((uint16_t)offsetof(struct padmux_names, CIS0_D5))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D6 ((uint16_t)offsetof(struct padmux_names, CIS0_D6))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D7 ((uint16_t)offsetof(struct padmux_names, CIS0_D7))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D8 ((uint16_t)offsetof(struct padmux_names, CIS0_D8))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_D9 ((uint16_t)offsetof(struct padmux_names, CIS0_D9))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_HSYNC ((uint16_t)offsetof(struct padmux_names, CIS0_HSYNC))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_PCLK ((uint16_t)offsetof(struct padmux_names, CIS0_PCLK))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_SCLK ((uint16_t)offsetof(struct padmux_names, CIS0_SCLK))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_CIS0_VSYNC ((uint16_t)offsetof(struct padmux_names, CIS0_VSYNC))
+#endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_CIS_CLK ((uint16_t)offsetof(struct padmux_names, CIS_CLK))
 #endif
@@ -9361,7 +9553,7 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
 #define PMX_GPIO12_7 ((uint16_t)offsetof(struct padmux_names, GPIO12_7))
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
 #define PMX_GPIO13 ((uint16_t)offsetof(struct padmux_names, GPIO13))
 #endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
@@ -9388,7 +9580,7 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
 #define PMX_GPIO13_7 ((uint16_t)offsetof(struct padmux_names, GPIO13_7))
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
 #define PMX_GPIO14 ((uint16_t)offsetof(struct padmux_names, GPIO14))
 #endif
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
@@ -9415,7 +9607,7 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
 #define PMX_GPIO14_7 ((uint16_t)offsetof(struct padmux_names, GPIO14_7))
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
 #define PMX_GPIO15 ((uint16_t)offsetof(struct padmux_names, GPIO15))
 #endif
 #if defined(IPCHW_PADMUX_V2A)
@@ -9777,6 +9969,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_GPIO75 ((uint16_t)offsetof(struct padmux_names, GPIO75))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_GPIO76 ((uint16_t)offsetof(struct padmux_names, GPIO76))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_GPIO77 ((uint16_t)offsetof(struct padmux_names, GPIO77))
@@ -10226,7 +10421,13 @@ static inline const char *padmux_name(uint16_t off) {
 #define PMX_I2S_DAC_MCLK ((uint16_t)offsetof(struct padmux_names, I2S_DAC_MCLK))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_I2S_DI ((uint16_t)offsetof(struct padmux_names, I2S_DI))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_I2S_DIN ((uint16_t)offsetof(struct padmux_names, I2S_DIN))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_I2S_DO ((uint16_t)offsetof(struct padmux_names, I2S_DO))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_I2S_DOUT ((uint16_t)offsetof(struct padmux_names, I2S_DOUT))
@@ -10363,6 +10564,9 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
 #define PMX_I2S_WS_TX ((uint16_t)offsetof(struct padmux_names, I2S_WS_TX))
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_IRDA_RX ((uint16_t)offsetof(struct padmux_names, IRDA_RX))
+#endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
 #define PMX_IR_IN ((uint16_t)offsetof(struct padmux_names, IR_IN))
 #endif
@@ -10371,6 +10575,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_JTAG_RSTN ((uint16_t)offsetof(struct padmux_names, JTAG_RSTN))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_JTAG_RTCK ((uint16_t)offsetof(struct padmux_names, JTAG_RTCK))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_JTAG_TCK ((uint16_t)offsetof(struct padmux_names, JTAG_TCK))
@@ -10705,11 +10912,17 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_3536C)
 #define PMX_MII1_TXCK ((uint16_t)offsetof(struct padmux_names, MII1_TXCK))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_COL ((uint16_t)offsetof(struct padmux_names, MII_COL))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_CRS ((uint16_t)offsetof(struct padmux_names, MII_CRS))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_MII_MDC ((uint16_t)offsetof(struct padmux_names, MII_MDC))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_MII_MDIO ((uint16_t)offsetof(struct padmux_names, MII_MDIO))
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_MII_PORTBDF ((uint16_t)offsetof(struct padmux_names, MII_PORTBDF))
@@ -10717,43 +10930,46 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXCK ((uint16_t)offsetof(struct padmux_names, MII_RXCK))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXD0 ((uint16_t)offsetof(struct padmux_names, MII_RXD0))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXD1 ((uint16_t)offsetof(struct padmux_names, MII_RXD1))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXD2 ((uint16_t)offsetof(struct padmux_names, MII_RXD2))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXD3 ((uint16_t)offsetof(struct padmux_names, MII_RXD3))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXDV ((uint16_t)offsetof(struct padmux_names, MII_RXDV))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_RXER ((uint16_t)offsetof(struct padmux_names, MII_RXER))
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXCK ((uint16_t)offsetof(struct padmux_names, MII_TXCK))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_MII_TXCLK ((uint16_t)offsetof(struct padmux_names, MII_TXCLK))
+#endif
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXD0 ((uint16_t)offsetof(struct padmux_names, MII_TXD0))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXD1 ((uint16_t)offsetof(struct padmux_names, MII_TXD1))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXD2 ((uint16_t)offsetof(struct padmux_names, MII_TXD2))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXD3 ((uint16_t)offsetof(struct padmux_names, MII_TXD3))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXEN ((uint16_t)offsetof(struct padmux_names, MII_TXEN))
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
 #define PMX_MII_TXER ((uint16_t)offsetof(struct padmux_names, MII_TXER))
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
@@ -11046,6 +11262,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_V2A)
 #define PMX_NF_WEN ((uint16_t)offsetof(struct padmux_names, NF_WEN))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_OPCLK ((uint16_t)offsetof(struct padmux_names, OPCLK))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_OPCLK1 ((uint16_t)offsetof(struct padmux_names, OPCLK1))
@@ -14206,11 +14425,38 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SD0_CDZ_MODE_1 ((uint16_t)offsetof(struct padmux_names, SD0_CDZ_MODE_1))
 #endif
-#if defined(IPCHW_PADMUX_FH)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
 #define PMX_SD0_CLK ((uint16_t)offsetof(struct padmux_names, SD0_CLK))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_CMD ((uint16_t)offsetof(struct padmux_names, SD0_CMD))
 #endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD0_CMD_RSP ((uint16_t)offsetof(struct padmux_names, SD0_CMD_RSP))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D0 ((uint16_t)offsetof(struct padmux_names, SD0_D0))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D1 ((uint16_t)offsetof(struct padmux_names, SD0_D1))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D2 ((uint16_t)offsetof(struct padmux_names, SD0_D2))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D3 ((uint16_t)offsetof(struct padmux_names, SD0_D3))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D4 ((uint16_t)offsetof(struct padmux_names, SD0_D4))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D5 ((uint16_t)offsetof(struct padmux_names, SD0_D5))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D6 ((uint16_t)offsetof(struct padmux_names, SD0_D6))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD0_D7 ((uint16_t)offsetof(struct padmux_names, SD0_D7))
 #endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD0_DATA_0 ((uint16_t)offsetof(struct padmux_names, SD0_DATA_0))
@@ -14248,8 +14494,23 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD1_CLK ((uint16_t)offsetof(struct padmux_names, SD1_CLK))
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD1_CMD ((uint16_t)offsetof(struct padmux_names, SD1_CMD))
+#endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD1_CMD_RSP ((uint16_t)offsetof(struct padmux_names, SD1_CMD_RSP))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD1_D0 ((uint16_t)offsetof(struct padmux_names, SD1_D0))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD1_D1 ((uint16_t)offsetof(struct padmux_names, SD1_D1))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD1_D2 ((uint16_t)offsetof(struct padmux_names, SD1_D2))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD1_D3 ((uint16_t)offsetof(struct padmux_names, SD1_D3))
 #endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD1_DATA_0 ((uint16_t)offsetof(struct padmux_names, SD1_DATA_0))
@@ -14262,6 +14523,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD1_DATA_3 ((uint16_t)offsetof(struct padmux_names, SD1_DATA_3))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SD1_MCK ((uint16_t)offsetof(struct padmux_names, SD1_MCK))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SD1_MODE_1 ((uint16_t)offsetof(struct padmux_names, SD1_MODE_1))
@@ -14867,7 +15131,13 @@ static inline const char *padmux_name(uint16_t off) {
 #define PMX_SPI0_CZ1_MODE_2 ((uint16_t)offsetof(struct padmux_names, SPI0_CZ1_MODE_2))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SPI0_DI ((uint16_t)offsetof(struct padmux_names, SPI0_DI))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_SPI0_DIN ((uint16_t)offsetof(struct padmux_names, SPI0_DIN))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SPI0_DO ((uint16_t)offsetof(struct padmux_names, SPI0_DO))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_SPI0_DOUT ((uint16_t)offsetof(struct padmux_names, SPI0_DOUT))
@@ -14890,7 +15160,7 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_SPI0_PC ((uint16_t)offsetof(struct padmux_names, SPI0_PC))
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_SPI0_SCLK ((uint16_t)offsetof(struct padmux_names, SPI0_SCLK))
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -14939,10 +15209,19 @@ static inline const char *padmux_name(uint16_t off) {
 #define PMX_SPI1_CZ1_MODE_3 ((uint16_t)offsetof(struct padmux_names, SPI1_CZ1_MODE_3))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SPI1_DI ((uint16_t)offsetof(struct padmux_names, SPI1_DI))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_SPI1_DIN ((uint16_t)offsetof(struct padmux_names, SPI1_DIN))
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SPI1_DO ((uint16_t)offsetof(struct padmux_names, SPI1_DO))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
 #define PMX_SPI1_DOUT ((uint16_t)offsetof(struct padmux_names, SPI1_DOUT))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SPI1_HOLD ((uint16_t)offsetof(struct padmux_names, SPI1_HOLD))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SPI1_MODE_1 ((uint16_t)offsetof(struct padmux_names, SPI1_MODE_1))
@@ -14965,7 +15244,7 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_SPI1_PC ((uint16_t)offsetof(struct padmux_names, SPI1_PC))
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_SPI1_SCLK ((uint16_t)offsetof(struct padmux_names, SPI1_SCLK))
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -14973,6 +15252,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_SPI1_SDO ((uint16_t)offsetof(struct padmux_names, SPI1_SDO))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_SPI1_WP ((uint16_t)offsetof(struct padmux_names, SPI1_WP))
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
 #define PMX_SPI2_1_CLK ((uint16_t)offsetof(struct padmux_names, SPI2_1_CLK))
@@ -15919,6 +16201,9 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_UART0_TXD ((uint16_t)offsetof(struct padmux_names, UART0_TXD))
 #endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_UART1_CTS ((uint16_t)offsetof(struct padmux_names, UART1_CTS))
+#endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_UART1_CTSN ((uint16_t)offsetof(struct padmux_names, UART1_CTSN))
 #endif
@@ -15951,6 +16236,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_UART1_PORTB ((uint16_t)offsetof(struct padmux_names, UART1_PORTB))
+#endif
+#if defined(IPCHW_PADMUX_ANYKA)
+#define PMX_UART1_RTS ((uint16_t)offsetof(struct padmux_names, UART1_RTS))
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
 #define PMX_UART1_RTSN ((uint16_t)offsetof(struct padmux_names, UART1_RTSN))
