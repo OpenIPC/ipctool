@@ -227,8 +227,11 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
     *unreadable = 0;
     *truncated = 0;
     *failed = false;
-    char dev[32];
-    if (!emmc_find_dev(dev, sizeof(dev))) {
+    /* One probe, one GPT read and one plan per run: the rom entry read
+     * them first, this reuses what it saw -- the catalogue and the backup
+     * cannot disagree about what is stored. */
+    const emmc_flash *f = emmc_flash_once();
+    if (!f->dev[0]) {
         /* No MTD brought us here, and no eMMC either: a file of YAML alone
          * is not a backup, so this is a refusal, not an empty one. */
         fprintf(stderr,
@@ -238,16 +241,10 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
         return 0;
     }
     char node[40];
-    snprintf(node, sizeof(node), "/dev/%s", dev);
-
-    emmc_part parts[EMMC_PARTS_MAX];
-    int nparts = emmc_read_gpt(node, parts, EMMC_PARTS_MAX);
-    if (nparts <= 0) {
-        if (nparts == -2)
-            fprintf(stderr,
-                    "  %s: the GPT declares more partitions than ipctool "
-                    "carries (%d), not backed up\n",
-                    node, EMMC_PARTS_MAX);
+    snprintf(node, sizeof(node), "/dev/%s", f->dev);
+    if (!f->ready) {
+        if (f->why[0])
+            fprintf(stderr, "  %s: %s\n", node, f->why);
         else
             fprintf(stderr,
                     "  %s: an eMMC without a readable GPT, not backed up\n",
@@ -255,58 +252,72 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
         *failed = true;
         return 0;
     }
-
-    emmc_plan plan[MAX_MTDBLOCKS];
-    char why[512];
-    int nsel = emmc_plan_partitions(parts, nparts, plan, cap, why, sizeof(why));
-    if (nsel < 0) {
-        fprintf(stderr, "  %s: %s\n", node, why);
-        *failed = true;
-        return 0;
-    }
-    if (!nsel) {
-        fprintf(stderr, "  %s: %d partitions, none backed up\n", node, nparts);
+    /* The plan was made against the run's own ceiling of blocks: more
+     * planned than this backup carries is a refusal, said the same way the
+     * plan refuses. */
+    if ((size_t)f->nplan > cap) {
+        fprintf(stderr,
+                "  %s: %d partitions planned, more than one backup carries "
+                "(%zu)\n",
+                node, f->nplan, cap);
         *failed = true;
         return 0;
     }
 
-    fprintf(stderr, "  %s: %d partitions, backing up %d\n", node, nparts, nsel);
+    fprintf(stderr, "  %s: %d partitions, backing up %d\n", node, f->nparts,
+            f->nplan);
     size_t n = 0;
-    for (int i = 0; i < nsel; i++) {
+    for (int i = 0; i < f->nplan; i++) {
+        const emmc_plan *pl = &f->plan[i];
         char partnode[48];
-        snprintf(partnode, sizeof(partnode), "/dev/%sp%d", dev,
-                 plan[i].part.node);
-        /* The kernel's own word on where this node starts, in 512-byte
-         * sectors as the block layer reports it. A mismatch means the
-         * name and the node have come apart -- the GPT read, the kernel
-         * numbered otherwise -- and the bytes behind the node belong to
-         * nobody this backup can name. */
+        snprintf(partnode, sizeof(partnode), "/dev/%sp%d", f->dev,
+                 pl->part.node);
+        /* The kernel's own word on where this node starts and how long it
+         * is, in 512-byte sectors as the block layer reports them. A
+         * mismatch means the name and the node have come apart -- the GPT
+         * read, the kernel numbered otherwise -- and the bytes behind the
+         * node belong to nobody this backup can name: refused, all of it,
+         * a backup of the wrong flash being worse than none. Sysfs not
+         * answering at all is the same refusal -- nobody vouched for where
+         * these bytes lie. */
         char sysfs[96];
-        snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/start", dev,
+        unsigned long long sysstart = 0, syssize = 0;
+        bool answered = true;
+        snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/start", f->dev,
                  partnode + strlen("/dev/"));
         FILE *sf = fopen(sysfs, "r");
         if (sf) {
-            unsigned long long sysstart = 0;
-            int read = fscanf(sf, "%llu", &sysstart) == 1;
+            answered = fscanf(sf, "%llu", &sysstart) == 1;
             fclose(sf);
-            if (read && sysstart * 512ULL != plan[i].part.start) {
-                fprintf(stderr,
-                        "  %s: the kernel starts it at %llu, the GPT at "
-                        "%llu: not backed up\n",
-                        partnode, sysstart * 512ULL,
-                        (unsigned long long)plan[i].part.start);
-                (*unreadable)++;
-                continue;
-            }
+        } else
+            answered = false;
+        snprintf(sysfs, sizeof(sysfs), "/sys/block/%s/%s/size", f->dev,
+                 partnode + strlen("/dev/"));
+        sf = fopen(sysfs, "r");
+        if (sf) {
+            answered = answered && fscanf(sf, "%llu", &syssize) == 1;
+            fclose(sf);
+        } else
+            answered = false;
+        if (!answered || sysstart * 512ULL != pl->part.start ||
+            syssize * 512ULL != pl->part.size) {
+            fprintf(stderr,
+                    "  %s: the kernel has it at %llu for %llu bytes, the "
+                    "GPT at %llu for %llu: the node and the name have come "
+                    "apart, the backup is refused\n",
+                    partnode, sysstart * 512ULL, syssize * 512ULL,
+                    (unsigned long long)pl->part.start,
+                    (unsigned long long)pl->part.size);
+            *failed = true;
+            return 0;
         }
-        if (plan[i].truncated)
+        if (pl->truncated)
             fprintf(stderr, "  %s (%s): %llu of %llu MB, truncated\n", partnode,
-                    plan[i].part.name,
-                    (unsigned long long)(plan[i].stored >> 20),
-                    (unsigned long long)(plan[i].part.size >> 20));
+                    pl->part.name, (unsigned long long)(pl->stored >> 20),
+                    (unsigned long long)(pl->part.size >> 20));
         else
-            fprintf(stderr, "  %s (%s): %llu MB\n", partnode, plan[i].part.name,
-                    (unsigned long long)(plan[i].stored >> 20));
+            fprintf(stderr, "  %s (%s): %llu MB\n", partnode, pl->part.name,
+                    (unsigned long long)(pl->stored >> 20));
         int fd = open(partnode, O_RDONLY);
         if (fd < 0) {
             /* The GPT knows the partition and the node is not there: not
@@ -322,10 +333,10 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
             (*unreadable)++;
             continue;
         }
-        if (plan[i].truncated)
+        if (pl->truncated)
             (*truncated)++;
         blocks[n].data = NULL;
-        blocks[n].len = plan[i].stored;
+        blocks[n].len = pl->stored;
         blocks[n].path = path;
         n++;
     }
@@ -334,17 +345,17 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
     if (!n)
         *failed = true;
     /* The plan's own leavings, by name: the policy's, not failures. */
-    *skipped = (size_t)nparts - n - *unreadable;
+    *skipped = (size_t)f->nparts - n - *unreadable;
     if (*skipped) {
         fprintf(stderr, "  left out:");
-        for (int i = 0; i < nparts; i++) {
+        for (int i = 0; i < f->nparts; i++) {
             bool planned = false;
-            for (int j = 0; j < nsel && !planned; j++)
-                planned = plan[j].part.node == parts[i].node;
+            for (int j = 0; j < f->nplan && !planned; j++)
+                planned = f->plan[j].part.node == f->parts[i].node;
             if (planned)
                 continue;
             fprintf(stderr, " %s",
-                    parts[i].name[0] ? parts[i].name : "(unnamed)");
+                    f->parts[i].name[0] ? f->parts[i].name : "(unnamed)");
         }
         fprintf(stderr, "\n");
     }

@@ -73,20 +73,25 @@ bool emmc_find_dev(char *dev, size_t cap) {
 }
 
 /* The GPT entry's name is UTF-16LE: copy the ASCII of it, stopping at the
- * NUL or the first code that is not ASCII -- the vendor names this PR is
- * for ("system_a", "userdata") are ASCII, and a half-decoded name must not
- * silently match one of them. */
+ * NUL. A code that is not ASCII stops it with nothing kept -- a half-carried
+ * name could pass for one of the names the policy asks for by, and no
+ * vendor's firmware names a partition that way. */
 static void gpt_name(const unsigned char *src, size_t chars, char *out,
                      size_t cap) {
     size_t n = 0;
+    bool clean = true;
     for (size_t i = 0; i < chars && n + 1 < cap; i++) {
         unsigned char lo = src[2 * i], hi = src[2 * i + 1];
         if (!lo && !hi)
             break;
-        if (hi || lo < 0x20 || lo > 0x7e)
+        if (hi || lo < 0x20 || lo > 0x7e) {
+            clean = false;
             break;
+        }
         out[n++] = lo;
     }
+    if (!clean)
+        n = 0;
     while (n && out[n - 1] == ' ')
         n--; /* GPT pads names with spaces */
     out[n] = 0;
@@ -305,14 +310,14 @@ static bool left_out(const char *name) {
     return !strcmp(name, "userdata") || !strcmp(name, "update");
 }
 
-/* The firmware slots: system_a and system_b, or a vendor's plain "system".
- * They are where the camera's lives are, and they are the only partitions
- * too big to store whole -- they share what the budget has left. Exact
- * names: a vendor's system_config or system_ext is one of the partitions
- * stored whole, not a slot to divide the budget by. */
-static bool system_slot(const char *name) {
-    return !strcmp(name, "system") || !strcmp(name, "system_a") ||
-           !strcmp(name, "system_b");
+/* The firmware slots, by size and not by name: a partition over
+ * EMMC_SLOT_MIN is where the camera lives -- a system_a on an RV, a stock
+ * Rockchip rootfs, a plain "system" -- whatever the vendor called it. The
+ * name-independent line is what lets a layout this PR never saw still get
+ * a backup: nothing on the flash is refused for being called something
+ * else. */
+static bool slot(const emmc_part *p) {
+    return p->name[0] && p->size > EMMC_SLOT_MIN;
 }
 
 int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
@@ -327,7 +332,7 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
     size_t nslots = 0;
     for (size_t i = 0; i < n; i++) {
         const emmc_part *p = &in[i];
-        if (!p->name[0] || left_out(p->name) || system_slot(p->name))
+        if (!p->name[0] || left_out(p->name) || slot(p))
             continue;
         uint64_t next = whole + p->size;
         if (next < whole || next > EMMC_BUDGET)
@@ -335,10 +340,9 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
         else
             whole = next;
     }
-    for (size_t i = 0; i < n; i++) {
-        if (in[i].name[0] && system_slot(in[i].name))
+    for (size_t i = 0; i < n; i++)
+        if (in[i].name[0] && !left_out(in[i].name) && slot(&in[i]))
             nslots++;
-    }
     if (whole > EMMC_BUDGET) {
         snprintf(why, why_cap,
                  "the camera's own partitions -- the bootloaders, kernels "
@@ -360,7 +364,7 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
             continue;
         uint64_t stored;
         bool truncated;
-        if (system_slot(p->name)) {
+        if (slot(p)) {
             stored = p->size < share ? p->size : share;
             if (!stored)
                 continue; /* nothing left of the budget for this slot */
@@ -380,4 +384,45 @@ int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
         nsel++;
     }
     return (int)nsel;
+}
+
+/* The run's one read of the flash: probed, read and planned the first time
+ * anyone asks, reused after. The rom entry and the backup both come here,
+ * so what the catalogue says is stored is what the backup stores. */
+static emmc_flash flash_cache;
+static bool flash_tried;
+
+const emmc_flash *emmc_flash_once(void) {
+    if (flash_tried)
+        return &flash_cache;
+    flash_tried = true;
+    memset(&flash_cache, 0, sizeof(flash_cache));
+
+    if (!emmc_find_dev(flash_cache.dev, sizeof(flash_cache.dev))) {
+        flash_cache.dev[0] = 0;
+        return &flash_cache;
+    }
+    char node[40];
+    snprintf(node, sizeof(node), "/dev/%s", flash_cache.dev);
+    flash_cache.nparts = emmc_read_gpt(node, flash_cache.parts, EMMC_PARTS_MAX);
+    if (flash_cache.nparts == -2)
+        snprintf(flash_cache.why, sizeof(flash_cache.why),
+                 "the GPT declares more partitions than ipctool carries "
+                 "(%d), not backed up",
+                 EMMC_PARTS_MAX);
+    else if (flash_cache.nparts <= 0)
+        flash_cache.why[0] = 0;
+    if (flash_cache.nparts <= 0) {
+        flash_cache.nparts = 0;
+        return &flash_cache;
+    }
+    flash_cache.nplan = emmc_plan_partitions(
+        flash_cache.parts, flash_cache.nparts, flash_cache.plan, EMMC_PARTS_MAX,
+        flash_cache.why, sizeof(flash_cache.why));
+    if (flash_cache.nplan < 0) {
+        flash_cache.nplan = 0;
+        return &flash_cache;
+    }
+    flash_cache.ready = true;
+    return &flash_cache;
 }

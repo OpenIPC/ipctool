@@ -233,9 +233,8 @@ static void reads_gpt(void) {
         CHECK(!strcmp(parts[2].name, "boot_a"), "third is %s", parts[2].name);
         CHECK(!strcmp(parts[3].name, "system_a"), "fourth is %s",
               parts[3].name);
-        CHECK(!strcmp(parts[4].name, "sy"),
-              "the non-ASCII name is cut at it, not half-kept: '%s'",
-              parts[4].name);
+        CHECK(parts[4].name[0] == 0,
+              "the non-ASCII name is not carried at all: '%s'", parts[4].name);
         CHECK(parts[1].start == 2 * MIB, "uboot_a starts at %llu",
               (unsigned long long)parts[1].start);
         CHECK(parts[1].size == 4 * MIB, "uboot_a is %llu bytes",
@@ -467,27 +466,55 @@ static void plans_one_slot(void) {
     }
 }
 
-static void refuses_when_whole_overflows(void) {
+static void a_giant_shares_the_budget(void) {
     /* A partition too big to store whole and no name to leave it out by:
-     * refused, with the site's own limit named, not cut into a file the
-     * site would refuse. */
+     * a slot by size, sharing what the budget has left -- the policy is
+     * sizes, so a vendor's own name for its firmware slot needs no
+     * guessing. */
     emmc_part parts[] = {
         {"uboot_a", 2 * MIB, 4 * MIB, 1},
         {"kernel", 8 * MIB, 300 * MIB, 2},
-        {"system_a", 400 * MIB, 736 * MIB, 3},
+        {"system_a", 400 * MIB, 64 * MIB, 3},
     };
     emmc_plan plan[MAX_MTDBLOCKS];
     char why[512];
     int n =
         emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
-    CHECK(n == -1, "a 300 MB kernel is refused, got %d", n);
+    const char *const names[] = {"uboot_a", "kernel", "system_a"};
+    planned(plan, n, names, 3, "giant slot");
+    if (n == 3) {
+        CHECK(plan[1].stored == EMMC_BUDGET - 68 * MIB && plan[1].truncated,
+              "the 300 MB kernel shares: %llu",
+              (unsigned long long)plan[1].stored);
+        CHECK(plan[2].stored == 64 * MIB && !plan[2].truncated,
+              "a 64 MB partition is stored whole, on the line's under side");
+    }
+}
+
+static void refuses_when_the_whole_sum_overflows(void) {
+    /* The partitions stored whole coming to more than the budget, with no
+     * slot to drop: refused, with the site's own limit named, not cut into
+     * a file the site would refuse. */
+    emmc_part parts[MAX_MTDBLOCKS];
+    char names[MAX_MTDBLOCKS][8];
+    for (int i = 0; i < 5; i++) {
+        snprintf(names[i], sizeof(names[i]), "set%d", i);
+        parts[i] = (emmc_part){
+            .start = (uint64_t)(i + 1) * MIB, .size = 60 * MIB, .node = i + 1};
+        memcpy(parts[i].name, names[i], sizeof(names[i]));
+    }
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 5, plan, MAX_MTDBLOCKS, why, sizeof why);
+    CHECK(n == -1, "5 x 60 MB stored whole is refused, got %d", n);
     CHECK(strstr(why, "256 MB") && strstr(why, "nothing left"),
           "refusal says why: %s", why);
 }
 
-static void drops_slots_when_nothing_is_left(void) {
-    /* The whole-stored set filling the budget to its last byte: the slots
-     * go, and no block of nothing is written. */
+static void the_giant_shares_and_the_settings_go_whole(void) {
+    /* The whole-stored set filling what it may, the giant partition is a
+     * slot and takes what is left, and no block of nothing is written. */
     emmc_part parts[] = {
         {"param", MIB, 250 * MIB, 1},
         {"system_a", 300 * MIB, 64 * MIB, 2},
@@ -497,10 +524,15 @@ static void drops_slots_when_nothing_is_left(void) {
     char why[512];
     int n =
         emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
-    const char *const names[] = {"param"};
-    planned(plan, n, names, 1, "no room left");
-    if (n == 1)
-        CHECK(plan[0].stored == 250 * MIB && !plan[0].truncated, "param whole");
+    const char *const names[] = {"param", "system_a", "system_b"};
+    planned(plan, n, names, 3, "giant param");
+    if (n == 3) {
+        CHECK(plan[0].stored == EMMC_BUDGET - 128 * MIB && plan[0].truncated,
+              "the 250 MB param shares what is left: %llu",
+              (unsigned long long)plan[0].stored);
+        CHECK(plan[1].stored == 64 * MIB && plan[2].stored == 64 * MIB,
+              "both 64 MB settings go whole");
+    }
 }
 
 static void refuses_past_the_span_cap(void) {
@@ -540,8 +572,9 @@ static void skips_the_unnamed(void) {
 }
 
 static void knows_a_plain_system(void) {
-    /* "system" with no letter is a vendor's single slot, and it shares the
-     * budget the way system_a and system_b do. */
+    /* "system" with no letter is a vendor's single slot, and its size, not
+     * its name, is what makes it one: it shares the budget the way
+     * system_a and system_b do. */
     emmc_part parts[] = {
         {"uboot_a", 2 * MIB, 4 * MIB, 1},
         {"system", 8 * MIB, 736 * MIB, 2},
@@ -559,9 +592,10 @@ static void knows_a_plain_system(void) {
 }
 
 static void keeps_system_config(void) {
-    /* A vendor's system_config is not a slot: it is stored whole with the
-     * other settings, and the two slots still split the budget's rest
-     * between the two of them, not among three. */
+    /* A vendor's system_config of 64 MB is under the slot line, so it is
+     * stored whole with the other settings -- by size, no name list to
+     * keep up -- and the two slots still split the budget's rest between
+     * the two of them, not among three. */
     emmc_part parts[] = {
         {"uboot_a", 2 * MIB, 4 * MIB, 1},
         {"system_a", 8 * MIB, 200 * MIB, 2},
@@ -587,10 +621,10 @@ static void keeps_system_config(void) {
     }
 }
 
-static void refuses_system_config_overflow(void) {
-    /* A system-prefixed partition that is not a slot counts against the
-     * budget whole: too big for it, the plan is refused -- under a prefix
-     * match it would be silently truncated to a slot's share. */
+static void a_prefixed_giant_is_still_a_slot(void) {
+    /* A system-prefixed partition over the slot line shares the budget
+     * like any firmware slot: the line is a size, so no vendor name buys a
+     * partition a whole storing it does not fit in. */
     emmc_part parts[] = {
         {"uboot_a", 2 * MIB, 4 * MIB, 1},
         {"system_config", 8 * MIB, 300 * MIB, 2},
@@ -600,9 +634,75 @@ static void refuses_system_config_overflow(void) {
     char why[512];
     int n =
         emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
-    CHECK(n == -1, "a 300 MB system_config is refused, got %d", n);
-    CHECK(strstr(why, "256 MB") && strstr(why, "nothing left"),
-          "refusal says why: %s", why);
+    const char *const names[] = {"uboot_a", "system_config", "system_a"};
+    planned(plan, n, names, 3, "prefixed giant");
+    if (n == 3)
+        CHECK(plan[1].stored == EMMC_BUDGET - 68 * MIB && plan[1].truncated,
+              "the 300 MB system_config shares: %llu",
+              (unsigned long long)plan[1].stored);
+}
+
+static void knows_a_stock_rockchip(void) {
+    /* The layout stock Rockchip firmware ships: rootfs where another
+     * vendor puts system_a, oem and recovery beside it, userdata and
+     * update by their own names. Nothing here is refused for being called
+     * something a name list never had: rootfs is a slot by size, oem and
+     * recovery are settings, and the backup carries them. */
+    emmc_part parts[] = {
+        {"uboot", 4 * MIB, 4 * MIB, 1},
+        {"trust", 8 * MIB, MIB, 2},
+        {"misc", 9 * MIB, MIB, 3},
+        {"baseparamer", 10 * MIB, MIB, 4},
+        {"boot", 16 * MIB, 32 * MIB, 5},
+        {"recovery", 48 * MIB, 60 * MIB, 6},
+        {"backup", 108 * MIB, 32 * MIB, 7},
+        {"security", 140 * MIB, 2 * MIB, 8},
+        {"rootfs", 142 * MIB, 400 * MIB, 9},
+        {"oem", 542 * MIB, 40 * MIB, 10},
+        {"userdata", 582 * MIB, 2048 * MIB, 11},
+        {"update", 2630 * MIB, 1024 * MIB, 12},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 12, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"uboot",  "trust",    "misc",   "baseparamer",
+                                 "boot",   "recovery", "backup", "security",
+                                 "rootfs", "oem"};
+    planned(plan, n, names, 10, "stock Rockchip");
+    if (n == 10) {
+        /* Stored whole: 4+1+1+1+32+60+32+2+40 = 173 MB; the rootfs shares
+         * the 77 that is left, userdata and update out by name. */
+        CHECK(plan[8].stored == EMMC_BUDGET - 173 * MIB && plan[8].truncated,
+              "rootfs shares what is left: %llu",
+              (unsigned long long)plan[8].stored);
+        CHECK(plan[9].stored == 40 * MIB && !plan[9].truncated,
+              "oem stored whole");
+    }
+}
+
+static void the_slot_line_is_at_64_mb(void) {
+    /* 64 MB exactly is stored whole as a setting; one byte over it is a
+     * slot, planned as one. The line is the policy's own, and a partition
+     * sitting on it must not flip with an off-by-one. */
+    emmc_part parts[] = {
+        {"uboot_a", 2 * MIB, 4 * MIB, 1},
+        {"settings", 8 * MIB, 64 * MIB, 2},
+        {"big_settings", 80 * MIB, 64 * MIB + 1, 3},
+    };
+    emmc_plan plan[MAX_MTDBLOCKS];
+    char why[512];
+    int n =
+        emmc_plan_partitions(parts, 3, plan, MAX_MTDBLOCKS, why, sizeof why);
+    const char *const names[] = {"uboot_a", "settings", "big_settings"};
+    planned(plan, n, names, 3, "64 MB line");
+    if (n == 3) {
+        CHECK(plan[1].stored == 64 * MIB && !plan[1].truncated,
+              "64 MB goes whole");
+        CHECK(plan[2].stored == 64 * MIB + 1 && !plan[2].truncated,
+              "64 MB and one byte fits its share whole: %llu",
+              (unsigned long long)plan[2].stored);
+    }
 }
 
 static void refuses_over_the_gpt_cap(void) {
@@ -643,13 +743,16 @@ int main(void) {
     reads_a_four_k_block();
     plans_mbk();
     plans_one_slot();
-    refuses_when_whole_overflows();
-    drops_slots_when_nothing_is_left();
+    a_giant_shares_the_budget();
+    refuses_when_the_whole_sum_overflows();
+    the_giant_shares_and_the_settings_go_whole();
     refuses_past_the_span_cap();
     skips_the_unnamed();
     knows_a_plain_system();
     keeps_system_config();
-    refuses_system_config_overflow();
+    a_prefixed_giant_is_still_a_slot();
+    knows_a_stock_rockchip();
+    the_slot_line_is_at_64_mb();
     refuses_over_the_gpt_cap();
     if (!failed)
         printf("emmc_test: all cases passed\n");

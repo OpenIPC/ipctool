@@ -605,44 +605,46 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
 
 /* An eMMC camera has no MTD to walk, and its rom entry says so: the type,
  * the chip's size and the GPT's partitions, by name and size, where an MTD
- * entry names its own. The YAML rides in every backup as its first block,
- * so this is also how a maintainer matches each stored block to its
- * partition. No sha1 per partition: hashing a 736 MB system for every
- * `ipctool` run is a trade nothing on the receiving end asks for. */
+ * entry names its own -- and, for each partition the backup's plan stores,
+ * how many bytes of it are stored, so what the catalogue promises is what
+ * the blocks carry. No sha1 per partition: hashing a 736 MB system for
+ * every `ipctool` run is a trade nothing on the receiving end asks for. */
 static bool emmc_rom_info(cJSON *j_inner) {
-    char dev[32];
-    if (!emmc_find_dev(dev, sizeof(dev)))
-        return false;
-
-    char node[40];
-    snprintf(node, sizeof(node), "/dev/%s", dev);
-    emmc_part parts[EMMC_PARTS_MAX];
-    int n = emmc_read_gpt(node, parts, EMMC_PARTS_MAX);
-    if (n <= 0)
+    const emmc_flash *f = emmc_flash_once();
+    if (!f->ready)
         return false;
 
     ADD_PARAM("type", "emmc");
 
     unsigned long long sectors = 0;
     char path[256];
-    snprintf(path, sizeof(path), "/sys/block/%s/size", dev);
-    FILE *f = fopen(path, "r");
-    if (f) {
-        if (fscanf(f, "%llu", &sectors) != 1)
+    snprintf(path, sizeof(path), "/sys/block/%s/size", f->dev);
+    FILE *sf = fopen(path, "r");
+    if (sf) {
+        if (fscanf(sf, "%llu", &sectors) != 1)
             sectors = 0;
-        fclose(f);
+        fclose(sf);
     }
     if (sectors)
         ADD_PARAM_FMT("size", "%dM", (int)(sectors * 512 / 1024 / 1024));
 
     cJSON *j_part = cJSON_CreateArray();
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < f->nparts; i++) {
         cJSON *j_p = cJSON_CreateObject();
         cJSON_AddItemToArray(j_part, j_p);
-        cJSON_AddStringToObject(j_p, "name", parts[i].name);
+        cJSON_AddStringToObject(j_p, "name", f->parts[i].name);
         char sz[32];
-        snprintf(sz, sizeof(sz), "0x%llx", (unsigned long long)parts[i].size);
+        snprintf(sz, sizeof(sz), "0x%llx",
+                 (unsigned long long)f->parts[i].size);
         cJSON_AddStringToObject(j_p, "size", sz);
+        for (int j = 0; j < f->nplan; j++) {
+            if (f->plan[j].part.node != f->parts[i].node)
+                continue;
+            snprintf(sz, sizeof(sz), "0x%llx",
+                     (unsigned long long)f->plan[j].stored);
+            cJSON_AddStringToObject(j_p, "stored", sz);
+            break;
+        }
     }
     cJSON_AddItemToObject(j_inner, "partitions", j_part);
     return true;

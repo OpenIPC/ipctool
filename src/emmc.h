@@ -31,6 +31,14 @@
  * chip, 2048 and 4096 on a few. */
 #define EMMC_LBA_MAX 4096ULL
 
+/* The line between a partition stored whole and one that shares the
+ * budget: 64 MB. Under it a partition is one of the bootloaders, kernels
+ * and settings the backup carries whole; over it a partition is a firmware
+ * slot -- a system_a, a stock Rockchip rootfs, whatever the vendor named
+ * it -- and shares what the budget has left. Not a knob: the policy's own
+ * line. */
+#define EMMC_SLOT_MIN (64ULL << 20)
+
 typedef struct {
     char name[36];  /* GPT name, UTF-16LE decoded, NUL-terminated */
     uint64_t start; /* first byte on the device */
@@ -71,14 +79,35 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap);
 int emmc_read_gpt_lba(const char *node, size_t lba, emmc_part *out, size_t cap);
 
 /* The backup's partition plan out of the GPT's, on its own: userdata and
- * update left out, the bootloaders, kernels and settings stored whole --
- * they are the minimum a backup must carry, and their not fitting is a
- * refusal, not a truncation -- and the system slots sharing whatever the
- * budget has left, evenly, stored truncated to their share. A plan never
- * goes over the budget, so what `save_file` writes from it is a file
- * openipc.org takes. Returns how many are planned, -1 with `why` when
- * nothing that fits comes of the flash. */
+ * update left out, the unnamed left out, what fits stored whole -- the
+ * bootloaders, kernels and settings, the minimum a backup must carry, and
+ * their not fitting is a refusal, not a truncation -- and every partition
+ * over EMMC_SLOT_MIN sharing whatever the budget has left, evenly, stored
+ * truncated to its share: a firmware slot is a size, not a name the vendor
+ * agreed on. A plan never goes over the budget, so what `save_file` writes
+ * from it is a file openipc.org takes. Returns how many are planned, -1
+ * with `why` when nothing that fits comes of the flash. */
 int emmc_plan_partitions(const emmc_part *in, size_t n, emmc_plan *out,
                          size_t cap, char *why, size_t why_cap);
+
+/* The soldered eMMC, read once per run: the device, its GPT and the plan
+ * off it, in one place that the rom entry and the backup both take -- so
+ * the first caller pays for the probe, the read and the plan, and the two
+ * cannot disagree about what is stored. `ready` says a plan exists; when
+ * it does not, `dev` names the chip if there was one and `why` says what
+ * came of it, for the caller to tell. */
+typedef struct {
+    bool ready;
+    char dev[32];
+    char why[512];
+    emmc_part parts[EMMC_PARTS_MAX];
+    int nparts;
+    emmc_plan plan[EMMC_PARTS_MAX];
+    int nplan;
+} emmc_flash;
+
+/* The run's emmc_flash, computed on the first call and reused after. Never
+ * NULL; check `ready`. */
+const emmc_flash *emmc_flash_once(void);
 
 #endif /* EMMC_H */
