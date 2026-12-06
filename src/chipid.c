@@ -98,6 +98,12 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_ALLWINNER
     {NULL, allwinner_detect_cpu, VENDOR_ALLWINNER, allwinner_setup_hal},
 #endif
+#ifdef IPCHW_VENDOR_GOKE
+    /* GK7101/GK7102: the vendor kernel registers no UART0 with
+     * /proc/iomem, so the Hisilicon-style dispatch above never sees it.
+     * Reached here, where it is told by its "Hardware: Goke IPC Board". */
+    {NULL /* Generic */, gk710x_detect_cpu, VENDOR_GOKE, gk710x_setup_hal},
+#endif
 #endif
 #if defined(__aarch64__) || defined(_M_ARM64)
 #ifdef IPCHW_VENDOR_NOVATEK
