@@ -31,9 +31,9 @@ typedef struct {
     char name[36];  /* GPT name, UTF-16LE decoded, NUL-terminated */
     uint64_t start; /* first byte on the device */
     uint64_t size;  /* bytes on the device */
-    int node;       /* 1-based place among the partitions that start before
-                     * it: /dev/mmcblk0pN's N, which the kernel numbers by
-                     * start, not by the table's order */
+    int node;       /* the entry's own 1-based place in the GPT: /dev/
+                     * mmcblk0pN's N, which the kernel numbers by the
+                     * entry's index, unused entries and all, not by start */
 } emmc_part;
 
 /* One partition as the backup will store it: `stored` is at most `size`,

@@ -156,8 +156,14 @@ int save_file(const char *filename, span_t blocks[MAX_MTDBLOCKS + 1],
 
     for (size_t i = 0; i < blocks_num; i++) {
         if (i) {
-            uint32_t len_header = blocks[i].len;
-            fwrite(&len_header, 1, sizeof(len_header), fp);
+            /* Little-endian on the wire: what restore's read_le32() and the
+             * site's parser both read, whatever this build's endianness. */
+            unsigned char len_header[4] = {
+                (unsigned char)blocks[i].len,
+                (unsigned char)(blocks[i].len >> 8),
+                (unsigned char)(blocks[i].len >> 16),
+                (unsigned char)(blocks[i].len >> 24)};
+            fwrite(len_header, 1, sizeof(len_header), fp);
         }
 
         if (blocks[i].path) {
@@ -222,8 +228,15 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
     *truncated = 0;
     *failed = false;
     char dev[32];
-    if (!emmc_find_dev(dev, sizeof(dev)))
+    if (!emmc_find_dev(dev, sizeof(dev))) {
+        /* No MTD brought us here, and no eMMC either: a file of YAML alone
+         * is not a backup, so this is a refusal, not an empty one. */
+        fprintf(stderr,
+                "  no soldered eMMC was found, and there is no MTD either: "
+                "nothing to back up\n");
+        *failed = true;
         return 0;
+    }
     char node[40];
     snprintf(node, sizeof(node), "/dev/%s", dev);
 
@@ -316,6 +329,10 @@ static size_t emmc_fill_blocks(span_t *blocks, size_t cap, bool *failed,
         blocks[n].path = path;
         n++;
     }
+    /* Not one partition opened: a file of YAML alone is not a backup, so
+     * this is a refusal, like a plan that does not fit. */
+    if (!n)
+        *failed = true;
     /* The plan's own leavings, by name: the policy's, not failures. */
     *skipped = (size_t)nparts - n - *unreadable;
     if (*skipped) {
@@ -1239,6 +1256,14 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     }
     enum_mtd_info(&mtd, cb_mtd_restore);
     mtd.totalsz = mtd_flash_size();
+    /* An eMMC camera has no MTD at all: erasesize stays 0 and do_flash()
+     * would divide by it before writing anything. Restore knows MTD only;
+     * refusing here, before processes are killed, says so instead. */
+    if (!mtd.erasesize) {
+        fprintf(stderr, "This camera has no MTD flash to restore to; "
+                        "aborting...\n");
+        return 1;
+    }
     if (skip_env) {
         if (mtd.env_dev != -1)
             printf("U-Boot env detected at #%d/0x%x\n", mtd.env_dev,
@@ -1254,6 +1279,14 @@ static int restore_backup(const char *arg, bool skip_env, bool force) {
     char *backup = file_to_buf(arg, &size);
 
     if (backup) {
+        /* The backup's YAML says what flash it is of: an eMMC backup holds
+         * GPT partitions that exist on no MTD camera, and matching them by
+         * name with --force would write them where they do not belong. */
+        if (strstr(backup, "type: emmc")) {
+            fprintf(stderr, "The backup is of an eMMC camera, and restore "
+                            "writes MTD flash only; aborting...\n");
+            goto bailout;
+        }
         char *pptr = backup + strnlen(backup, size) + 1;
         if (pptr - backup >= (int)size) {
             fprintf(stderr, "Broken description found, aborting...\n");

@@ -6,10 +6,12 @@
  * the one contract, the 256 MB openipc.org takes. The probe of /sys/block
  * cannot run on a host and is not tested here; the reads it feeds are.
  */
+#include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -26,6 +28,11 @@ static int failed;
             failed = 1;                                                        \
         }                                                                      \
     } while (0)
+
+/* The fixtures, wherever the runner lets a test write: mkstemp fills the
+ * XXXXXX in, so no path is assumed to exist. */
+static char fixture[64] = "/tmp/ipctool-emmc-test-XXXXXX";
+static char empty_fixture[64] = "/tmp/ipctool-emmc-test-XXXXXX";
 
 #define LBA 512ULL
 #define MIB (1024ULL * 1024)
@@ -127,7 +134,7 @@ static void reads_gpt(void) {
         {"uboot_a", 4096, 8192, false, false},    /* 4 MB, entry 4: p5 */
         {"", 81920, 64, true, false},             /* not ASCII, entry 5: p6 */
     };
-    const char *path = "/tmp/opencode/ipctool-gpt-fixture.img";
+    const char *path = fixture;
     write_gpt(path, ts, sizeof(ts) / sizeof(ts[0]));
 
     emmc_part parts[EMMC_PARTS_MAX];
@@ -158,19 +165,17 @@ static void reads_gpt(void) {
     }
 
     /* Not a GPT: an empty file, and one whose node is not there. */
-    int fd = open("/tmp/opencode/ipctool-gpt-empty.img",
-                  O_RDWR | O_CREAT | O_TRUNC, 0600);
+    int fd = open(empty_fixture, O_RDWR | O_CREAT | O_TRUNC, 0600);
     CHECK(fd >= 0, "empty fixture");
     close(fd);
-    CHECK(emmc_read_gpt("/tmp/opencode/ipctool-gpt-empty.img", parts,
-                        EMMC_PARTS_MAX) == -1,
+    CHECK(emmc_read_gpt(empty_fixture, parts, EMMC_PARTS_MAX) == -1,
           "an empty device is not a GPT");
-    CHECK(emmc_read_gpt("/tmp/opencode/ipctool-gpt-no-such-node", parts,
-                        EMMC_PARTS_MAX) == -1,
+    CHECK(emmc_read_gpt("ipctool-emmc-no-such-node", parts, EMMC_PARTS_MAX) ==
+              -1,
           "a node that is not there is not a GPT");
 
     unlink(path);
-    unlink("/tmp/opencode/ipctool-gpt-empty.img");
+    unlink(empty_fixture);
 }
 
 /* The plan is these, in the flash's order, and it never goes over the
@@ -196,11 +201,10 @@ static void planned(const emmc_plan *plan, int n, const char *const *names,
 /* An RV1109's vendor layout, the one behind report r-zjj9rear: two 736 MB
  * firmware slots nothing else on the flash comes near. */
 static void lays_out(const tent *ts, size_t n, emmc_part *parts, int *np) {
-    write_gpt("/tmp/opencode/ipctool-gpt-fixture.img", ts, n);
-    *np = emmc_read_gpt("/tmp/opencode/ipctool-gpt-fixture.img", parts,
-                        EMMC_PARTS_MAX);
+    write_gpt(fixture, ts, n);
+    *np = emmc_read_gpt(fixture, parts, EMMC_PARTS_MAX);
     CHECK(*np > 0, "layout read, got %d", *np);
-    unlink("/tmp/opencode/ipctool-gpt-fixture.img");
+    unlink(fixture);
 }
 
 static void plans_mbk(void) {
@@ -425,7 +429,7 @@ static void refuses_over_the_gpt_cap(void) {
                        .named_bad = false,
                        .hole = false};
     }
-    const char *path = "/tmp/opencode/ipctool-gpt-fixture.img";
+    const char *path = fixture;
     write_gpt(path, ts, 65);
     emmc_part parts[EMMC_PARTS_MAX];
     CHECK(emmc_read_gpt(path, parts, EMMC_PARTS_MAX) == -2,
@@ -434,6 +438,15 @@ static void refuses_over_the_gpt_cap(void) {
 }
 
 int main(void) {
+    int fx = mkstemp(fixture);
+    CHECK(fx >= 0, "mkstemp fixture: %s", strerror(errno));
+    close(fx);
+    int fe = mkstemp(empty_fixture);
+    CHECK(fe >= 0, "mkstemp empty fixture: %s", strerror(errno));
+    close(fe);
+    if (failed)
+        return failed;
+
     reads_gpt();
     plans_mbk();
     plans_one_slot();

@@ -54,8 +54,6 @@ bool emmc_find_dev(char *dev, size_t cap) {
         /* mmcblk0p1 is a partition and mmcblk0boot0 a hardware boot
          * partition; the device itself is mmcblkN and nothing but digits
          * after the prefix. */
-        if (strpbrk(e->d_name + 6, "pb"))
-            continue;
         for (const char *p = e->d_name + 6; *p; p++) {
             if (!isdigit((unsigned char)*p))
                 goto next;
@@ -121,7 +119,11 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
         close(fd);
         return -1;
     }
-    uint64_t entries_lba, num, esize;
+    uint64_t entries_lba;
+    /* Both 32-bit fields in the header: a 64-bit variable here would leave
+     * its upper half uninitialized, and whether the table passed the sanity
+     * check below would depend on what the stack had in it. */
+    uint32_t num, esize;
     memcpy(&entries_lba, hdr + 72, 8);
     memcpy(&num, hdr + 80, 4);
     memcpy(&esize, hdr + 84, 4);
@@ -132,13 +134,13 @@ int emmc_read_gpt(const char *node, emmc_part *out, size_t cap) {
         return -1;
     }
 
-    unsigned char *ents = malloc(num * esize);
+    unsigned char *ents = malloc((size_t)num * esize);
     if (!ents) {
         close(fd);
         return -1;
     }
-    ssize_t got = pread(fd, ents, num * esize, entries_lba * EMMC_LBA);
-    if (got != (ssize_t)(num * esize)) {
+    ssize_t got = pread(fd, ents, (size_t)num * esize, entries_lba * EMMC_LBA);
+    if (got != (ssize_t)((size_t)num * esize)) {
         free(ents);
         close(fd);
         return -1;

@@ -200,6 +200,13 @@ int report_cmd(int argc, char **argv) {
             backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1, &st);
         for (size_t i = 1; i < nblocks; i++)
             flash += blocks[i].len;
+        if (st.emmc_failed) {
+            fprintf(stderr,
+                    "Not sent: the eMMC backup was refused, the reason is "
+                    "above.\n");
+            free(yaml);
+            return EXIT_FAILURE;
+        }
         if (nblocks < 2 && !st.missed) {
             fprintf(stderr, "Not sent: no partition of the flash was found to "
                             "back up.\n");
