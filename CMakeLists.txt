@@ -565,7 +565,8 @@ if(NOT ONLY_LIBRARY)
   # Same reason as ambarella_test: the parser is all that can run off a
   # camera. The two model sources are the kernel release string and the media
   # driver's chip id; the ioctl itself needs the vendor module, so only the
-  # mapping is covered here.
+  # mapping is covered here -- as are the sensor table's invariants, which
+  # the table being exported for exactly that check.
   add_executable(goke_test src/hal/goke_test.c src/hal/goke.c
                            src/hal/common.c src/tools.c ${VERSION_OBJ})
   target_include_directories(goke_test PRIVATE include src)
