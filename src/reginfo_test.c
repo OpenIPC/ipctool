@@ -1423,6 +1423,7 @@ static void test_table_integrity(void) {
 #ifdef IPCHW_PADMUX_ANYKA
         {AK39_AV100, "AK3918AV100"},
         {AK39_EV300L, "AK3918EV300L"},
+        {AK39_EV2, "AK3918EV200"},
 #endif
     };
 
@@ -1576,11 +1577,13 @@ static void test_anyka(void) {
     CHECK(ipchw_padmux_get(16, &r) == 1 && (r.flags & IPCHW_PADMUX_F_GPIO));
     CHECK(!strcmp(r.func_name, "GPIO16"));
 
-    /* Pad 22 boots as the sensor clock; its GPIO is selector 3. */
+    /* Pad 22 boots as the sensor clock; its GPIO is selector 3. The
+     * sensor's bus is not moved off without being told to. */
     fake_write(0x08000180, 1u << 9, 32);
     CHECK(ipchw_padmux_get(22, &r) == 1 && !strcmp(r.func_name, "CSI0_SCLK"));
     CHECK(r.gpio_func == 3 << 9);
-    CHECK(ipchw_padmux_set(22, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(ipchw_padmux_set(22, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(22, IPCHW_PADMUX_GPIO) == 0);
     CHECK(reg_of(0x08000180) == 3u << 9);
 
     /* The network and the flash are not moved off without being told to. */
@@ -1698,9 +1701,150 @@ static void test_anyka(void) {
     CHECK(padmux_parse_pad("38") == 38);
     CHECK(ipchw_padmux_by_pad(12, &r, 1) >= 1);
 
+    /* The AV100 family's banks are 0x14 apart. */
+    CHECK(anyka_gpio_reg(33, AK_GPIO_DIR) == 0x20170004);
+    CHECK(anyka_gpio_reg(33, AK_GPIO_OUT) == 0x20170018);
+    CHECK(anyka_gpio_reg(33, AK_GPIO_IN) == 0x2017002C);
+    {
+        uint32_t base, len;
+        CHECK(anyka_gpio_window(&base, &len) && base == 0x20170000 &&
+              len == 0x38);
+    }
+
+    /* A LookCam V3089-V2 (OpenIPC/ipctool#311): one- and two-bit fields in
+     * four share-pin registers, GPIO at 1 on the DVP pads, and banks of
+     * three words. Its live GPIO words were DIR1 0x018040C1, OUT1
+     * 0x00804041, OUT2 0x00000004. */
+    puts("Anyka AK3918EV200: narrow fields, four registers, three-word banks");
+    as_chip(AK39_EV2, "AK3918EV200");
+    CHECK(padmux_parse_pad("78") == 78);
+    CHECK(padmux_parse_pad("GPIO78") == 78);
+    CHECK(padmux_parse_pad("79") == -1);
+    CHECK(anyka_gpio_reg(33, AK_GPIO_DIR) == 0x20170004);
+    CHECK(anyka_gpio_reg(33, AK_GPIO_OUT) == 0x20170010);
+    CHECK(anyka_gpio_reg(33, AK_GPIO_IN) == 0x2017001C);
+    CHECK(anyka_gpio_reg(78, AK_GPIO_IN) == 0x20170020);
+    CHECK(anyka_gpio_reg(79, AK_GPIO_IN) == 0);
+    {
+        uint32_t base, len;
+        CHECK(anyka_gpio_window(&base, &len) && base == 0x20170000 &&
+              len == 0x24);
+    }
+
+    /* Each register where the driver keeps it: CON3 is not after CON2. */
+    CHECK(ipchw_padmux_by_pad(0, &r, 1) >= 1 && r.address == 0x08000074 &&
+          r.func_mask == 0x1);
+    CHECK(ipchw_padmux_by_pad(64, &r, 1) >= 1 && r.address == 0x08000078);
+    CHECK(ipchw_padmux_by_pad(10, &r, 1) >= 1 && r.address == 0x0800007C &&
+          r.func_mask == 0x3);
+    CHECK(ipchw_padmux_by_pad(40, &r, 1) >= 1 && r.address == 0x080000DC &&
+          r.func_mask == 0x3u << 18);
+
+    regs_reset();
+    /* Pad 6 comes up as the sensor's CIS0_D0; its GPIO is 1, two bits at
+     * CON1[5:4] -- what the kernel's func0 writes for it. */
+    CHECK(ipchw_padmux_get(6, &r) == 1 && !strcmp(r.func_name, "CIS0_D0"));
+    CHECK(r.gpio_func == 1 << 4);
+    CHECK(ipchw_padmux_set(6, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(6, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x08000078) == 1u << 4);
+    CHECK(ipchw_padmux_get(6, &r) == 1 && !strcmp(r.func_name, "GPIO6"));
+    CHECK(ipchw_padmux_set(6, "UART1_RXD") == 0);
+    CHECK(reg_of(0x08000078) == 2u << 4);
+    {
+        ipchw_padmux_t rows[8];
+        int n = ipchw_padmux_by_pad(8, rows, 8), tdi = -1;
+        for (int i = 0; i < n && i < 8; i++)
+            if (!strcmp(rows[i].func_name, "JTAG_TDI"))
+                tdi = i; /* filed under XGPIO_006 by the vendor */
+        CHECK(n == 4 && tdi >= 0 && padmux_func_number(&rows[tdi]) == 3);
+    }
+
+    /* Pads 64..75 likewise: one bit, GPIO at 1, as gpio_set_share() has it.
+     * At CIS0_* they are the sensor's, so moving them takes --force. */
+    CHECK(ipchw_padmux_get(68, &r) == 1 && !strcmp(r.func_name, "CIS0_D4"));
+    CHECK(ipchw_padmux_set(68, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(68, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x08000078) == (2u << 4 | 1u << 12));
+
+    /* The network and the flash stay where they are without --force. */
+    fake_write(0x08000074, 1u << 9, 32); /* pad 47 at OPCLK */
+    CHECK(ipchw_padmux_set(47, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    fake_write(0x0800007C, 1u << 0, 32); /* pad 10 at MII_MDC */
+    CHECK(ipchw_padmux_set(10, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(10, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x0800007C) == 0);
+    fake_write(0x080000DC, 0x3u, 32); /* pads 25/26 at SPI0_CS/SPI0_SCLK */
+    CHECK(ipchw_padmux_set(25, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(reg_of(0x080000DC) == 0x3u);
+
+    /* GPIO49 has no field; GPIO77's MII_RXCLK is the header's alone, the
+     * driver has no field to select it with. */
+    CHECK(ipchw_padmux_get(49, &r) == 1 && (r.flags & IPCHW_PADMUX_F_GPIO) &&
+          !(r.flags & IPCHW_PADMUX_F_RMW));
+    CHECK(ipchw_padmux_by_pad(77, NULL, 0) == 1);
+    CHECK(ipchw_padmux_set(77, "MII_RXCLK") == IPCHW_PADMUX_NO_FUNC);
+    /* ...but it is the receive clock while the MAC runs MII, which GPIO76
+     * at MII_TXCLK (CON2 bit 7) shows: then it is not the user's. */
+    {
+        char who[64];
+        fake_write(0x0800007C, 1u << 7, 32);
+        CHECK(anyka_gpio_owner(77, who, sizeof who) &&
+              !strcmp(who, "the MAC (MII_RXCLK)"));
+        fake_write(0x0800007C, 0, 32);
+        CHECK(!anyka_gpio_owner(77, who, sizeof who));
+    }
+
+    /* The console, the sensor's I2C and the SD card stay put too. */
+    fake_write(0x08000074, 1u << 1 | 1u << 7, 32); /* UART0_RXD, TWI0_SCL */
+    CHECK(ipchw_padmux_set(1, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set(27, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    fake_write(0x080000DC, 1u << 6, 32); /* SD0_CMD */
+    CHECK(ipchw_padmux_set(31, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    fake_write(0x08000074, 0, 32);
+    fake_write(0x080000DC, 0, 32);
+
+    /* GPIO3 has a field and no names past GPIO: its 1 is unknown, and not
+     * overwritten without being told to. */
+    fake_write(0x08000074, 1u << 3, 32);
+    CHECK(ipchw_padmux_get(3, &r) == 0);
+    CHECK(ipchw_padmux_set(3, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(3, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x08000074) == 0);
+
+    /* Pads 35 and 36 are one field. A write to 35 moves 36, so 35 is in use
+     * while the kernel holds 36, though 35 itself is free. */
+    fake_write(0x080000DC, 0, 32); /* GPIO35 / GPIO36 */
+    CHECK(ipchw_padmux_get(35, &r) == 1 && !strcmp(r.func_name, "GPIO35"));
+    CHECK(ipchw_padmux_get(36, &r) == 1 && !strcmp(r.func_name, "GPIO36"));
+    {
+        char dir[] = "/tmp/anyka_ev200_XXXXXX";
+        CHECK(mkdtemp(dir) != NULL);
+        char path[256];
+        const char *tree[] = {"/sys", "/sys/kernel", "/sys/kernel/debug"};
+        for (size_t i = 0; i < sizeof tree / sizeof *tree; i++) {
+            snprintf(path, sizeof path, "%s%s", dir, tree[i]);
+            mkdir(path, 0700);
+        }
+        snprintf(path, sizeof path, "%s/sys/kernel/debug/gpio", dir);
+        FILE *f = fopen(path, "w");
+        fputs("GPIOs 0-78, platform/20170000.gpio, ak-pinctrl:\n"
+              " gpio-36  (                    |sd-detect           ) in  lo\n",
+              f);
+        fclose(f);
+        anyka_gpio_set_root(dir);
+        CHECK(ipchw_padmux_set(35, "SD0_D2") == IPCHW_PADMUX_IN_USE);
+        CHECK(reg_of(0x080000DC) == 0);
+        anyka_gpio_set_root(NULL);
+        CHECK(ipchw_padmux_set(35, "SD0_D2") == 0);
+        CHECK(reg_of(0x080000DC) == 1u << 12);
+        CHECK(ipchw_padmux_get(36, &r) == 1 && !strcmp(r.func_name, "SD0_D3"));
+    }
+
     /* Recognised, but its pinctrl driver is another one. */
     as_chip(AK39_EV330, "AK39EV330");
     CHECK(ipchw_padmux_get(16, &r) == IPCHW_PADMUX_NO_TABLE);
+    CHECK(!anyka_gpio_supported());
 }
 #endif
 

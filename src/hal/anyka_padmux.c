@@ -1,4 +1,5 @@
-/* Anyka AK3918AV100 family (AV100, AV100X, EV300L): the pad-mux backend.
+/* Anyka AK3918AV100 family (AV100, AV100X, EV300L) and AK3918EV200: the
+ * pad-mux backend.
  *
  * A pad's function is a three-bit field in one of the SYSCTRL share-pin
  * registers, 0x08000178 + 4 * reg, at a bit offset of the pad's own -- ten
@@ -23,18 +24,31 @@
  * power-management block and are left out, as the driver leaves them out of
  * the share-pin registers (pin_pmc()).
  *
+ * THE EV200 (OpenIPC/ipctool#311) has the same idea in another layout, its
+ * own driver's (drivers/pinctrl/anyka/ak_ev200_pinctrl.c): a field of one or
+ * two bits per pad in one of four share-pin registers that are not evenly
+ * spaced (SHAREPIN_CON0..2 at 0x08000074..0x7C, CON3 at 0x080000DC), and the
+ * names from the vendor's ak_39ev200_pinctrl.h. GPIO is 0 on most pads and 1
+ * on 6..9 and 64..75, which come up as the DVP sensor's CIS0_*. Four fields
+ * are two pads' each (35/36, 37/38, 45/46, 66/67): a write moves both, so a
+ * pad is in use when its partner is. GPIO49, 59..63 and 77 have no field.
+ * The EV200's network is MII_* (GPIO10..24 and 76..78) with OPCLK on GPIO47,
+ * and its flash SPI0_* (GPIO25/26, 33..40).
+ *
  * Only the selector is written. Input enable, pull and drive strength are the
  * pad's electrical settings, which the kernel sets from the device tree, not
  * part of choosing what it carries. On the EV300L the MIPI lanes' input
- * enables are in a register of their own (AK_PIN_MIPI_REG); this does not
- * touch them either.
+ * enables are in a register of their own (AK_PIN_MIPI_REG), and on the EV200
+ * the driver also sets the MIPI PHY's mode as pads 70..75 change function
+ * (mipi_pins_set_share_ex()); this touches neither.
  *
  * WHAT A BOARD RUNS FROM. The serial NOR is on SPI0 (SPI0_* on GPIO42..47)
  * and the Ethernet MAC on RMII_* (GPIO1..8, GPIO11) with its reference clock
  * on OPCLK1 (GPIO0). Moving any of those loses the flash or the network --
  * on a camera at the end of an SSH session that looks like a hang
- * (OpenIPC/majestic#380). So a pad carrying an SPI0_*, RMII_* or OPCLK*
- * function is in_use(). So is any pad the kernel holds, whatever it carries
+ * (OpenIPC/majestic#380). So a pad carrying one of AK_LIVE's functions is
+ * in_use(): those, and the sensor's bus and I2C, the serial console and the
+ * SD card or SDIO Wi-Fi. So is any pad the kernel holds, whatever it carries
  * (anyka_gpio_owner()): GPIO23 is muxed as a GPIO and owned by the MAC on
  * that camera, GPIO71 is its PHY's reset-gpios, GPIO37 the SD card's. Moving
  * either kind takes ipchw_padmux_set_forced(). */
@@ -51,33 +65,46 @@
 #include "padmux.h"
 
 #define AK_PIN_CON0 0x08000178u
-#define AK_SEL_MASK 0x7u
 #define AK_NO_REG 0xFF
 
 typedef struct {
     const ak_func_t *rows;
     int n;
+    const uint32_t *regs; /* by `reg`; NULL: AK_PIN_CON0 + 4 * reg */
+    int nregs;
 } ak_table_t;
 
-#define AK_TABLE(t) ((ak_table_t){t, (int)(sizeof(t) / sizeof(*(t)))})
+#define AK_TABLE(t) ((ak_table_t){t, (int)(sizeof(t) / sizeof(*(t))), NULL, 0})
+#define AK_TABLE_REGS(t, r)                                                    \
+    ((ak_table_t){t, (int)(sizeof(t) / sizeof(*(t))), r,                       \
+                  (int)(sizeof(r) / sizeof(*(r)))})
 
 /* The AV100X is an AV100 with more memory; anyka.c reports both as
- * AK39_AV100. The other Anyka generations have other pinctrl drivers and no
- * table here. */
+ * AK39_AV100. The EV300 and EV330 have a pinctrl driver of their own whose
+ * functions take writes to several registers at once, and no table here. */
 static ak_table_t table(void) {
     switch (chip_generation) {
     case AK39_AV100:
         return AK_TABLE(AK_AV100_funcs);
     case AK39_EV300L:
         return AK_TABLE(AK_EV300L_funcs);
+    case AK39_EV2:
+        return AK_TABLE_REGS(AK_EV200_funcs, AK_EV200_regs);
     default:
-        return (ak_table_t){NULL, 0};
+        return (ak_table_t){NULL, 0, NULL, 0};
     }
 }
 
-static uint32_t reg_addr(const ak_func_t *f) {
-    return f->reg == AK_NO_REG ? IPCHW_PADMUX_ADDR_NONE
-                               : AK_PIN_CON0 + 4u * f->reg;
+static uint32_t reg_addr(ak_table_t t, const ak_func_t *f) {
+    if (f->reg == AK_NO_REG)
+        return IPCHW_PADMUX_ADDR_NONE;
+    if (t.regs == NULL)
+        return AK_PIN_CON0 + 4u * f->reg;
+    return f->reg < t.nregs ? t.regs[f->reg] : IPCHW_PADMUX_ADDR_NONE;
+}
+
+static uint32_t sel_mask(const ak_func_t *f) {
+    return (1u << f->bits) - 1;
 }
 
 /* The rows of the pad row `i` belongs to: [*first, *end). */
@@ -109,8 +136,8 @@ static ipchw_padmux_t row(ak_table_t t, int i) {
     const int g = gpio_row_of(t, i);
     const bool fixed = f->reg == AK_NO_REG;
     return (ipchw_padmux_t){
-        .address = reg_addr(f),
-        .func_mask = fixed ? 0 : AK_SEL_MASK << f->shift,
+        .address = reg_addr(t, f),
+        .func_mask = fixed ? 0 : sel_mask(f) << f->shift,
         .func = fixed ? -1 : (int)((uint32_t)f->sel << f->shift),
         .func_name = padmux_name(f->name),
         .gpio_name = g >= 0 ? padmux_name(t.rows[g].name) : NULL,
@@ -165,10 +192,10 @@ static int ak_get(int pad, ipchw_padmux_t *out, const padmux_io_t *io) {
     }
 
     uint32_t v;
-    if (!io->read(reg_addr(&t.rows[i]), &v, 32))
+    if (!io->read(reg_addr(t, &t.rows[i]), &v, 32))
         return IPCHW_PADMUX_IO;
 
-    const unsigned sel = (v >> t.rows[i].shift) & AK_SEL_MASK;
+    const unsigned sel = (v >> t.rows[i].shift) & sel_mask(&t.rows[i]);
     int first, end;
     pad_span(t, i, &first, &end);
     for (int k = first; k < end; k++) {
@@ -210,18 +237,50 @@ static int ak_set(int pad, const char *func_name, const padmux_io_t *io) {
     return 0;
 }
 
-/* The boot flash, the network and whatever else the kernel holds. Asked only
- * after the front door has read the pad successfully, so a failed read is
- * never reported as one of these. */
-static bool ak_in_use(int pad, const padmux_io_t *io) {
+/* Functions a board runs from, by the name's start: the boot flash, the
+ * network, the sensor's bus and its I2C, the serial console, the SD card and
+ * SDIO Wi-Fi. The kernel claims most of these through drivers that never ask
+ * pinctrl or gpiolib for the pad, so its debugfs cannot be relied on to name
+ * them (on the EV200 twin it names none). */
+static const char *const AK_LIVE[] = {
+    "SPI0_", "RMII_", "MII_", "OPCLK", "CIS", "CSI",
+    "TWI0_", "UART0_", "SD0_", "SD1_", "SDIO",
+};
+
+/* The pads above and whatever else the kernel holds, on this pad alone. */
+static bool pad_in_use(int pad, const padmux_io_t *io) {
     ipchw_padmux_t now;
-    if (ak_get(pad, &now, io) != 1)
-        return false;
+    int got = ak_get(pad, &now, io);
     char who[64];
-    return !strncmp(now.func_name, "SPI0_", 5) ||
-           !strncmp(now.func_name, "RMII_", 5) ||
-           !strncmp(now.func_name, "OPCLK", 5) ||
-           anyka_gpio_owner(pad, who, sizeof who);
+    if (got == 0)
+        return true; /* a selector with no name: nobody can say it is free */
+    if (got != 1)
+        return false;
+    for (size_t k = 0; k < sizeof AK_LIVE / sizeof *AK_LIVE; k++)
+        if (!strncmp(now.func_name, AK_LIVE[k], strlen(AK_LIVE[k])))
+            return true;
+    return anyka_gpio_owner(pad, who, sizeof who);
+}
+
+
+/* ...and on the pads that share its field, which a write moves too. Asked
+ * only after the front door has read the pad successfully, so a failed read
+ * is never reported as one of these. */
+static bool ak_in_use(int pad, const padmux_io_t *io) {
+    if (pad_in_use(pad, io))
+        return true;
+    ak_table_t t = table();
+    int i = find_pad(t, pad);
+    if (i < 0 || t.rows[i].reg == AK_NO_REG)
+        return false;
+    for (int k = 0; k < t.n; k++) {
+        const ak_func_t *f = &t.rows[k];
+        if (f->pad != pad && f->reg == t.rows[i].reg &&
+            f->shift == t.rows[i].shift && find_pad(t, f->pad) == k &&
+            pad_in_use(f->pad, io))
+            return true;
+    }
+    return false;
 }
 
 /* "GPIO16" or "16". HiSilicon's "5_2" is refused: Anyka does not number its
@@ -246,7 +305,7 @@ static int ak_func_number(const ipchw_padmux_t *r) {
     unsigned shift = 0;
     while (!((r->func_mask >> shift) & 1u))
         shift++;
-    return (int)(((uint32_t)r->func >> shift) & AK_SEL_MASK);
+    return (int)((uint32_t)r->func >> shift);
 }
 
 const padmux_ops_t PADMUX_OPS_ANYKA = {
