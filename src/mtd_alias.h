@@ -38,6 +38,10 @@ uint64_t mtd_chip_size(int n, const uint64_t *off, const bool *has_off,
  */
 bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
                              uint64_t size, uint64_t *offset);
+/* A complete kernel registration group contains all of these partitions. */
+bool mtd_one_master_from_log(const char *log, size_t len, int n,
+                             const char *const *names, const uint64_t *offs,
+                             const uint64_t *sizes);
 /* From the line the kernel logs per partition as it adds it, which also covers
  * tables built into the kernel. `log` need not be NUL-terminated. */
 bool mtd_offset_from_log(const char *log, size_t len, const char *name,

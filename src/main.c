@@ -316,13 +316,14 @@ int main(int argc, char *argv[]) {
 
         case '2':
         case 's': {
-            const char *sensor = getsensoridentity();
+            char sensor[16];
+            bool found = inventory_sensor_identity(sensor, sizeof(sensor));
             const char *vendor, *model, *control;
-            if (!sensor && xm_hwid_sensor(&vendor, &model, &control)) {
+            if (!found && xm_hwid_sensor(&vendor, &model, &control)) {
                 printf("%s_%s\n", model, control);
                 return EXIT_SUCCESS;
             }
-            if (!sensor) {
+            if (!found) {
                 if (!getchipname())
                     explain_unknown_chip();
                 else

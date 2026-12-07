@@ -10,5 +10,8 @@
 bool rockchip_detect_cpu(char *chip_name);
 unsigned long rockchip_totalmem(unsigned long *media_mem);
 void rockchip_setup_hal();
+#ifndef STANDALONE_LIBRARY
+bool rockchip_bound_imx415(int *bus, unsigned *addr, bool *suspended);
+#endif
 
 #endif /* HAL_ROCKCHIP_H */

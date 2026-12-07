@@ -126,13 +126,18 @@ static const char *scan_mtddef(const char *s, const char *name, uint64_t size,
     }
 }
 
-bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
-                             uint64_t size, uint64_t *offset) {
-    // The kernel keeps the last one it is given
+static const char *last_mtdparts(const char *cmdline) {
+    // The kernel keeps the last one it is given.
     const char *def = NULL;
     for (const char *p = cmdline; (p = strstr(p, "mtdparts=")); p++)
         if (p == cmdline || p[-1] == ' ')
             def = p + strlen("mtdparts=");
+    return def;
+}
+
+bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
+                             uint64_t size, uint64_t *offset) {
+    const char *def = last_mtdparts(cmdline);
     if (!def)
         return false;
 
@@ -150,6 +155,74 @@ bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
     return found == 1;
 }
 
+static bool parse_partition_log(const char *line, char name[128],
+                                unsigned long long *from,
+                                unsigned long long *to) {
+    // Behind a <5> level and a timestamp, or neither.
+    const char *p = strstr(line, "0x");
+    int end = -1;
+    if (p)
+        sscanf(p, "0x%llx-0x%llx : \"%127[^\"]\"%n", from, to, name, &end);
+    // %n is only reached past the closing quote.
+    return end >= 0;
+}
+
+bool mtd_one_master_from_log(const char *log, size_t len, int n,
+                             const char *const *names, const uint64_t *offs,
+                             const uint64_t *sizes) {
+    if (n <= 0)
+        return false;
+
+    bool seen[n];
+    memset(seen, 0, sizeof(seen));
+    int remaining = 0, matched = 0;
+    bool complete_group = false;
+    const char *end = log + len;
+    while (log < end) {
+        const char *nl = memchr(log, '\n', end - log);
+        size_t length = (nl ? nl : end) - log;
+        char line[256];
+        if (length >= sizeof(line)) {
+            log = nl ? nl + 1 : end;
+            continue;
+        }
+        memcpy(line, log, length);
+        line[length] = 0;
+        log = nl ? nl + 1 : end;
+
+        const char *header = strstr(line, "Creating ");
+        int count, parsed = -1;
+        if (header &&
+            sscanf(header, "Creating %d MTD partitions on \"%*[^\"]\":%n",
+                   &count, &parsed) == 1 &&
+            parsed >= 0) {
+            remaining = count;
+            matched = 0;
+            continue;
+        }
+
+        char name[128];
+        unsigned long long from, to;
+        if (remaining <= 0 || !parse_partition_log(line, name, &from, &to))
+            continue;
+
+        remaining--;
+        for (int i = 0; i < n; i++) {
+            if (strcmp(names[i], name) || offs[i] != from || to < from ||
+                sizes[i] != to - from)
+                continue;
+            if (seen[i])
+                return false;
+            seen[i] = true;
+            matched++;
+            break;
+        }
+        if (!remaining && matched == n)
+            complete_group = true;
+    }
+    return complete_group;
+}
+
 bool mtd_offset_from_log(const char *log, size_t len, const char *name,
                          uint64_t size, uint64_t *offset) {
     int found = 0;
@@ -162,15 +235,8 @@ bool mtd_offset_from_log(const char *log, size_t len, const char *name,
         if (n < sizeof(line)) {
             memcpy(line, log, n);
             line[n] = 0;
-            // Behind a <5> level and a timestamp, or neither
-            const char *p = strstr(line, "0x");
-            int end_of_line = -1;
-            if (p)
-                sscanf(p, "0x%llx-0x%llx : \"%127[^\"]\"%n", &from, &to, part,
-                       &end_of_line);
-            // %n is only reached past the closing quote: a line the ring
-            // buffer tore in two has a shorter name in it
-            if (end_of_line >= 0 && !strcmp(part, name) && to - from == size) {
+            if (parse_partition_log(line, part, &from, &to) &&
+                !strcmp(part, name) && to - from == size) {
                 if (found && *offset != from)
                     found = 2;
                 else if (!found)

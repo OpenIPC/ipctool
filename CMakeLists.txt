@@ -584,6 +584,11 @@ if(NOT ONLY_LIBRARY)
   target_include_directories(axera_test PRIVATE include src)
   target_link_libraries(axera_test m Threads::Threads)
 
+  # Exercise the Rockchip HAL with device-tree and sysfs fixtures.
+  add_executable(rockchip_test src/hal/rockchip_test.c src/cjson/cJSON.c)
+  target_include_directories(rockchip_test PRIVATE include src)
+  target_link_libraries(rockchip_test m)
+
   # The body `ipctool upload` sends: part framing, the backup's layout and
   # the length that must match it, and openipc.org's answer. Off a camera,
   # like the others.

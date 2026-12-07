@@ -19,11 +19,11 @@
 #include "cjson/cJSON.h"
 #include "hal/common.h"
 #include "hal/hisi/hal_hisi.h"
+#include "hal/rockchip.h"
 #include "hal/xm.h"
 #include "ipchw.h"
 #include "sensors.h"
 #include "tools.h"
-
 
 static read_register_t sensor_read_register;
 static write_register_t sensor_write_register;
@@ -1734,6 +1734,46 @@ bool getsensorid(sensor_ctx_t *ctx) {
     return found;
 }
 
+#ifndef STANDALONE_LIBRARY
+
+static bool probe_inventory_sensor(sensor_ctx_t *ctx, int *bus,
+                                   bool *kernel_driver) {
+    unsigned addr = 0;
+    bool suspended = false;
+    bool bound = false;
+#ifdef IPCHW_VENDOR_ROCKCHIP
+    bound = !strcmp(getchipvendor(), VENDOR_ROCKCHIP) &&
+            rockchip_bound_imx415(bus, &addr, &suspended);
+#endif
+    *kernel_driver = false;
+    if (!suspended && getsensorid(ctx)) {
+        *bus = i2c_adapter_nr;
+        return true;
+    }
+    if (!bound)
+        return false;
+
+    strcpy(ctx->sensor_id, "IMX415");
+    strcpy(ctx->vendor, "Sony");
+    strcpy(ctx->control, "i2c");
+    ctx->addr = addr;
+    *kernel_driver = true;
+    return true;
+}
+
+bool inventory_sensor_identity(char *identity, size_t size) {
+    sensor_ctx_t ctx = {0};
+    int bus;
+    bool kernel_driver;
+    if (!probe_inventory_sensor(&ctx, &bus, &kernel_driver))
+        return false;
+
+    lsnprintf(identity, size, "%s_%s", ctx.sensor_id, ctx.control);
+    return true;
+}
+
+#endif
+
 /* Parts that answer with the same ID registers, so a probe cannot tell them
  * apart. sensor_id keeps the name it always had -- libipchw consumers pick a
  * driver by it -- and the report says what else it could be. */
@@ -1790,14 +1830,19 @@ cJSON *detect_sensors() {
     memset(&ctx, 0, sizeof(ctx));
     ctx.j_sensor = cJSON_CreateObject();
 
-    if (!getsensorid(&ctx)) {
+    int first_bus;
+    bool kernel_driver;
+    if (!probe_inventory_sensor(&ctx, &first_bus, &kernel_driver)) {
         cJSON_Delete(ctx.j_sensor);
         return NULL;
     }
 
     cJSON *j_sensors = cJSON_CreateArray();
-    const int first_bus = i2c_adapter_nr;
-    add_sensor_entry(j_sensors, &ctx, first_bus, true);
+    add_sensor_entry(j_sensors, &ctx, first_bus, !kernel_driver);
+    if (kernel_driver) {
+        cJSON_AddStringToObject(ctx.j_sensor, "source", "kernel-driver");
+        return j_sensors;
+    }
 
     /* An SPI sensor leaves i2c_adapter_nr wherever the HAL put it, so there
      * is no i2c bus to sweep around. */

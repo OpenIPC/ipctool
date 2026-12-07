@@ -1,4 +1,6 @@
+#include <errno.h>
 #include <getopt.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -289,7 +291,7 @@ int i2cspi_cmd(int argc, char **argv) {
     bool script_mode = false;
     int res;
     int option_index;
-    int flags;
+    int bus = -1;
 
     while ((res = getopt_long_only(argc, argv, short_options, long_options,
                                    &option_index)) != -1) {
@@ -297,10 +299,18 @@ int i2cspi_cmd(int argc, char **argv) {
         case 's':
             script_mode = true;
             break;
-        case 'b':
-            flags = strtoul(optarg, NULL, 0);
-            i2c_adapter_nr = flags;
+        case 'b': {
+            char *end;
+            errno = 0;
+            long value = strtol(optarg, &end, 0);
+            if (errno || end == optarg || *end || value < 0 ||
+                value > INT_MAX) {
+                fprintf(stderr, "Invalid I2C bus: %s\n", optarg);
+                return EXIT_FAILURE;
+            }
+            bus = value;
             break;
+        }
         case '?':
             print_usage();
             return EXIT_FAILURE;
@@ -308,6 +318,13 @@ int i2cspi_cmd(int argc, char **argv) {
     }
 
     bool i2c_mode = argv[0][0] == 'i';
+    if (i2c_mode && bus >= 0) {
+        if (!getchipname()) {
+            explain_unknown_chip();
+            return EXIT_FAILURE;
+        }
+        i2c_adapter_nr = bus;
+    }
     if (!strcmp(argv[0] + 3, "get")) {
         if (i2c_mode)
             return i2cget(argc - optind, argv + optind);

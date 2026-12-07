@@ -123,8 +123,6 @@ int main(void) {
     mtd_mark_aliases(1, &zero, &f, &one, &a);
     CHECK(!a, "a lone partition called an alias");
 
-    if (!failed)
-        printf("mtd_alias_test: ok\n");
     // Where a partition lies, as a kernel without sysfs offsets tells it
     uint64_t at;
     const char *hi = "mem=32M console=ttyAMA0,115200 root=/dev/mtdblock3 "
@@ -173,6 +171,50 @@ int main(void) {
     CHECK(!mtd_offset_from_cmdline("mtdparts=a:1M(x", "x", 0x100000, &at),
           "unterminated");
 
+    const char *ebaina = "mtdparts=spi-nand0:1M@3M(vnvm),4M(uboot),8M(boot),"
+                         "144M(rootfs),96M(oem),-(userdata)";
+    const char *parts[] = {"vnvm", "uboot", "boot", "rootfs", "oem"};
+    uint64_t ebaina_offs[5] = {0},
+             ebaina_sizes[] = {
+                 0x100000, 0x400000, 0x800000, 0x9000000, 0x6000000,
+             };
+    bool ebaina_known[] = {true, true, true, true, true}, ebaina_aliases[5];
+    for (int i = 0; i < 5; i++)
+        CHECK(mtd_offset_from_cmdline(ebaina, parts[i], ebaina_sizes[i],
+                                      &ebaina_offs[i]),
+              "Ebaina partition %s", parts[i]);
+    CHECK(ebaina_offs[0] == 0x300000, "Ebaina leading gap");
+    CHECK(ebaina_offs[4] + ebaina_sizes[4] == 0x10000000, "Ebaina address end");
+    mtd_mark_aliases(5, ebaina_offs, ebaina_known, ebaina_sizes,
+                     ebaina_aliases);
+    for (int i = 0; i < 5; i++)
+        CHECK(!ebaina_aliases[i], "Ebaina partition %s is not an alias",
+              parts[i]);
+    CHECK(mtd_covered_size(5, ebaina_offs, ebaina_known, ebaina_sizes) ==
+              253 * 1024 * 1024,
+          "Ebaina coverage");
+    static const char ebaina_log[] =
+        "<5>[0.59] Creating 5 MTD partitions on \"spi-nand0\":\n"
+        "<5>[0.60] 0x300000-0x400000 : \"vnvm\"\n"
+        "<5>[0.60] 0x400000-0x800000 : \"uboot\"\n"
+        "<5>[0.61] 0x800000-0x1000000 : \"boot\"\n"
+        "<5>[0.61] 0x1000000-0xa000000 : \"rootfs\"\n"
+        "<5>[0.61] 0xa000000-0x10000000 : \"oem\"\n";
+    CHECK(mtd_one_master_from_log(ebaina_log, sizeof(ebaina_log) - 1, 5, parts,
+                                  ebaina_offs, ebaina_sizes),
+          "Ebaina partition registration on one flash");
+    static const char split_log[] =
+        "Creating 2 MTD partitions on \"spi-nand0\":\n"
+        "0x300000-0x400000 : \"vnvm\"\n"
+        "0x400000-0x800000 : \"uboot\"\n"
+        "Creating 3 MTD partitions on \"spi-nand1\":\n"
+        "0x800000-0x1000000 : \"boot\"\n"
+        "0x1000000-0xa000000 : \"rootfs\"\n"
+        "0xa000000-0x10000000 : \"oem\"\n";
+    CHECK(!mtd_one_master_from_log(split_log, sizeof(split_log) - 1, 5, parts,
+                                   ebaina_offs, ebaina_sizes),
+          "matching boot offsets cannot override separate flash registrations");
+
     // The kernel's own format, on 3.0 to 6.x, in the shapes dmesg gives it
     static const char klog[] =
         "<5>Creating 5 MTD partitions on \"hi_sfc\":\n"
@@ -206,5 +248,7 @@ int main(void) {
     CHECK(!mtd_offset_from_log(klog, 10, "BOOT", 0x20000, &at), "len");
     CHECK(!mtd_offset_from_log("", 0, "BOOT", 0x20000, &at), "empty");
 
+    if (!failed)
+        printf("mtd_alias_test: ok\n");
     return failed;
 }

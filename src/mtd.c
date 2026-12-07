@@ -1,5 +1,6 @@
 #include <dirent.h>
 #include <errno.h>
+#include <inttypes.h>
 #include <netinet/in.h>
 #include <regex.h>
 #include <stdint.h>
@@ -508,13 +509,75 @@ bool mtd_flash_offset(int num, const char *name, uint64_t size,
     return known;
 }
 
-// What the last enum_mtd_info() found the partitions to cover, and how big
-// the chip is at least
+/* A registered MTD master is the parent of its partition devices. */
+static bool mtd_master_path(int num, char master[PATH_MAX]) {
+    char path[64];
+    snprintf(path, sizeof(path), "/sys/class/mtd/mtd%d", num);
+    if (!realpath(path, master))
+        return false;
+
+    char *slash = strrchr(master, '/');
+    if (!slash)
+        return false;
+    *slash = 0;
+    const char *name = strrchr(master, '/');
+    if (!name || strncmp(++name, "mtd", 3))
+        return false;
+    size_t digits = strspn(name + 3, "0123456789");
+    return digits && !name[3 + digits];
+}
+
+static bool mtd_same_master(const struct mtd_entry *mtds, int n, const int *idx,
+                            const uint64_t *offs, const uint64_t *sizes) {
+    char master[PATH_MAX] = {0}, path[PATH_MAX];
+    bool all_have_master = true;
+    for (int i = 0; i < n; i++) {
+        if (!mtd_master_path(mtds[idx[i]].i, path)) {
+            all_have_master = false;
+            continue;
+        }
+        if (*master && strcmp(master, path))
+            return false;
+        strcpy(master, path);
+    }
+    if (all_have_master)
+        return true;
+
+    /* On kernels that hide the master, match the running kernel's
+     * partition registration records against the enumerated partitions. */
+    const char *names[MAX_MTD];
+    for (int i = 0; i < n; i++)
+        names[i] = mtds[idx[i]].name;
+    char *log = NULL;
+    ssize_t len = get_dmesg_buf(&log);
+    bool same = log && len > 0 &&
+                mtd_one_master_from_log(log, len, n, names, offs, sizes);
+    free(log);
+    return same;
+}
+
+static uint64_t mtd_report_address_end(const struct mtd_entry *mtds, int n,
+                                       const int *idx, const uint64_t *offs,
+                                       const bool *has_off,
+                                       const uint64_t *sizes) {
+    uint64_t end = 0;
+    for (int i = 0; i < n; i++) {
+        if (!has_off[i] || sizes[i] > UINT64_MAX - offs[i])
+            return 0;
+        uint64_t part_end = offs[i] + sizes[i];
+        if (part_end > end)
+            end = part_end;
+    }
+    return end && (n == 1 || mtd_same_master(mtds, n, idx, offs, sizes)) ? end
+                                                                         : 0;
+}
+
+// Partition coverage and the report's legacy minimum size estimate.
 static uint64_t flash_size, chip_size;
 
 uint64_t mtd_flash_size() { return flash_size; }
 
-void enum_mtd_info(void *ctx, cb_mtd cb) {
+static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
     FILE *fp;
     char dev[80];
     int n = 0, es, ee;
@@ -583,6 +646,9 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
         sizes[m] = mtds[i].mtd.size;
         idx[m++] = i;
     }
+    if (address_end)
+        *address_end =
+            mtd_report_address_end(mtds, m, idx, offs, has_off, sizes);
     mtd_mark_aliases(m, offs, has_off, sizes, alias);
     int kept = 0;
     for (int k = 0; k < m; k++) {
@@ -603,6 +669,7 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
     }
 }
 
+void enum_mtd_info(void *ctx, cb_mtd cb) { enum_mtd(ctx, cb, NULL); }
 /* An eMMC camera has no MTD to walk, and its rom entry says so: the type,
  * the chip's size and the GPT's partitions, by name and size, where an MTD
  * entry names its own -- and, for each partition the backup's plan stores,
@@ -658,7 +725,8 @@ cJSON *get_mtd_info() {
 
     parse_partitions(ctx.mpoints);
 
-    enum_mtd_info(&ctx, cb_mtd_info);
+    uint64_t address_end;
+    enum_mtd(&ctx, cb_mtd_info, &address_end);
     cJSON *j_inner = ctx.json;
     if (!ctx.mtd_type) {
         // cb_mtd_info was never called.
@@ -669,8 +737,17 @@ cJSON *get_mtd_info() {
         emmc_rom_info(j_inner);
     }
 
-    if (ctx.totalsz)
-        ADD_PARAM_FMT("size", "%dM", (int)(chip_size / 1024 / 1024));
+    if (ctx.totalsz) {
+        const char *model = getchipname();
+        bool rv11xx =
+            model && (!strcmp(model, "rv1109") || !strcmp(model, "rv1126"));
+        uint64_t size = rv11xx ? flash_size : chip_size;
+        ADD_PARAM_FMT("size", "%dM", (int)(size / 1024 / 1024));
+        if (rv11xx)
+            ADD_PARAM("size-source", "partition-coverage");
+        if (address_end)
+            ADD_PARAM_FMT("address-end", "0x%" PRIx64, address_end);
+    }
 
     if (hal_fmc_mode) {
         const char *fmc_mode = hal_fmc_mode();
