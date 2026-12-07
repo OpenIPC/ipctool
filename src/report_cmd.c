@@ -194,26 +194,40 @@ int report_cmd(int argc, char **argv) {
         }
     }
     if (with_backup) {
-        size_t missed = 0;
+        backup_stats st;
         // Each partition that cannot be read is named, with why, as it is met.
-        nblocks = backup_blocks(yaml, yaml_len, blocks, &missed);
+        nblocks =
+            backup_blocks_stats(yaml, yaml_len, blocks, MAX_MTDBLOCKS + 1, &st);
         for (size_t i = 1; i < nblocks; i++)
             flash += blocks[i].len;
-        if (nblocks < 2 && !missed) {
+        if (st.emmc_failed) {
+            fprintf(stderr,
+                    "Not sent: the eMMC backup was refused, the reason is "
+                    "above.\n");
+            free(yaml);
+            return EXIT_FAILURE;
+        }
+        if (nblocks < 2 && !st.missed) {
             fprintf(stderr, "Not sent: no partition of the flash was found to "
                             "back up.\n");
             free(yaml);
             return EXIT_FAILURE;
         }
-        if (missed) {
+        if (st.missed) {
             fprintf(stderr,
                     "Not sent: %zu partition(s) of the flash could not be "
                     "read, and a backup missing any of them is not the whole "
                     "flash.\n",
-                    missed);
+                    st.missed);
             free(yaml);
             return EXIT_FAILURE;
         }
+        if (st.skipped || st.truncated)
+            fprintf(stderr,
+                    "The backup is partial on purpose: %zu partition(s) left "
+                    "out and %zu truncated by the eMMC policy, which keeps "
+                    "one backup inside what openipc.org takes.\n",
+                    st.skipped, st.truncated);
         fprintf(stderr, "Backing up %zu partitions, %zu KB.\n", nblocks - 1,
                 flash >> 10);
     }

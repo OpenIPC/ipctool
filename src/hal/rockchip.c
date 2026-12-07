@@ -91,11 +91,18 @@ bool rockchip_detect_cpu(char *name) {
         if (model[0] != 'r' || (model[1] != 'k' && model[1] != 'v'))
             continue;
         size_t digits = strspn(model + 2, "0123456789");
-        if (digits && digits + 2 < sizeof(chip_name) && !model[2 + digits]) {
-            strcpy(name, model);
+        if (!digits || digits + 2 >= sizeof(chip_name))
+            continue;
+
+        size_t model_len = digits + 2;
+        bool exact = !model[model_len];
+        if (!found || exact) {
+            memcpy(name, model, model_len);
+            name[model_len] = 0;
             found = true;
-            break;
         }
+        if (exact)
+            break;
     }
     free(entry);
     fclose(f);

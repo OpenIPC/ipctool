@@ -99,6 +99,24 @@ int main(void) {
     CHECK(sz == 0x800000, "partly known %llx", (unsigned long long)sz);
     CHECK(!mtd_covered_size(0, NULL, NULL, NULL), "no partitions");
 
+    // The chip reaches as far as its last partition: the GM8128 of #305,
+    // whose header at 0 and a block at 0x66000 no partition holds, is 16 MB
+    uint64_t gm_off[5] = {0x67000, 0x568000, 0x1000, 0x6000, 0xfa0000};
+    uint64_t gm_size[5] = {0x501000, 0xa38000, 0x5000, 0x60000, 0x60000};
+    bool gm_has[5] = {true, true, true, true, true};
+    sz = mtd_covered_size(5, gm_off, gm_has, gm_size);
+    CHECK(sz == 0xffe000, "gm covered %llx", (unsigned long long)sz);
+    sz = mtd_chip_size(5, gm_off, gm_has, gm_size);
+    CHECK(sz == 0x1000000, "gm chip %llx", (unsigned long long)sz);
+    sz = mtd_chip_size(4, any_off, any_has, any_size);
+    CHECK(sz == 0x800000, "chip %llx", (unsigned long long)sz);
+    // Without offsets it is what the partitions cover
+    for (int i = 0; i < 5; i++)
+        gm_has[i] = false;
+    sz = mtd_chip_size(5, gm_off, gm_has, gm_size);
+    CHECK(sz == 0xffe000, "gm no offsets %llx", (unsigned long long)sz);
+    CHECK(!mtd_chip_size(0, NULL, NULL, NULL), "no partitions, no chip");
+
     // One partition alone is never an alias.
     uint64_t one = 0x1000000, zero = 0;
     bool f = false, a;
@@ -162,8 +180,8 @@ int main(void) {
              };
     bool ebaina_known[] = {true, true, true, true, true}, ebaina_aliases[5];
     for (int i = 0; i < 5; i++)
-        CHECK(mtd_offset_from_single_cmdline(ebaina, parts[i], ebaina_sizes[i],
-                                             &ebaina_offs[i]),
+        CHECK(mtd_offset_from_cmdline(ebaina, parts[i], ebaina_sizes[i],
+                                      &ebaina_offs[i]),
               "Ebaina partition %s", parts[i]);
     CHECK(ebaina_offs[0] == 0x300000, "Ebaina leading gap");
     CHECK(ebaina_offs[4] + ebaina_sizes[4] == 0x10000000, "Ebaina address end");
@@ -175,8 +193,27 @@ int main(void) {
     CHECK(mtd_covered_size(5, ebaina_offs, ebaina_known, ebaina_sizes) ==
               253 * 1024 * 1024,
           "Ebaina coverage");
-    CHECK(!mtd_offset_from_single_cmdline(over, "a", 0x100000, &at),
-          "must reject a multi-device map");
+    static const char ebaina_log[] =
+        "<5>[0.59] Creating 5 MTD partitions on \"spi-nand0\":\n"
+        "<5>[0.60] 0x300000-0x400000 : \"vnvm\"\n"
+        "<5>[0.60] 0x400000-0x800000 : \"uboot\"\n"
+        "<5>[0.61] 0x800000-0x1000000 : \"boot\"\n"
+        "<5>[0.61] 0x1000000-0xa000000 : \"rootfs\"\n"
+        "<5>[0.61] 0xa000000-0x10000000 : \"oem\"\n";
+    CHECK(mtd_one_master_from_log(ebaina_log, sizeof(ebaina_log) - 1, 5, parts,
+                                  ebaina_offs, ebaina_sizes),
+          "Ebaina partition registration on one flash");
+    static const char split_log[] =
+        "Creating 2 MTD partitions on \"spi-nand0\":\n"
+        "0x300000-0x400000 : \"vnvm\"\n"
+        "0x400000-0x800000 : \"uboot\"\n"
+        "Creating 3 MTD partitions on \"spi-nand1\":\n"
+        "0x800000-0x1000000 : \"boot\"\n"
+        "0x1000000-0xa000000 : \"rootfs\"\n"
+        "0xa000000-0x10000000 : \"oem\"\n";
+    CHECK(!mtd_one_master_from_log(split_log, sizeof(split_log) - 1, 5, parts,
+                                   ebaina_offs, ebaina_sizes),
+          "matching boot offsets cannot override separate flash registrations");
 
     // The kernel's own format, on 3.0 to 6.x, in the shapes dmesg gives it
     static const char klog[] =

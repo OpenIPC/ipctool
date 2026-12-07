@@ -1,7 +1,10 @@
 /* The AK3918AV100-family GPIO controller, as the vendor's
  * drivers/pinctrl/anyka/ak_3918av100_pinctrl.c drives it: at 0x20170000,
- * banks of four words -- DIR at +0x00, OUT at +0x14, IN at +0x28 -- and a
- * pad's bit is its number modulo 32 in word number / 32.
+ * banks of four words 0x14 apart -- DIR at +0x00, OUT at +0x14, IN at
+ * +0x28 -- and a pad's bit is its number modulo 32 in word number / 32. The
+ * AK3918EV200's
+ * (ak_ev200_pinctrl.c) is the same block with 79 pads in three words a bank:
+ * DIR at +0x00, OUT at +0x0C, IN at +0x18 (OpenIPC/ipctool#311).
  *
  * The block has no set/clear aliases, so a level change is a read-modify-
  * write of the whole word, as the kernel does it (under local_irq_save
@@ -24,7 +27,19 @@
 #include "tools.h"
 
 bool anyka_gpio_supported(void) {
-    return chip_generation == AK39_AV100 || chip_generation == AK39_EV300L;
+    return chip_generation == AK39_AV100 || chip_generation == AK39_EV300L ||
+           chip_generation == AK39_EV2;
+}
+
+/* The byte offset of a bank's first word: 0x14 apart on the AV100 family
+ * (four words used of five), 0x0C on the EV200. */
+static uint32_t bank_offset(unsigned bank) {
+    return bank * (chip_generation == AK39_EV2 ? 0x0Cu : 0x14u);
+}
+
+/* The words a bank has: one per 32 pads. */
+static uint32_t bank_words(void) {
+    return chip_generation == AK39_EV2 ? 3 : (AK_GPIO_NPADS + 31) / 32;
 }
 
 bool anyka_gpio_valid(int pad) {
@@ -38,14 +53,14 @@ uint32_t anyka_gpio_reg(int pad, unsigned bank) {
     if (!anyka_gpio_valid(pad) ||
         (bank != AK_GPIO_DIR && bank != AK_GPIO_OUT && bank != AK_GPIO_IN))
         return 0;
-    return AK_GPIO_BASE + bank + (uint32_t)(pad >> 5) * 4;
+    return AK_GPIO_BASE + bank_offset(bank) + (uint32_t)(pad >> 5) * 4;
 }
 
 bool anyka_gpio_window(uint32_t *base, uint32_t *len) {
     if (!anyka_gpio_supported())
         return false;
     *base = AK_GPIO_BASE;
-    *len = AK_GPIO_IN + 4 * ((AK_GPIO_NPADS + 31) / 32);
+    *len = bank_offset(AK_GPIO_IN) + 4 * bank_words();
     return true;
 }
 
@@ -229,9 +244,31 @@ static void read_owners(void) {
     owners_read = true;
 }
 
+/* A pad that carries a function with no share-pin field of its own, so the
+ * pad mux always reads it as GPIO: the EV200's GPIO77 is the MII receive
+ * clock (the vendor's XGPIO_077_FUNC_MII_RXCLK) whenever the MAC runs MII,
+ * which its neighbour GPIO76 at MII_TXCLK shows. Asked of the registers each
+ * time, not cached: a mux write can change it. */
+static const struct {
+    int generation, pad, follows;
+    const char *func, *who;
+} follows[] = {
+    {AK39_EV2, 77, 76, "MII_TXCLK", "the MAC (MII_RXCLK)"},
+};
+
 bool anyka_gpio_owner(int pad, char *who, size_t len) {
     if (pad < 0 || pad >= AK_GPIO_NPADS)
         return false;
+    for (size_t k = 0; k < sizeof follows / sizeof *follows; k++) {
+        ipchw_padmux_t r;
+        if (follows[k].generation == chip_generation &&
+            follows[k].pad == pad &&
+            ipchw_padmux_get(follows[k].follows, &r) == 1 &&
+            !strcmp(r.func_name, follows[k].func)) {
+            copy_name(who, len, follows[k].who);
+            return true;
+        }
+    }
     if (!owners_read)
         read_owners();
     if (!owners[pad][0])

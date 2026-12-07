@@ -18,11 +18,12 @@
 #include "chipid.h"
 #include "cjson/cJSON.h"
 #include "hal/common.h"
+#include "hal/hisi/hal_hisi.h"
 #include "hal/rockchip.h"
 #include "hal/xm.h"
+#include "ipchw.h"
 #include "sensors.h"
 #include "tools.h"
-
 
 static read_register_t sensor_read_register;
 static write_register_t sensor_write_register;
@@ -455,6 +456,23 @@ static int detect_onsemi_sensor(sensor_ctx_t *ctx, int fd,
 
     // sensor_write_register(0x301A, 1);
     // msDelay(100);
+
+#if defined(IPCHW_VENDOR_GM) && !defined(STANDALONE_LIBRARY)
+    /* The Aptina MT9P0xx have one-byte register addresses and two-byte data,
+     * and CHIP_VERSION at 0x00: 0x1801 on the MT9P001, MT9P031 and MT9P006
+     * alike, so the register cannot tell them apart. The GM8128 camera of
+     * #305 runs an MT9P006 (its firmware loads isp_mt9p031.cfg for it) at
+     * 0xBA. The second value is the same reading with the bytes swapped, as
+     * the universal reader assembles two bytes. */
+    if (i2c_addr == 0xBA) {
+        int ver = i2c_read_register(fd, i2c_addr, 0x00, 1, 2);
+        if (ver != 0x1801 && ver != 0x0118)
+            return false;
+        strcpy(ctx->sensor_id, "MT9P006");
+        ctx->reg_width = 1;
+        return true;
+    }
+#endif
 
     int pid = i2c_read_register(fd, i2c_addr, 0x3000, 2, 2);
     int sid = 0;
@@ -910,12 +928,45 @@ static int detect_omni_sensor(sensor_ctx_t *ctx, int fd,
     return true;
 }
 
+/* The Hi3516CV610 back-end reads a register as one transfer: the address,
+ * then a repeated start. A GC4653 takes two-byte addresses, and one byte
+ * followed by a repeated start wedges it -- every later transfer on the bus
+ * fails until the sensor is reset (#271, isolated there one transfer at a
+ * time). It sits at 0x52, which only this probe visits, so on those boards
+ * detection found nothing and the camera came up without video
+ * (OpenIPC/firmware#3071). The same #271 measurements showed that a one-byte
+ * write ending in a stop and a read on its own both leave it answering, so
+ * there the byte-address read is those two transfers. That is the two-phase
+ * write and read of SCCB, which GalaxyCore parts take. Replaceable so that
+ * sensors_test can watch it. */
+static read_register_t galaxycore_split_read = universal_i2c_read_register;
+
+static int sweep_read_register(int fd, unsigned char i2c_addr,
+                               unsigned int reg_addr, unsigned int reg_width,
+                               unsigned int data_width);
+static int sweep_counted_read(read_register_t read, int fd,
+                              unsigned char i2c_addr, unsigned int reg_addr,
+                              unsigned int reg_width, unsigned int data_width);
+
+static int galaxycore_narrow_read(int fd, unsigned char i2c_addr,
+                                  unsigned int reg) {
+    if (chip_generation != HISI_OT)
+        return i2c_read_register(fd, i2c_addr, reg, 1, 1);
+    /* On a swept bus this goes past the reader the sweep installed, so it
+     * keeps that reader's count: once the bus has timed out it is not
+     * touched again from here either. */
+    if (i2c_read_register == sweep_read_register)
+        return sweep_counted_read(galaxycore_split_read, fd, i2c_addr, reg, 1,
+                                  1);
+    return galaxycore_split_read(fd, i2c_addr, reg, 1, 1);
+}
+
 /* A GalaxyCore ID read a byte-address at a time, 0 when it is not one. */
 static int galaxycore_narrow_id(int fd, unsigned char i2c_addr) {
-    int prod_msb = i2c_read_register(fd, i2c_addr, 0xf0, 1, 1);
+    int prod_msb = galaxycore_narrow_read(fd, i2c_addr, 0xf0);
     if (prod_msb == -1)
         return 0;
-    int prod_lsb = i2c_read_register(fd, i2c_addr, 0xf1, 1, 1);
+    int prod_lsb = galaxycore_narrow_read(fd, i2c_addr, 0xf1);
     if (prod_lsb == -1)
         return 0;
     return prod_msb << 8 | prod_lsb;
@@ -1338,19 +1389,26 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
 static read_register_t sweep_bus_read;
 static int sweep_timeouts;
 
-static int sweep_read_register(int fd, unsigned char i2c_addr,
-                               unsigned int reg_addr, unsigned int reg_width,
-                               unsigned int data_width) {
+static int sweep_counted_read(read_register_t read, int fd,
+                              unsigned char i2c_addr, unsigned int reg_addr,
+                              unsigned int reg_width, unsigned int data_width) {
     if (sweep_timeouts >= SWEEP_BUS_TIMEOUTS)
         return -1;
 
     errno = 0;
-    int val = sweep_bus_read(fd, i2c_addr, reg_addr, reg_width, data_width);
+    int val = read(fd, i2c_addr, reg_addr, reg_width, data_width);
     if (val == -1 && errno == ETIMEDOUT)
         sweep_timeouts++;
     else
         sweep_timeouts = 0;
     return val;
+}
+
+static int sweep_read_register(int fd, unsigned char i2c_addr,
+                               unsigned int reg_addr, unsigned int reg_width,
+                               unsigned int data_width) {
+    return sweep_counted_read(sweep_bus_read, fd, i2c_addr, reg_addr,
+                              reg_width, data_width);
 }
 
 static bool get_sensor_id_i2c(sensor_ctx_t *ctx) {
@@ -1565,7 +1623,10 @@ static bool i2c_bus_openable(int adapter_nr, dev_t *dev) {
  * rather than unconditional: it undoes an ungate this process performed and
  * nothing else, so it no longer fights the sweep, nor a consumer whose
  * pipeline is streaming while we probe (OpenIPC/firmware#2439). */
+static bool sensor_armed;
+
 static void arm_sensor_clock(void) {
+    sensor_armed = true;
     if (hal_enable_sensor_clock)
         hal_enable_sensor_clock();
 }
@@ -1657,9 +1718,18 @@ static bool probe_sensor(sensor_ctx_t *ctx) {
  * console, and not every way out of it passes a
  * hal_cleanup(): a bus that opens and then has no sensor on it, for one. The
  * console comes back here, on every path, for a consumer that lives on after
- * the probe -- majestic does, and it ran with the console off all along. */
+ * the probe -- majestic does, and it ran with the console off all along.
+ *
+ * So does what an arm switched on: the SPI probe, a bus that opened for the
+ * arm and not for the probe, and a sweep that ends on an empty bus all return
+ * without a cleanup. Only after an arm, which a probe that never got a chip
+ * name did not make; after a cleanup that ran this is a no-op, each undo
+ * being spent. */
 bool getsensorid(sensor_ctx_t *ctx) {
+    sensor_armed = false;
     bool found = probe_sensor(ctx);
+    if (sensor_armed && hal_cleanup)
+        hal_cleanup();
     restore_printk();
     return found;
 }
@@ -1702,6 +1772,8 @@ bool inventory_sensor_identity(char *identity, size_t size) {
     return true;
 }
 
+#endif
+
 /* Parts that answer with the same ID registers, so a probe cannot tell them
  * apart. sensor_id keeps the name it always had -- libipchw consumers pick a
  * driver by it -- and the report says what else it could be. */
@@ -1713,6 +1785,8 @@ static const char *sensor_id_shared_with(const char *sensor_id) {
         return "OS08A20";
     return NULL;
 }
+
+#ifndef STANDALONE_LIBRARY
 
 static void add_sensor_entry(cJSON *j_sensors, sensor_ctx_t *ctx, int bus,
                              bool vi_info) {
@@ -1855,4 +1929,75 @@ const char *getsensorshort() {
     }
     pthread_mutex_unlock(&sensor_indentity_mtx);
     return ret;
+}
+
+/* How many sensor connectors this board family has, where it has more than
+ * one and the HAL knows which bus each is on (hal_sensor_buses). Called with
+ * the identity lock held: getchipname() sets the HAL up on first use and is
+ * not safe to race. */
+static int sensor_ports_locked(void) {
+    if (!getchipname() || !hal_sensor_buses)
+        return 0;
+    int n = 0;
+    while (hal_sensor_buses[n] >= 0)
+        n++;
+    return n;
+}
+
+int ipchw_sensor_ports(void) {
+    pthread_mutex_lock(&sensor_indentity_mtx);
+    const int n = sensor_ports_locked();
+    pthread_mutex_unlock(&sensor_indentity_mtx);
+    return n;
+}
+
+/* One connector's bus and nothing else: no fallback to SPI or to the other
+ * buses, which getsensorid() does and which would name the sensor on the
+ * next connector as this one's. Everything from the HAL's first-use setup to
+ * the restore of the process-global adapter number runs under the identity
+ * lock, as getsensoridentity() does. */
+int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
+    if (!out || port < 0)
+        return -1;
+    memset(out, 0, sizeof(*out));
+
+    pthread_mutex_lock(&sensor_indentity_mtx);
+    if (port >= sensor_ports_locked()) {
+        pthread_mutex_unlock(&sensor_indentity_mtx);
+        return -1;
+    }
+    const int bus = hal_sensor_buses[port];
+    out->bus = bus;
+
+    const int saved = i2c_adapter_nr;
+    /* Before the open: the HAL openers take no argument and open the adapter
+     * this global names. */
+    i2c_adapter_nr = bus;
+    int found = 0;
+    dev_t dev;
+    if (i2c_bus_openable(bus, &dev)) {
+        sensor_ctx_t ctx;
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.data_width = 1;
+        ctx.reg_width = 2;
+        arm_sensor_clock();
+        if (get_sensor_id_i2c(&ctx)) {
+            found = 1;
+            lsnprintf(out->model, sizeof(out->model), "%s", ctx.sensor_id);
+            const char *twin = sensor_id_shared_with(ctx.sensor_id);
+            if (twin)
+                lsnprintf(out->twin, sizeof(out->twin), "%s", twin);
+        }
+        /* Only after an arm: the undo it owes is this probe's. A probe whose
+         * own open fails returns without one, and after one that ran this is
+         * a no-op, each undo being spent. A bus that would not open was never
+         * armed, and a cleanup there would spend a restore somebody else is
+         * owed -- the HAL's setup ungates the sensor clock too. */
+        if (hal_cleanup)
+            hal_cleanup();
+    }
+    i2c_adapter_nr = saved;
+    restore_printk();
+    pthread_mutex_unlock(&sensor_indentity_mtx);
+    return found;
 }

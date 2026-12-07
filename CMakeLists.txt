@@ -51,7 +51,7 @@ include_directories(./src/)
 # directly rather than through the table. Affects libipchw only; the ipctool
 # executable is a diagnostic tool and always carries every vendor.
 set(IPCHW_OPTIONAL_VENDORS
-    allwinner ambarella anyka axera bcm fh gm ingenic novatek rockchip sstar tegra xilinx xm)
+    allwinner ambarella anyka axera bcm fh gm goke ingenic novatek rockchip sstar tegra xilinx xm)
 set(IPCHW_VENDORS "all" CACHE STRING
     "Vendor HALs to compile into libipchw: 'all', 'none', or a ;-separated \
 subset of: ${IPCHW_OPTIONAL_VENDORS}")
@@ -147,7 +147,7 @@ set(IPCHW_PADMUX_BACKENDS_ALL src/hal/sstar_padmux.c src/hal/ingenic_padmux.c
 # Same shape and vocabulary as IPCHW_PADMUX above, and "none" is meaningful
 # here too: a SigmaStar or Ingenic consumer drops the HiSilicon HAL entirely.
 # The ipctool executable always carries every generation.
-set(IPCHW_HISI_GENERATIONS v1 v2 v2a v3 v3a v4 v4a v5 3536c 3536d goke7206)
+set(IPCHW_HISI_GENERATIONS v1 v2 v2a v3 v3a v4 v4a v5 3536c 3536d 3520d goke7206)
 
 # The default follows IPCHW_VENDORS, because a consumer that has named its
 # silicon has already answered this question and should not have to answer it
@@ -336,6 +336,12 @@ message(STATUS "libipchw vendor HALs: hisi ${_ipchw_selected}")
 set(IPCTOOL_SRC
     src/backup.c
     src/backup.h
+    src/emmc.c
+    src/emmc.h
+    src/bitbang_i2c.c
+    src/bitbang_i2c.h
+    src/decoders.c
+    src/decoders.h
     src/jffs2.c
     src/jffs2.h
     src/upgrade_env.c
@@ -558,6 +564,16 @@ if(NOT ONLY_LIBRARY)
   target_include_directories(ambarella_test PRIVATE include src)
   target_link_libraries(ambarella_test m Threads::Threads)
 
+  # Same reason as ambarella_test: the parser is all that can run off a
+  # camera. The two model sources are the kernel release string and the media
+  # driver's chip id; the ioctl itself needs the vendor module, so only the
+  # mapping is covered here -- as are the sensor table's invariants, which
+  # the table being exported for exactly that check.
+  add_executable(goke_test src/hal/goke_test.c src/hal/goke.c
+                           src/hal/common.c src/tools.c ${VERSION_OBJ})
+  target_include_directories(goke_test PRIVATE include src)
+  target_link_libraries(goke_test m Threads::Threads)
+
   # The Axera part naming, BL1's eFuse decode and ax_hwinfo.ko's bond rule,
   # off a camera. axera.c is included, as novatek.c is in novatek_test, for
   # its file-statics; no STANDALONE_LIBRARY, so this is ipctool's decode, the
@@ -578,6 +594,13 @@ if(NOT ONLY_LIBRARY)
   # like the others.
   add_executable(report_test src/report_test.c src/report.c src/cjson/cJSON.c)
   target_include_directories(report_test PRIVATE include src)
+
+  # decoders.c is included, as sensors.c is in sensors_test: the probes and
+  # the bus seam are file-statics. mem_reg() is the test's own model of the
+  # Hi3520DV200's GPIO1 with an I2C slave on the lines.
+  add_executable(decoders_test src/decoders_test.c src/bitbang_i2c.c
+                               src/cjson/cJSON.c src/cjson/cYAML.c)
+  target_include_directories(decoders_test PRIVATE include src)
 
   # How the upload meets a server: a redirect on the headers, an interim
   # 100, a body taken whole, and a connection that stops draining -- against
@@ -604,4 +627,10 @@ if(NOT ONLY_LIBRARY)
   # What restore --raw decides before it touches the flash.
   add_executable(raw_image_test src/raw_image_test.c src/raw_image.c)
   target_include_directories(raw_image_test PRIVATE include src)
+
+  # What the eMMC backup plans before it reads a partition: a fixture file
+  # stands in for /dev/mmcblk0's GPT, the policy keeps the backup inside
+  # what openipc.org takes. Off a camera, like the others.
+  add_executable(emmc_test src/emmc_test.c src/emmc.c src/nand_layout.c)
+  target_include_directories(emmc_test PRIVATE include src)
 endif()

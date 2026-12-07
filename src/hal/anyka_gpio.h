@@ -5,14 +5,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The AK3918AV100-family GPIO controller (AV100, AV100X, EV300L). Pads are
- * numbered as the kernel numbers them, GPIO0..GPIO104; each bank is one
- * 32-bit word per 32 pads. */
+/* The GPIO controller of the AK3918AV100 family (AV100, AV100X, EV300L) and
+ * of the AK3918EV200, at the same address. Pads are numbered as the kernel
+ * numbers them, GPIO0..GPIO104 on the AV100 and GPIO0..GPIO78 on the EV200;
+ * each bank is one 32-bit word per 32 pads, the banks four words apart on the
+ * AV100 family and three on the EV200. AK_GPIO_DIR/OUT/IN name a bank, not
+ * its offset: anyka_gpio_reg() has the chip's. */
 #define AK_GPIO_BASE 0x20170000u
-#define AK_GPIO_DIR 0x00 /* 1: output */
-#define AK_GPIO_OUT 0x14 /* the level an output drives */
-#define AK_GPIO_IN 0x28  /* the level an input reads */
-#define AK_GPIO_NPADS 105
+#define AK_GPIO_DIR 0 /* 1: output */
+#define AK_GPIO_OUT 1 /* the level an output drives */
+#define AK_GPIO_IN 2  /* the level an input reads */
+#define AK_GPIO_NPADS 105 /* the most of any of them */
 
 bool anyka_gpio_supported(void);
 
@@ -43,8 +46,10 @@ bool anyka_gpio_write(int pad, bool level);
  * "sensor-reset", "switch0_gpio"; a pad the user exported through sysfs is
  * not counted), and the *-gpio / *-gpios properties of the enabled
  * device-tree nodes (the PHY's reset-gpios, GPIO71 on #380's camera, which
- * the MAC driver releases after its reset pulse). Driving such a pad takes
- * away what uses it: the network, the SD card, the sensor. */
+ * the MAC driver releases after its reset pulse). And a pad carrying a
+ * function the pad mux cannot see: the EV200's GPIO77, the MII receive clock
+ * while GPIO76 is MII_TXCLK. Driving such a pad takes away what uses it: the
+ * network, the SD card, the sensor. */
 bool anyka_gpio_owner(int pad, char *who, size_t len);
 
 /* A directory standing in for / in anyka_gpio_owner(), or NULL for /. A

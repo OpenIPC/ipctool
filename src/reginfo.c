@@ -3674,6 +3674,11 @@ static bool get_chip_gpio_adress(size_t *GPIO_Base, size_t *GPIO_Offset,
         *GPIO_Base = 0x12150000;
         *GPIO_Groups = 6;
         break;
+    case HISI_3520D:
+        // Hi3520DV200: GPIO0..GPIO8 (data sheet table 14-9)
+        *GPIO_Base = 0x20150000;
+        *GPIO_Groups = 9;
+        break;
     default:
         return false;
     }
@@ -3803,8 +3808,8 @@ static int padmux_refuse(int code, const char *pad_spec, const char *func) {
     case IPCHW_PADMUX_IN_USE:
         fprintf(stderr,
                 "GPIO %s is carrying a line the board runs from (its boot "
-                "flash or network); not moving it. Add --force if you are "
-                "sure\n",
+                "flash, network, sensor, console or SD card); not moving it. "
+                "Add --force if you are sure\n",
                 pad_spec);
         break;
     default:

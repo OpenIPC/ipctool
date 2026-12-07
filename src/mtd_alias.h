@@ -21,6 +21,13 @@ void mtd_mark_aliases(int n, const uint64_t *off, const bool *has_off,
 uint64_t mtd_covered_size(int n, const uint64_t *off, const bool *has_off,
                           const uint64_t *size);
 
+/* How big the chip is at least: as far as a partition reaches, where offsets
+ * are known, or what the partitions cover. Flash that no partition holds -- a
+ * GM8126's boot header at 0, a gap between two -- counts here and not in
+ * mtd_covered_size(), which is what a backup of the partitions holds. */
+uint64_t mtd_chip_size(int n, const uint64_t *off, const bool *has_off,
+                       const uint64_t *size);
+
 /*
  * Where a partition starts, for kernels before 4.4: they have no
  * /sys/class/mtd/mtdN/offset. A partition is found by name and size, and is
@@ -31,9 +38,10 @@ uint64_t mtd_covered_size(int n, const uint64_t *off, const bool *has_off,
  */
 bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
                              uint64_t size, uint64_t *offset);
-/* The same lookup, requiring a single flash device in the command line. */
-bool mtd_offset_from_single_cmdline(const char *cmdline, const char *name,
-                                    uint64_t size, uint64_t *offset);
+/* A complete kernel registration group contains all of these partitions. */
+bool mtd_one_master_from_log(const char *log, size_t len, int n,
+                             const char *const *names, const uint64_t *offs,
+                             const uint64_t *sizes);
 /* From the line the kernel logs per partition as it adds it, which also covers
  * tables built into the kernel. `log` need not be NUL-terminated. */
 bool mtd_offset_from_log(const char *log, size_t len, const char *name,

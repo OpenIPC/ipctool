@@ -148,23 +148,29 @@ jobs:
           cmake -H. -Bbuild -DCMAKE_BUILD_TYPE=Release
           cmake --build build --target cYAML_test reginfo_test longse_test \
                                       sensors_test anyka_test ambarella_test \
-                                      axera_test hal_hisi_test novatek_test sstar_test \
-                                      report_test http_test mtd_alias_test \
+                                      axera_test goke_test hal_hisi_test \
+                                      novatek_test sstar_test report_test \
+                                      http_test mtd_alias_test rockchip_test \
                                       nand_layout_test upgrade_env_test \
-                                      jffs2_test raw_image_test
+                                      jffs2_test raw_image_test decoders_test \
+                                      emmc_test
           ./build/cYAML_test
+          ./build/decoders_test
           ./build/report_test
           ./build/http_test
           ./build/mtd_alias_test
+          ./build/rockchip_test
           ./build/upgrade_env_test
           ./build/jffs2_test
           ./build/nand_layout_test
           ./build/raw_image_test
+          ./build/emmc_test
           ./build/reginfo_test
           ./build/longse_test
           ./build/anyka_test
           ./build/ambarella_test
           ./build/axera_test
+          ./build/goke_test
           ./build/hal_hisi_test
           ./build/novatek_test
           ./build/sstar_test

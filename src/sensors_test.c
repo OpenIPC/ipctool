@@ -23,6 +23,7 @@
  *
  * CHECK rather than assert(), matching reginfo_test.c and longse_test.c: the
  * release flags carry -DNDEBUG, which compiles assert() out entirely. */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -121,6 +122,10 @@ static int mock_change_addr(int fd, unsigned char addr) {
 static const char *mock_vendor = "HiSilicon";
 const char *getchipvendor() { return mock_vendor; }
 const char *getchipname() { return "mock"; }
+/* chipid.c defines it, and is left out for the reason above. 0 is no
+ * generation in particular, so every probe takes its common path unless a
+ * check sets one. */
+int chip_generation;
 
 /* ---- one scenario per identification path ------------------------------ */
 
@@ -483,6 +488,135 @@ static void check_galaxycore_reg_width(void) {
     }
 }
 
+/* ---- a GC4653 on a Hi3516CV610 ---------------------------------------- */
+
+/* On that SoC the register read is one transfer, the address and then a
+ * repeated start, and a one-byte address sent that way to a GC4653 wedges it:
+ * nothing on the bus answers again until the sensor is reset. The byte-address
+ * ID has to reach it as a write ending in a stop and a separate read, which it
+ * survives, and the two-byte ID then names it. A part with one-byte addresses,
+ * the GC2063 of the same boards, is still named without a two-byte address
+ * reaching it -- the SP2305 check below is the reason that matters. */
+static bool ot_gc_wide;    /* the part takes two-byte addresses */
+static bool ot_gc_wedged;
+static int ot_gc_wide_reads;
+static int ot_gc_split_reads;
+
+static int ot_gc_read(int fd, unsigned char addr, uint32_t reg,
+                      unsigned int reg_width, unsigned int data_width) {
+    (void)fd;
+    (void)data_width;
+    if (addr != mock_addr || ot_gc_wedged)
+        return -1;
+    if (reg_width == 2)
+        ot_gc_wide_reads++;
+    if (ot_gc_wide) {
+        if (reg_width == 1) {
+            ot_gc_wedged = true;
+            return -1;
+        }
+        return reg == 0x3f0 ? 0x46 : reg == 0x3f1 ? 0x53 : 0x00;
+    }
+    if (reg_width == 2)
+        return 0x00; /* a write to registers 0x03 and 0x04, as far as it knows */
+    return reg == 0xf0 ? 0x20 : reg == 0xf1 ? 0x63 : 0x00;
+}
+
+/* What the separate write and read return: a GC4653 was left with half an
+ * address, and answers with whatever its pointer holds. */
+static int ot_gc_split(int fd, unsigned char addr, uint32_t reg,
+                       unsigned int reg_width, unsigned int data_width) {
+    (void)fd;
+    (void)reg_width;
+    (void)data_width;
+    if (addr != mock_addr || ot_gc_wedged)
+        return -1;
+    ot_gc_split_reads++;
+    if (ot_gc_wide)
+        return 0x00;
+    return reg == 0xf0 ? 0x20 : reg == 0xf1 ? 0x63 : 0x00;
+}
+
+static void check_galaxycore_on_cv610(void) {
+    static const struct {
+        int generation;
+        bool wide;
+        const char *want;
+        unsigned int want_width;
+        bool split;
+    } cases[] = {
+        {HISI_OT, true, "GC4653", 2, true},
+        {HISI_OT, false, "GC2063", 1, true},
+        /* Elsewhere the read stays one transfer: the wedge is the part's
+         * answer to this SoC's back-end, and nothing says other buses want
+         * anything different. */
+        {HISI_V4, false, "GC2063", 1, false},
+    };
+    sensor_ctx_t ctx;
+
+    i2c_read_register = ot_gc_read;
+    galaxycore_split_read = ot_gc_split;
+    for (size_t i = 0; i < ARRCNT(cases); i++) {
+        chip_generation = cases[i].generation;
+        ot_gc_wide = cases[i].wide;
+        ot_gc_wedged = false;
+        ot_gc_wide_reads = ot_gc_split_reads = 0;
+        memset(&ctx, 0, sizeof(ctx));
+
+        bool found = detect_galaxycore_sensor(&ctx, 0, mock_addr);
+        CHECK(found);
+        CHECK(!strcmp(ctx.sensor_id, cases[i].want));
+        CHECK(ctx.reg_width == cases[i].want_width);
+        CHECK(!ot_gc_wedged);
+        CHECK((ot_gc_split_reads > 0) == cases[i].split);
+        if (!cases[i].wide)
+            CHECK(ot_gc_wide_reads == 0);
+        if (!found || strcmp(ctx.sensor_id, cases[i].want) || ot_gc_wedged)
+            fprintf(stderr, "    (%s on %#x: got \"%s\", %s)\n",
+                    cases[i].want, cases[i].generation, ctx.sensor_id,
+                    ot_gc_wedged ? "bus wedged" : "bus fine");
+    }
+    chip_generation = 0;
+    galaxycore_split_read = universal_i2c_read_register;
+    i2c_read_register = mock_read;
+}
+
+/* The split read goes past the reader a bus sweep installs, and has to keep
+ * its count anyway: a swept bus that keeps timing out is left alone, and the
+ * GalaxyCore probe's four addresses must not each wait out the timeout again. */
+static int ot_timeout_calls;
+
+static int ot_timeout_split(int fd, unsigned char addr, uint32_t reg,
+                            unsigned int reg_width, unsigned int data_width) {
+    (void)fd;
+    (void)addr;
+    (void)reg;
+    (void)reg_width;
+    (void)data_width;
+    ot_timeout_calls++;
+    errno = ETIMEDOUT;
+    return -1;
+}
+
+static void check_galaxycore_split_read_keeps_sweep_cutoff(void) {
+    chip_generation = HISI_OT;
+    galaxycore_split_read = ot_timeout_split;
+    sweep_bus_read = mock_read;
+    i2c_read_register = sweep_read_register;
+    sweep_timeouts = 0;
+    ot_timeout_calls = 0;
+
+    for (int i = 0; i < 4; i++)
+        CHECK(galaxycore_narrow_read(0, mock_addr, 0xf0) == -1);
+    CHECK(ot_timeout_calls == SWEEP_BUS_TIMEOUTS);
+    CHECK(sweep_timeouts == SWEEP_BUS_TIMEOUTS);
+
+    chip_generation = 0;
+    galaxycore_split_read = universal_i2c_read_register;
+    i2c_read_register = mock_read;
+    sweep_timeouts = 0;
+}
+
 /* The two IDs SmartSens gives to different parts depending on the SoC. */
 static void check_vendor_dependent(void) {
     static const struct {
@@ -806,6 +940,97 @@ static void check_bus_sweep(void) {
     i2c_read_register = mock_read;
 }
 
+/* ---- one connector at a time ------------------------------------------- */
+
+/* A board with two connectors and the sensor fitted to the second one only:
+ * asking the first must not answer with the second's sensor, as getsensorid()
+ * would after its sweep, and a port the board does not have is refused. The
+ * bus each probe opened is recorded, because the openers take no argument and
+ * read the process-global adapter number. */
+static int ports_sensor_bus;
+static int ports_opened[8];
+static int ports_nopened;
+
+static int ports_open(int adapter_nr) {
+    if (ports_nopened < (int)ARRCNT(ports_opened))
+        ports_opened[ports_nopened++] = adapter_nr;
+    if (adapter_nr != 4 && adapter_nr != 5)
+        return -1;
+    return universal_open_sensor_fd("/dev/null");
+}
+
+/* A cleanup with no arm before it spends a restore somebody else is owed --
+ * the HAL's own setup ungates the sensor clock -- so it is counted. */
+static int ports_cleanups;
+static void ports_cleanup(void) { ports_cleanups++; }
+
+static int ports_read(int fd, unsigned char addr, uint32_t reg,
+                      unsigned int reg_width, unsigned int data_width) {
+    if (i2c_adapter_nr != ports_sensor_bus)
+        return -1;
+    return mock_read(fd, addr, reg, reg_width, data_width);
+}
+
+static void check_sensor_ports(void) {
+    static unsigned char addrs[] = {0x60, 0};
+    static sensor_addr_t table[] = {{SENSOR_OMNIVISION, addrs}, {0, NULL}};
+    /* Bus 6 has no adapter: the third connector's open fails. */
+    static const int buses[] = {4, 5, 6, -1};
+    ipchw_sensor_t s;
+
+    setup_hal_fallback();
+    CHECK(ipchw_sensor_ports() == 0);
+    CHECK(ipchw_sensor_probe(0, &s) == -1);
+
+    hal_sensor_buses = buses;
+    hal_cleanup = ports_cleanup;
+    open_i2c_sensor_fd = ports_open;
+    i2c_read_register = ports_read;
+    i2c_change_addr = mock_change_addr;
+    possible_i2c_addrs = table;
+    mock_clear();
+    mock_set(0x300A, 2, 1, 0x53);
+    mock_set(0x300B, 2, 1, 0x08);
+    i2c_adapter_nr = 0;
+
+    CHECK(ipchw_sensor_ports() == 3);
+
+    ports_sensor_bus = 5;
+    ports_nopened = 0;
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(s.bus == 4 && !s.model[0] && !s.twin[0]);
+    for (int i = 0; i < ports_nopened; i++)
+        CHECK(ports_opened[i] == 4);
+
+    CHECK(ipchw_sensor_probe(1, &s) == 1);
+    CHECK(s.bus == 5);
+    CHECK(!strcmp(s.model, "os08a10"));
+    CHECK(!strcmp(s.twin, "os08a20"));
+    if (strcmp(s.model, "os08a10") || strcmp(s.twin, "os08a20"))
+        fprintf(stderr, "    (port 1: got \"%s\" / \"%s\")\n", s.model, s.twin);
+
+    /* Connector 2's bus does not open: nothing armed, so nothing undone. */
+    ports_cleanups = 0;
+    CHECK(ipchw_sensor_probe(2, &s) == 0);
+    CHECK(s.bus == 6 && !s.model[0]);
+    CHECK(ports_cleanups == 0);
+    /* An armed probe is undone, found or not. */
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(ports_cleanups > 0);
+
+    CHECK(ipchw_sensor_probe(3, &s) == -1);
+    CHECK(ipchw_sensor_probe(-1, &s) == -1);
+    CHECK(ipchw_sensor_probe(0, NULL) == -1);
+    /* The global is put back for `ipctool i2cget` and friends. */
+    CHECK(i2c_adapter_nr == 0);
+
+    hal_sensor_buses = NULL;
+    hal_cleanup = NULL;
+    possible_i2c_addrs = NULL;
+    i2c_read_register = mock_read;
+    mock_clear();
+}
+
 int main(int argc, char **argv) {
     i2c_read_register = mock_read;
     i2c_write_register = mock_write;
@@ -833,8 +1058,11 @@ int main(int argc, char **argv) {
     check_vendor_dependent();
     check_smartsens_variants();
     check_galaxycore_reg_width();
+    check_galaxycore_on_cv610();
+    check_galaxycore_split_read_keeps_sweep_cutoff();
     check_probe_restores_console();
     check_superpix_spared_by_galaxycore();
+    check_sensor_ports();
     check_bus_sweep();
 
     if (failures)

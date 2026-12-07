@@ -110,7 +110,16 @@ int main(void) {
     compatible = "rockchip,rv1126";
     compatible_len = strlen(compatible) + 1;
     check_chip("rv1126", "0-1\n", false, 1);
+    compatible = "rockchip,rk3588s";
+    compatible_len = strlen(compatible) + 1;
+    check_chip("rk3588", NULL, false, 1);
+    static const char exact_after_board[] =
+        "rockchip,rv1109-board\0rockchip,rv1126";
+    compatible = exact_after_board;
+    compatible_len = sizeof(exact_after_board);
+    check_chip("rv1126", "0-1\n", false, 1);
     compatible = "rockchip,rv1106";
+    compatible_len = strlen(compatible) + 1;
     check_chip("rv1106", NULL, false, 4);
 
     int bus;

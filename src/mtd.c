@@ -18,6 +18,7 @@
 
 #include "boards/xm.h"
 #include "chipid.h"
+#include "emmc.h"
 #include "hal/common.h"
 #include "hal/hisi/hal_hisi.h"
 #include "http.h" // MAX_MTDBLOCKS
@@ -527,7 +528,7 @@ static bool mtd_master_path(int num, char master[PATH_MAX]) {
 }
 
 static bool mtd_same_master(const struct mtd_entry *mtds, int n, const int *idx,
-                            const uint64_t *offs) {
+                            const uint64_t *offs, const uint64_t *sizes) {
     char master[PATH_MAX] = {0}, path[PATH_MAX];
     bool all_have_master = true;
     for (int i = 0; i < n; i++) {
@@ -542,25 +543,16 @@ static bool mtd_same_master(const struct mtd_entry *mtds, int n, const int *idx,
     if (all_have_master)
         return true;
 
-    /* Older kernels can expose partitions directly under the controller.
-     * Check that every partition agrees with a single cmdlineparts device. */
-    FILE *f = fopen("/proc/cmdline", "r");
-    if (!f)
-        return false;
-    char *cmdline = NULL;
-    size_t capacity = 0;
-    bool same = getline(&cmdline, &capacity, f) > 0;
-    fclose(f);
-    if (same)
-        cmdline[strcspn(cmdline, "\n")] = 0;
-    for (int i = 0; same && i < n; i++) {
-        const struct mtd_entry *part = &mtds[idx[i]];
-        uint64_t offset;
-        same = mtd_offset_from_single_cmdline(cmdline, part->name,
-                                              part->mtd.size, &offset) &&
-               offset == offs[i];
-    }
-    free(cmdline);
+    /* On kernels that hide the master, match the running kernel's
+     * partition registration records against the enumerated partitions. */
+    const char *names[MAX_MTD];
+    for (int i = 0; i < n; i++)
+        names[i] = mtds[idx[i]].name;
+    char *log = NULL;
+    ssize_t len = get_dmesg_buf(&log);
+    bool same = log && len > 0 &&
+                mtd_one_master_from_log(log, len, n, names, offs, sizes);
+    free(log);
     return same;
 }
 
@@ -576,11 +568,12 @@ static uint64_t mtd_report_address_end(const struct mtd_entry *mtds, int n,
         if (part_end > end)
             end = part_end;
     }
-    return end && (n == 1 || mtd_same_master(mtds, n, idx, offs)) ? end : 0;
+    return end && (n == 1 || mtd_same_master(mtds, n, idx, offs, sizes)) ? end
+                                                                         : 0;
 }
 
-// What the last enum_mtd_info() found the partitions to cover
-static uint64_t flash_size;
+// Partition coverage and the report's legacy minimum size estimate.
+static uint64_t flash_size, chip_size;
 
 uint64_t mtd_flash_size() { return flash_size; }
 
@@ -668,6 +661,7 @@ static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
         sizes[kept++] = sizes[k];
     }
     flash_size = mtd_covered_size(kept, offs, has_off, sizes);
+    chip_size = mtd_chip_size(kept, offs, has_off, sizes);
 
     for (int i = 0; i < n; i++) {
         if (mtds[i].valid && !cb(mtds[i].i, mtds[i].name, &mtds[i].mtd, ctx))
@@ -676,6 +670,52 @@ static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
 }
 
 void enum_mtd_info(void *ctx, cb_mtd cb) { enum_mtd(ctx, cb, NULL); }
+/* An eMMC camera has no MTD to walk, and its rom entry says so: the type,
+ * the chip's size and the GPT's partitions, by name and size, where an MTD
+ * entry names its own -- and, for each partition the backup's plan stores,
+ * how many bytes of it are stored, so what the catalogue promises is what
+ * the blocks carry. No sha1 per partition: hashing a 736 MB system for
+ * every `ipctool` run is a trade nothing on the receiving end asks for. */
+static bool emmc_rom_info(cJSON *j_inner) {
+    const emmc_flash *f = emmc_flash_once();
+    if (!f->ready)
+        return false;
+
+    ADD_PARAM("type", "emmc");
+
+    unsigned long long sectors = 0;
+    char path[256];
+    snprintf(path, sizeof(path), "/sys/block/%s/size", f->dev);
+    FILE *sf = fopen(path, "r");
+    if (sf) {
+        if (fscanf(sf, "%llu", &sectors) != 1)
+            sectors = 0;
+        fclose(sf);
+    }
+    if (sectors)
+        ADD_PARAM_FMT("size", "%dM", (int)(sectors * 512 / 1024 / 1024));
+
+    cJSON *j_part = cJSON_CreateArray();
+    for (int i = 0; i < f->nparts; i++) {
+        cJSON *j_p = cJSON_CreateObject();
+        cJSON_AddItemToArray(j_part, j_p);
+        cJSON_AddStringToObject(j_p, "name", f->parts[i].name);
+        char sz[32];
+        snprintf(sz, sizeof(sz), "0x%llx",
+                 (unsigned long long)f->parts[i].size);
+        cJSON_AddStringToObject(j_p, "size", sz);
+        for (int j = 0; j < f->nplan; j++) {
+            if (!emmc_plan_of(&f->plan[j], &f->parts[i]))
+                continue;
+            snprintf(sz, sizeof(sz), "0x%llx",
+                     (unsigned long long)f->plan[j].stored);
+            cJSON_AddStringToObject(j_p, "stored", sz);
+            break;
+        }
+    }
+    cJSON_AddItemToObject(j_inner, "partitions", j_part);
+    return true;
+}
 
 cJSON *get_mtd_info() {
     enum_mtd_ctx ctx;
@@ -687,16 +727,24 @@ cJSON *get_mtd_info() {
 
     uint64_t address_end;
     enum_mtd(&ctx, cb_mtd_info, &address_end);
+    cJSON *j_inner = ctx.json;
     if (!ctx.mtd_type) {
         // cb_mtd_info was never called.
         cJSON_Delete(ctx.j_part);
+        // No MTD to walk: the flash may be eMMC, whose rom entry tells the
+        // chip's size and the GPT's partitions. Not there either, the entry
+        // stays empty, as it has been.
+        emmc_rom_info(j_inner);
     }
 
-    cJSON *j_inner = ctx.json;
-
     if (ctx.totalsz) {
-        ADD_PARAM_FMT("size", "%dM", (int)(mtd_flash_size() / 1024 / 1024));
-        ADD_PARAM("size-source", "partition-coverage");
+        const char *model = getchipname();
+        bool rv11xx =
+            model && (!strcmp(model, "rv1109") || !strcmp(model, "rv1126"));
+        uint64_t size = rv11xx ? flash_size : chip_size;
+        ADD_PARAM_FMT("size", "%dM", (int)(size / 1024 / 1024));
+        if (rv11xx)
+            ADD_PARAM("size-source", "partition-coverage");
         if (address_end)
             ADD_PARAM_FMT("address-end", "0x%" PRIx64, address_end);
     }

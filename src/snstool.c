@@ -69,7 +69,7 @@ struct {
 };
 
 static int prepare_i2c_sensor(unsigned char i2c_addr) {
-    int fd = open_i2c_sensor_fd();
+    int fd = open_i2c_sensor_fd(i2c_adapter_nr);
     if (fd == -1) {
         puts("Device not found");
         exit(EXIT_FAILURE);
