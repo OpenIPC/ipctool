@@ -26,6 +26,7 @@ static sensor_addr_t rockchip_possible_i2c_addrs[] = {
     {SENSOR_GALAXYCORE, gc_addrs}, {SENSOR_IMAGEDESIGN, imagedesign_addrs},
     {0, NULL}};
 
+#ifndef STANDALONE_LIBRARY
 static bool four_present_cpus(void) {
     FILE *f = fopen("/sys/devices/system/cpu/present", "r");
     if (!f)
@@ -72,6 +73,7 @@ done:
 }
 
 static bool cpu_topology_corrected;
+#endif
 
 bool rockchip_detect_cpu(char *name) {
     FILE *f = fopen("/proc/device-tree/compatible", "r");
@@ -109,9 +111,11 @@ bool rockchip_detect_cpu(char *name) {
     if (!found)
         return false;
 
+#ifndef STANDALONE_LIBRARY
     cpu_topology_corrected = !strcmp(name, "rv1109") && four_present_cpus();
     if (cpu_topology_corrected)
         strcpy(name, "rv1126");
+#endif
 
     chip_generation =
         (!strcmp(name, "rv1103") || !strcmp(name, "rv1106")) ? RV1106 : 0;
