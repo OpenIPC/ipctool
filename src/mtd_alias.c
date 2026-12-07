@@ -117,13 +117,32 @@ static const char *scan_mtddef(const char *s, const char *name, uint64_t size,
     }
 }
 
-bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
-                             uint64_t size, uint64_t *offset) {
-    // The kernel keeps the last one it is given
+static const char *last_mtdparts(const char *cmdline) {
+    // The kernel keeps the last one it is given.
     const char *def = NULL;
     for (const char *p = cmdline; (p = strstr(p, "mtdparts=")); p++)
         if (p == cmdline || p[-1] == ' ')
             def = p + strlen("mtdparts=");
+    return def;
+}
+
+bool mtd_offset_from_single_cmdline(const char *cmdline, const char *name,
+                                    uint64_t size, uint64_t *offset) {
+    const char *def = last_mtdparts(cmdline);
+    if (!def)
+        return false;
+    size_t len = strcspn(def, " \n");
+    const char *colon = memchr(def, ':', len);
+    if (!colon || colon == def || memchr(def, ';', len))
+        return false;
+    int found = 0;
+    const char *end = scan_mtddef(colon + 1, name, size, offset, &found);
+    return end == def + len && found == 1;
+}
+
+bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
+                             uint64_t size, uint64_t *offset) {
+    const char *def = last_mtdparts(cmdline);
     if (!def)
         return false;
 

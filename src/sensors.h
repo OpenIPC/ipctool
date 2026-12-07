@@ -2,6 +2,7 @@
 #define SENSORID_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
@@ -18,6 +19,7 @@ typedef struct {
 const char *getchipvendor();
 const char *getsensoridentity();
 cJSON *detect_sensors();
+bool inventory_sensor_identity(char *identity, size_t size);
 bool getsensorid(sensor_ctx_t *ctx);
 
 #endif /* SENSORID_H */

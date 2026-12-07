@@ -105,8 +105,6 @@ int main(void) {
     mtd_mark_aliases(1, &zero, &f, &one, &a);
     CHECK(!a, "a lone partition called an alias");
 
-    if (!failed)
-        printf("mtd_alias_test: ok\n");
     // Where a partition lies, as a kernel without sysfs offsets tells it
     uint64_t at;
     const char *hi = "mem=32M console=ttyAMA0,115200 root=/dev/mtdblock3 "
@@ -155,6 +153,31 @@ int main(void) {
     CHECK(!mtd_offset_from_cmdline("mtdparts=a:1M(x", "x", 0x100000, &at),
           "unterminated");
 
+    const char *ebaina = "mtdparts=spi-nand0:1M@3M(vnvm),4M(uboot),8M(boot),"
+                         "144M(rootfs),96M(oem),-(userdata)";
+    const char *parts[] = {"vnvm", "uboot", "boot", "rootfs", "oem"};
+    uint64_t ebaina_offs[5] = {0},
+             ebaina_sizes[] = {
+                 0x100000, 0x400000, 0x800000, 0x9000000, 0x6000000,
+             };
+    bool ebaina_known[] = {true, true, true, true, true}, ebaina_aliases[5];
+    for (int i = 0; i < 5; i++)
+        CHECK(mtd_offset_from_single_cmdline(ebaina, parts[i], ebaina_sizes[i],
+                                             &ebaina_offs[i]),
+              "Ebaina partition %s", parts[i]);
+    CHECK(ebaina_offs[0] == 0x300000, "Ebaina leading gap");
+    CHECK(ebaina_offs[4] + ebaina_sizes[4] == 0x10000000, "Ebaina address end");
+    mtd_mark_aliases(5, ebaina_offs, ebaina_known, ebaina_sizes,
+                     ebaina_aliases);
+    for (int i = 0; i < 5; i++)
+        CHECK(!ebaina_aliases[i], "Ebaina partition %s is not an alias",
+              parts[i]);
+    CHECK(mtd_covered_size(5, ebaina_offs, ebaina_known, ebaina_sizes) ==
+              253 * 1024 * 1024,
+          "Ebaina coverage");
+    CHECK(!mtd_offset_from_single_cmdline(over, "a", 0x100000, &at),
+          "must reject a multi-device map");
+
     // The kernel's own format, on 3.0 to 6.x, in the shapes dmesg gives it
     static const char klog[] =
         "<5>Creating 5 MTD partitions on \"hi_sfc\":\n"
@@ -188,5 +211,7 @@ int main(void) {
     CHECK(!mtd_offset_from_log(klog, 10, "BOOT", 0x20000, &at), "len");
     CHECK(!mtd_offset_from_log("", 0, "BOOT", 0x20000, &at), "empty");
 
+    if (!failed)
+        printf("mtd_alias_test: ok\n");
     return failed;
 }

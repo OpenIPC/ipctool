@@ -1,5 +1,6 @@
 #include <dirent.h>
 #include <errno.h>
+#include <inttypes.h>
 #include <netinet/in.h>
 #include <regex.h>
 #include <stdint.h>
@@ -507,12 +508,83 @@ bool mtd_flash_offset(int num, const char *name, uint64_t size,
     return known;
 }
 
+/* A registered MTD master is the parent of its partition devices. */
+static bool mtd_master_path(int num, char master[PATH_MAX]) {
+    char path[64];
+    snprintf(path, sizeof(path), "/sys/class/mtd/mtd%d", num);
+    if (!realpath(path, master))
+        return false;
+
+    char *slash = strrchr(master, '/');
+    if (!slash)
+        return false;
+    *slash = 0;
+    const char *name = strrchr(master, '/');
+    if (!name || strncmp(++name, "mtd", 3))
+        return false;
+    size_t digits = strspn(name + 3, "0123456789");
+    return digits && !name[3 + digits];
+}
+
+static bool mtd_same_master(const struct mtd_entry *mtds, int n, const int *idx,
+                            const uint64_t *offs) {
+    char master[PATH_MAX] = {0}, path[PATH_MAX];
+    bool all_have_master = true;
+    for (int i = 0; i < n; i++) {
+        if (!mtd_master_path(mtds[idx[i]].i, path)) {
+            all_have_master = false;
+            continue;
+        }
+        if (*master && strcmp(master, path))
+            return false;
+        strcpy(master, path);
+    }
+    if (all_have_master)
+        return true;
+
+    /* Older kernels can expose partitions directly under the controller.
+     * Check that every partition agrees with a single cmdlineparts device. */
+    FILE *f = fopen("/proc/cmdline", "r");
+    if (!f)
+        return false;
+    char *cmdline = NULL;
+    size_t capacity = 0;
+    bool same = getline(&cmdline, &capacity, f) > 0;
+    fclose(f);
+    if (same)
+        cmdline[strcspn(cmdline, "\n")] = 0;
+    for (int i = 0; same && i < n; i++) {
+        const struct mtd_entry *part = &mtds[idx[i]];
+        uint64_t offset;
+        same = mtd_offset_from_single_cmdline(cmdline, part->name,
+                                              part->mtd.size, &offset) &&
+               offset == offs[i];
+    }
+    free(cmdline);
+    return same;
+}
+
+static uint64_t mtd_report_address_end(const struct mtd_entry *mtds, int n,
+                                       const int *idx, const uint64_t *offs,
+                                       const bool *has_off,
+                                       const uint64_t *sizes) {
+    uint64_t end = 0;
+    for (int i = 0; i < n; i++) {
+        if (!has_off[i] || sizes[i] > UINT64_MAX - offs[i])
+            return 0;
+        uint64_t part_end = offs[i] + sizes[i];
+        if (part_end > end)
+            end = part_end;
+    }
+    return end && (n == 1 || mtd_same_master(mtds, n, idx, offs)) ? end : 0;
+}
+
 // What the last enum_mtd_info() found the partitions to cover
 static uint64_t flash_size;
 
 uint64_t mtd_flash_size() { return flash_size; }
 
-void enum_mtd_info(void *ctx, cb_mtd cb) {
+static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
     FILE *fp;
     char dev[80];
     int n = 0, es, ee;
@@ -581,6 +653,9 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
         sizes[m] = mtds[i].mtd.size;
         idx[m++] = i;
     }
+    if (address_end)
+        *address_end =
+            mtd_report_address_end(mtds, m, idx, offs, has_off, sizes);
     mtd_mark_aliases(m, offs, has_off, sizes, alias);
     int kept = 0;
     for (int k = 0; k < m; k++) {
@@ -600,6 +675,8 @@ void enum_mtd_info(void *ctx, cb_mtd cb) {
     }
 }
 
+void enum_mtd_info(void *ctx, cb_mtd cb) { enum_mtd(ctx, cb, NULL); }
+
 cJSON *get_mtd_info() {
     enum_mtd_ctx ctx;
     memset(&ctx, 0, sizeof(ctx));
@@ -608,7 +685,8 @@ cJSON *get_mtd_info() {
 
     parse_partitions(ctx.mpoints);
 
-    enum_mtd_info(&ctx, cb_mtd_info);
+    uint64_t address_end;
+    enum_mtd(&ctx, cb_mtd_info, &address_end);
     if (!ctx.mtd_type) {
         // cb_mtd_info was never called.
         cJSON_Delete(ctx.j_part);
@@ -616,8 +694,12 @@ cJSON *get_mtd_info() {
 
     cJSON *j_inner = ctx.json;
 
-    if (ctx.totalsz)
+    if (ctx.totalsz) {
         ADD_PARAM_FMT("size", "%dM", (int)(mtd_flash_size() / 1024 / 1024));
+        ADD_PARAM("size-source", "partition-coverage");
+        if (address_end)
+            ADD_PARAM_FMT("address-end", "0x%" PRIx64, address_end);
+    }
 
     if (hal_fmc_mode) {
         const char *fmc_mode = hal_fmc_mode();
