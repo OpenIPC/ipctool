@@ -201,6 +201,15 @@ static void sweep(void) {
 #define OT CV610_PERI_CRG8464_ADDR
 
 int main(void) {
+    /* The chip ID an 00S reads (OpenIPC/defib#148) is a CV610 like the
+     * family's own. */
+    chip_generation = 0;
+    CHECK(strcmp(get_hisi_chip_id(0x3516C616, 0), "3516CV610") == 0);
+    CHECK(chip_generation == HISI_OT);
+    chip_generation = 0;
+    CHECK(strcmp(get_hisi_chip_id(0x3516C610, 0), "3516CV610") == 0);
+    CHECK(chip_generation == HISI_OT);
+
     /* setup_hal_hisi() is what installs the two hooks, so driving the tests
      * through them proves that wiring as well. */
 

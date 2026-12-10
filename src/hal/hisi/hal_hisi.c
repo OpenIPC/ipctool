@@ -1220,6 +1220,11 @@ static const char *get_hisi_chip_id(uint32_t family_id, uint8_t scsysid0) {
 #endif
 #ifdef IPCHW_HISI_V5
     case 0x3516C610:
+    /* SCSYSID is per SKU on this family, not per family: an 00S (OTP
+     * version 0x240107, 128 MB DDR3 in QFN) on an H5SVX-50PSD-V2 reads
+     * 0x3516C616 (OpenIPC/defib#148). The SDK V1.0.2.0's sys_config names
+     * only 0x3516C610 (its "CV610_10B") and 0x24A10. */
+    case 0x3516C616:
         chip_generation = HISI_OT;
         return "3516CV610";
 #endif
