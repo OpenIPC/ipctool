@@ -1,4 +1,5 @@
-/* Fullhan FH8852/FH8856/FH8858, V100, V200 and V210: the pad-mux backend.
+/* Fullhan FH8852/FH8856/FH8858, V100, V200 and V210, and FH8852V201: the
+ * pad-mux backend.
  *
  * The HiSilicon shape. Every pad has one register in the PMU block, at
  * 0xF0000080 + 4 * pad (arch/arm/mach-fh board.c: fh_pinctrl_init(
@@ -69,7 +70,11 @@ typedef struct {
 #define FH_TABLE(t) ((fh_table_t){t, (int)(sizeof(t) / sizeof(*(t)))})
 
 /* FH8856V201 and FH8858V201 are recognised but have no table: the vendor
- * kernel ships none for them, and their pads are not assumed to match. */
+ * kernel ships none for them, and their pads are not assumed to match.
+ * FH8852V201 is another die (see hal/fh.h) and has its own: the same register
+ * per pad and the same mfs field, with pads 9 and 10 absent and the pads
+ * from 11 on carrying what FH865x has two pads earlier. On it the flash's
+ * SSI0 is pads 25 and 27..30. */
 static fh_table_t table(void) {
     switch (chip_generation) {
     case CHIP_FH8852V200:
@@ -79,6 +84,8 @@ static fh_table_t table(void) {
     case CHIP_FH8856V210:
     case CHIP_FH8858V210:
         return FH_TABLE(FH_V200_funcs);
+    case CHIP_FH8852V201:
+        return FH_TABLE(FH_V201_funcs);
     case CHIP_FH8852V100:
     case CHIP_FH8856V100:
         return FH_TABLE(FH_V100_funcs);

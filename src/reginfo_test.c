@@ -1442,6 +1442,7 @@ static void test_table_integrity(void) {
 #ifdef IPCHW_PADMUX_FH
         {CHIP_FH8852V200, "FH8852V200"},
         {CHIP_FH8852V100, "FH8852V100"},
+        {CHIP_FH8852V201, "FH8852V201"},
 #endif
 #ifdef IPCHW_PADMUX_ANYKA
         {AK39_AV100, "AK3918AV100"},
@@ -1963,6 +1964,39 @@ static void test_fh(void) {
     puts("Fullhan FH8852V100: the same layout, its own table");
     as_chip(CHIP_FH8852V100, "FH8852V100");
     CHECK(ipchw_padmux_by_pad(9, &r, 1) >= 1 && r.address == 0xF0000130);
+
+    /* `reginfo` decodes a pad's selector from the word it printed, through
+     * padmux_func_number(), so a pad with no GPIO number is decoded too: on
+     * V200 pad 21 is MAC_REF_CLK alone. */
+    as_chip(CHIP_FH8852V200, "FH8852V200");
+    CHECK(ipchw_padmux_by_func("MAC_REF_CLK", &r, 1) == 1 &&
+          r.address == 0xF00000D4 && r.gpio_pad == -1);
+    {
+        ipchw_padmux_t word = r;
+        word.func = 0x00001100; /* selector 0, enables as read */
+        CHECK(padmux_func_number(&word) == padmux_func_number(&r));
+        word.func = 0x03001100; /* a selector the pad does not offer */
+        CHECK(padmux_func_number(&word) != padmux_func_number(&r));
+    }
+
+    /* FH8852V201 is the Cortex-A7 die and its pads are not V200's. A stock
+     * U-Boot's `pinctrl printall` on a Huishi H41 (OpenIPC/ipctool#319): pad
+     * 8 is GPIO13, there are no pads 9 and 10, pad 11 reads 0x01001100 and
+     * carries GPIO39, pad 29 reads 0x01001130 and carries GPIO9 (the flash's
+     * SSI0_D2 otherwise), pad 47 is MIPI_DN1. */
+    puts("Fullhan FH8852V201: its own table");
+    as_chip(CHIP_FH8852V201, "FH8852V201");
+    CHECK(ipchw_padmux_by_func("GPIO13", &r, 1) == 1 &&
+          r.address == 0xF00000A0 && r.gpio_pad == 13);
+    CHECK(ipchw_padmux_by_func("MIPI_DN1", &r, 1) == 1 &&
+          r.address == 0xF000013C);
+    CHECK(ipchw_padmux_by_pad(39, &r, 1) == 4 && r.address == 0xF00000AC);
+    fake_write(0xF00000AC, 0x01001100, 32);
+    CHECK(ipchw_padmux_get(39, &r) == 1 && !strcmp(r.func_name, "GPIO39"));
+    fake_write(0xF00000F4, 0x01001130, 32);
+    CHECK(ipchw_padmux_get(9, &r) == 1 && !strcmp(r.func_name, "GPIO9"));
+    CHECK(ipchw_padmux_by_func("SSI0_D2", &r, 1) == 1 &&
+          r.address == 0xF00000F4 && r.gpio_pad == 9);
 
     /* Recognised, but the vendor ships no table for it. */
     as_chip(CHIP_FH8856V201, "FH8856V201");

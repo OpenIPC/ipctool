@@ -95,6 +95,19 @@ bool fh_detect_cpu(char *chip_name) {
                 break;
             }
             break;
+        case 0x20102801:
+            /* The Cortex-A7 die FH8626V200 and FT-C203 are also built on. A
+             * stock FH8852V201 U-Boot's chip table: package 0x00000003 under
+             * mask 0x00FFFFFF at PMU 0x33C (OpenIPC/ipctool#319). The other
+             * packages keep the kernel's own name. */
+            mem_reg(REG_PMU_CHIP_INFO, &chipinfo, OP_READ);
+            if ((chipinfo & 0xffffff) == 0x000003) {
+                strcpy(chip_name, "FH8852V201");
+                chip_generation = CHIP_FH8852V201;
+            } else {
+                strcpy(chip_name, buf);
+            }
+            break;
         case 0x20031601:
             /* mach-fh/fh_chipid.c reads the FH865x package from CHIP_INFO */
             mem_reg(REG_PMU_CHIP_INFO, &chipinfo, OP_READ);

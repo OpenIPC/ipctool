@@ -694,6 +694,9 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_ANYKA)
     .EMMC_MCLK = "EMMC_MCLK",
 #endif
+#if defined(IPCHW_PADMUX_FH)
+    .EMMC_RST = "EMMC_RST",
+#endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .EMMC_RST_MODE_1 = "EMMC_RST_MODE_1",
 #endif
@@ -1789,13 +1792,13 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_NOVATEK)
     .I2C_2_SDA = "I2C_2_SDA",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_FH) || defined(IPCHW_PADMUX_V1)
     .I2C_SCL = "I2C_SCL",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
     .I2C_SCL_1 = "I2C_SCL_1",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_FH) || defined(IPCHW_PADMUX_V1)
     .I2C_SDA = "I2C_SDA",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
@@ -2427,6 +2430,24 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V1)
     .MII_TXER = "MII_TXER",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .MIPI_CKN = "MIPI_CKN",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .MIPI_CKP = "MIPI_CKP",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .MIPI_DN0 = "MIPI_DN0",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .MIPI_DN1 = "MIPI_DN1",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .MIPI_DP0 = "MIPI_DP0",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .MIPI_DP1 = "MIPI_DP1",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
     .MIPI_LVDS_CLK0 = "MIPI_LVDS_CLK0",
@@ -7287,6 +7308,30 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
     .SSI_SLV_DT = "SSI_SLV_DT",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_H_0 = "STM_H_0",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_H_1 = "STM_H_1",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_H_2 = "STM_H_2",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_H_3 = "STM_H_3",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_V_0 = "STM_V_0",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_V_1 = "STM_V_1",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_V_2 = "STM_V_2",
+#endif
+#if defined(IPCHW_PADMUX_FH)
+    .STM_V_3 = "STM_V_3",
 #endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SVB_PWM = "SVB_PWM",

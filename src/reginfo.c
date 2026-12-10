@@ -3461,12 +3461,7 @@ static const muxctrl_reg_t **dump_regs_by_chip(void) {
         break;
     }
 
-    const muxctrl_reg_t **regs = regs_by_chip();
-    if (regs == NULL) {
-        fprintf(stderr, "Platform is not supported\n");
-        exit(EXIT_FAILURE);
-    }
-    return regs;
+    return regs_by_chip();
 }
 
 /* The field of a dumped register worth bracketing a name against. Only the
@@ -3494,8 +3489,63 @@ static uint32_t dump_mask(void) {
     }
 }
 
+/* Fullhan's only pad table is its backend's, one register per pad
+ * (hal/fh_padmux.c), so `reginfo` walks that register by register: the raw
+ * word, and the pad's functions with the one its selector names in brackets.
+ * The selector is decoded from the word printed, not read again, so a pad
+ * with no GPIO number is decoded too. Fullhan alone, because the walk groups
+ * rows by address, and on the families that keep several pads in one register
+ * (Anyka, XM) that would put two pads' functions on one line under one pad's
+ * selector. A register it cannot read makes the exit status a failure. */
+static int dump_padmux_regs(bool script_mode) {
+    int n = strcmp(getchipvendor(), VENDOR_FH) == 0
+                ? ipchw_padmux_by_prefix("", NULL, 0)
+                : -1;
+    if (n <= 0) {
+        fprintf(stderr, "Platform is not supported\n");
+        return EXIT_FAILURE;
+    }
+
+    ipchw_padmux_t *rows = calloc((size_t)n, sizeof(*rows));
+    if (rows == NULL) {
+        fprintf(stderr, "out of memory\n");
+        return EXIT_FAILURE;
+    }
+    n = ipchw_padmux_by_prefix("", rows, n);
+
+    bool failed = false;
+    for (int i = 0, reg_num = 0; i < n; reg_num++) {
+        int j = i;
+        while (j < n && rows[j].address == rows[i].address)
+            j++;
+
+        uint32_t val;
+        if (!mem_reg(rows[i].address, &val, OP_READ)) {
+            fprintf(stderr, "read reg %#x error\n", rows[i].address);
+            failed = true;
+        } else if (script_mode) {
+            printf("devmem %#x 32 %#x\n", rows[i].address, val);
+        } else {
+            ipchw_padmux_t word = rows[i];
+            word.func = (int)val;
+            const int sel = padmux_func_number(&word);
+            printf("muxctrl_reg%d %#x %#x", reg_num, rows[i].address, val);
+            for (int k = i; k < j; k++)
+                printf(padmux_func_number(&rows[k]) == sel ? " [%s]" : " %s",
+                       rows[k].func_name);
+            puts("");
+        }
+        i = j;
+    }
+
+    free(rows);
+    return failed ? EXIT_FAILURE : EXIT_SUCCESS;
+}
+
 static int dump_regs(bool script_mode) {
     const muxctrl_reg_t **regs = dump_regs_by_chip();
+    if (regs == NULL)
+        return dump_padmux_regs(script_mode);
 
     for (int reg_num = 0; regs[reg_num]; reg_num++) {
         uint32_t val;
