@@ -125,7 +125,8 @@ def emit(tables, sources):
     w(" *   tools/gen_fh_padmux.py \\")
     w(" *       %s" % args)
     w(" *")
-    w(" * From OpenIPC/linux, as <branch>@<commit>/<path>:")
+    w(" * Sources, by sha256 prefix: OpenIPC/linux as <branch>@<commit>/<path>,")
+    w(" * and tools/fh_iopad/ for a chip whose kernel source is not public:")
     for tag, paths in sources:
         for p in paths:
             w(" *   %s  %s" % (digest(p), p))

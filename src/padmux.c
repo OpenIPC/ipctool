@@ -91,6 +91,7 @@ const padmux_ops_t *padmux_ops(void) {
     case CHIP_FH8858V210:
     case CHIP_FH8856V201:
     case CHIP_FH8858V201:
+    case CHIP_FH8852V201:
         return &PADMUX_OPS_FH;
 #endif
 #ifdef IPCHW_PADMUX_ANYKA
