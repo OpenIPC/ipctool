@@ -168,8 +168,19 @@ function does not degrade, it misleads.
   not be set to `HISI_OT`, and `regs_by_chip()` would return NULL. **No table
   rather than the wrong one** -- the safe failure.
 
+  **One 00S turned up, and it is QFN.** An H5SVX-50PSD-V2 with OTP version
+  `0x240107` (00S, per the SDK's `svb.h`) reports `0x3516C616`, and every
+  sign on that board says QFN, against the data sheet's "00S is TFBGA": its
+  factory DDR table is `..._00S_DDR3_128MB_16bit-A7_QFN`, its vendor kernel
+  boots `board=dmeb_qfn`, and with OpenIPC's QFN pin setup it found its
+  IMX335 on i2c-0 and gave video (OpenIPC/firmware#3186). So `0x3516C616`
+  maps to 3516CV610 and gets this table; the SKU letters do not fix the
+  package. The SDK's own drivers do not trust them either: its eMMC code
+  asks OTP, bit 17 of `0x101E001C` (`EMMC_INPUT_SEL`, set on BGA). That bit
+  is the check to add if a TFBGA part ever reports one of these ids.
+
   The 25 wrong registers only land if a TFBGA part reports `0x3516C610`
-  itself. If one turns up, the fix is a second table selected on its id, and
+  or `0x3516C616`. If one turns up, the fix is a second table selected on its id, and
   the id is the thing to capture from the board. Until then this is left
   alone: changing `CV610regs` to the TFBGA map would break the three QFN SKUs
   and the CV608 it is currently right about.

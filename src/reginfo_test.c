@@ -331,6 +331,29 @@ static void test_by_pad(void) {
 }
 #endif
 
+#ifdef IPCHW_PADMUX_V5
+/* Every chip id that names itself 3516CV610 -- 0x3516C610, and the 00S's
+ * 0x3516C616 -- gets the QFN map. That 00S is a QFN part whatever the data
+ * sheet says of 00S in general: its factory DDR table is
+ * "..._00S_DDR3_128MB_16bit-A7_QFN", its vendor kernel boots board=dmeb_qfn,
+ * and with OpenIPC's QFN pin setup it found its IMX335 on i2c-0 and gave
+ * video (OpenIPC/firmware#3186). The QFN encoding is the one where eMMC data
+ * shares SDIO0's selector; on TFBGA it is a selector of its own. */
+static void test_cv610_is_qfn(void) {
+    puts("CV610: the QFN map");
+    as_chip(HISI_OT, "3516CV610");
+
+    ipchw_padmux_t r;
+    if (one("SDIO0_CDATA1/EMMC_DATA1", &r))
+        CHECK(r.address == 0x1026002C && r.func == 1);
+    /* The IR-cut pair of that board (GPIO 1 and 9) are GPIO at selector 0. */
+    if (one("GPIO0_1", &r))
+        CHECK(r.address == 0x10260004 && r.func == 0);
+    if (one("GPIO1_1", &r))
+        CHECK(r.address == 0x11130048 && r.func == 0);
+}
+#endif
+
 #ifdef IPCHW_PADMUX_V4
 static void test_counts_past_max(void) {
     puts("the count is matches, not rows written");
@@ -2063,6 +2086,9 @@ int main(void) {
     test_v1_pwm();
     test_prefix_is_not_substring();
     test_by_pad();
+#endif
+#ifdef IPCHW_PADMUX_V5
+    test_cv610_is_qfn();
 #endif
 #ifdef IPCHW_PADMUX_V2
     test_v2_pwm();
