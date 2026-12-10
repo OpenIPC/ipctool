@@ -1965,6 +1965,20 @@ static void test_fh(void) {
     as_chip(CHIP_FH8852V100, "FH8852V100");
     CHECK(ipchw_padmux_by_pad(9, &r, 1) >= 1 && r.address == 0xF0000130);
 
+    /* `reginfo` decodes a pad's selector from the word it printed, through
+     * padmux_func_number(), so a pad with no GPIO number is decoded too: on
+     * V200 pad 21 is MAC_REF_CLK alone. */
+    as_chip(CHIP_FH8852V200, "FH8852V200");
+    CHECK(ipchw_padmux_by_func("MAC_REF_CLK", &r, 1) == 1 &&
+          r.address == 0xF00000D4 && r.gpio_pad == -1);
+    {
+        ipchw_padmux_t word = r;
+        word.func = 0x00001100; /* selector 0, enables as read */
+        CHECK(padmux_func_number(&word) == padmux_func_number(&r));
+        word.func = 0x03001100; /* a selector the pad does not offer */
+        CHECK(padmux_func_number(&word) != padmux_func_number(&r));
+    }
+
     /* FH8852V201 is the Cortex-A7 die and its pads are not V200's. A stock
      * U-Boot's `pinctrl printall` on a Huishi H41 (OpenIPC/ipctool#319): pad
      * 8 is GPIO13, there are no pads 9 and 10, pad 11 reads 0x01001100 and

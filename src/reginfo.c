@@ -3492,9 +3492,11 @@ static uint32_t dump_mask(void) {
 /* Fullhan's only pad table is its backend's, one register per pad
  * (hal/fh_padmux.c), so `reginfo` walks that register by register: the raw
  * word, and the pad's functions with the one its selector names in brackets.
- * Fullhan alone, because the walk groups rows by address, and on the families
- * that keep several pads in one register (Anyka, XM) that would put two pads'
- * functions on one line under one pad's selector. */
+ * The selector is decoded from the word printed, not read again, so a pad
+ * with no GPIO number is decoded too. Fullhan alone, because the walk groups
+ * rows by address, and on the families that keep several pads in one register
+ * (Anyka, XM) that would put two pads' functions on one line under one pad's
+ * selector. A register it cannot read makes the exit status a failure. */
 static int dump_padmux_regs(bool script_mode) {
     int n = strcmp(getchipvendor(), VENDOR_FH) == 0
                 ? ipchw_padmux_by_prefix("", NULL, 0)
@@ -3511,6 +3513,7 @@ static int dump_padmux_regs(bool script_mode) {
     }
     n = ipchw_padmux_by_prefix("", rows, n);
 
+    bool failed = false;
     for (int i = 0, reg_num = 0; i < n; reg_num++) {
         int j = i;
         while (j < n && rows[j].address == rows[i].address)
@@ -3518,21 +3521,17 @@ static int dump_padmux_regs(bool script_mode) {
 
         uint32_t val;
         if (!mem_reg(rows[i].address, &val, OP_READ)) {
-            printf("read reg %#x error\n", rows[i].address);
+            fprintf(stderr, "read reg %#x error\n", rows[i].address);
+            failed = true;
         } else if (script_mode) {
             printf("devmem %#x 32 %#x\n", rows[i].address, val);
         } else {
-            ipchw_padmux_t now;
-            const char *carrying =
-                rows[i].gpio_pad >= 0 &&
-                        ipchw_padmux_get(rows[i].gpio_pad, &now) == 1
-                    ? now.func_name
-                    : NULL;
+            ipchw_padmux_t word = rows[i];
+            word.func = (int)val;
+            const int sel = padmux_func_number(&word);
             printf("muxctrl_reg%d %#x %#x", reg_num, rows[i].address, val);
             for (int k = i; k < j; k++)
-                printf(carrying && !strcmp(rows[k].func_name, carrying)
-                           ? " [%s]"
-                           : " %s",
+                printf(padmux_func_number(&rows[k]) == sel ? " [%s]" : " %s",
                        rows[k].func_name);
             puts("");
         }
@@ -3540,7 +3539,7 @@ static int dump_padmux_regs(bool script_mode) {
     }
 
     free(rows);
-    return EXIT_SUCCESS;
+    return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
 static int dump_regs(bool script_mode) {
