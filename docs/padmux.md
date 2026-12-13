@@ -310,7 +310,9 @@ have the same TOP layout without the DSI group, and more S, L and D pads.
 Which die it is comes from the TOP chip-ID word (`/proc/nvt_info/nvt_pinmux/
 chip_id`), and it names the die rather than the part. NT98562 and NT98566 are
 both `0x7021` and differ in an eFuse package word whose decoding the SDK
-ships as a binary, so both report as NT98566; `0x5021` is NA51084, which
+ships as a binary, so the name comes from the DRAM in the package (64 MB is
+an NT98562, more an NT98566, NT98566 when the device tree gives no size);
+`0x5021` is NA51084, which
 u-boot's clock code shows to be the NT98528/NT98529 die (the 529 told apart
 by OTP), and reports as NT98528. `0x4821` (NA51055, under which the SDK
 mentions both NT98520 and NT98525) and `0xBC21` (NA51090, NT98636) take their
@@ -679,7 +681,8 @@ in.
   table.
 - **NT98562 against NT98566, NT98528 against NT98529.** One die each, told
   apart by eFuse or OTP words the SDK decodes only in binaries. The pad
-  tables are per die, so they are not affected; only the reported name is.
+  tables are per die, so they are not affected; only the reported name is,
+  and for NA51089 the package's DRAM stands in for the eFuse word.
 - **Novatek states two options create at once.** In about a fifth of the
   replayed calls some pad is claimed twice -- a 12-bit sensor's pixel clock
   and MCLK2 both on `S_GPIO1`, say. The vendor code checks for neither and no

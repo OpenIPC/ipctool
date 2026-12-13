@@ -1,6 +1,8 @@
 #include "hal/novatek.h"
 
 #include <math.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,6 +24,67 @@ static sensor_addr_t novatek_possible_i2c_addrs[] = {
     {SENSOR_ONSEMI, onsemi_addrs}, {SENSOR_OMNIVISION, omni_addrs},
     {SENSOR_GALAXYCORE, gc_addrs}, {SENSOR_TECHPOINT, tp_addrs},
     {0, NULL}};
+
+/* Where the device tree is read from; the test points it at a tree of its
+ * own. */
+static const char *nvt_dt = "/proc/device-tree";
+
+/* A big-endian device-tree cell. */
+static uint32_t nvt_be32(const unsigned char *b) {
+    return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3];
+}
+
+/* All the DRAM in the package, in bytes, or 0 if the device tree does not
+ * say. MemTotal is no measure of it: the kernel is given only part, 25 to
+ * 86 MB of a 128 MB package, and HDAL's pool is outside it. The vendor
+ * U-Boot's memory table, nvt_memory_cfg/dram, holds the whole of it, and is
+ * what OpenIPC's load_novatek reads to tell 64 MB from 128 MB. Only that
+ * table is taken: adding up the kernel's memory nodes and HDAL's pool
+ * instead could count a range twice or miss one, and a wrong total is worse
+ * than none. Its cells are counted as nvt_memory_cfg says, or else its
+ * parent, the root, as Linux reads them (the spec's 2 and 1 when neither
+ * does), and every entry's size is added. */
+static uint64_t nvt_dram_bytes(void) {
+    unsigned cells[2] = {2, 1};
+    static const char *const names[2] = {"#address-cells", "#size-cells"};
+    char path[256];
+    unsigned char reg[4 * 16 + 1]; /* four 2+2-cell entries, and one byte to
+                                      tell a longer property */
+    for (int i = 0; i < 2; i++)
+        for (int up = 0; up < 2; up++) {
+            snprintf(path, sizeof(path), "%s/%s%s", nvt_dt,
+                     up ? "" : "nvt_memory_cfg/", names[i]);
+            FILE *f = fopen(path, "rb");
+            if (!f)
+                continue;
+            const bool got = fread(reg, 1, 4, f) == 4;
+            fclose(f);
+            if (got) {
+                cells[i] = nvt_be32(reg);
+                break;
+            }
+        }
+    const unsigned ac = cells[0], sc = cells[1];
+    if (ac > 2 || sc < 1 || sc > 2)
+        return 0;
+    snprintf(path, sizeof(path), "%s/nvt_memory_cfg/dram/reg", nvt_dt);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    const size_t n = fread(reg, 1, sizeof(reg), f);
+    fclose(f);
+    const size_t entry = (ac + sc) * 4;
+    if (!n || n == sizeof(reg) || n % entry)
+        return 0;
+    uint64_t sum = 0;
+    for (const unsigned char *p = reg; p < reg + n; p += entry) {
+        uint64_t size = 0;
+        for (const unsigned char *c = p + ac * 4; c < p + entry; c += 4)
+            size = size << 32 | nvt_be32(c);
+        sum += size;
+    }
+    return sum;
+}
 
 static bool nvt_get_chip_id() {
     char buf[8];
@@ -51,9 +114,7 @@ static bool nvt_get_chip_id() {
 #endif
     }
 
-    /* The ID names the die, not the part: NT98562 and NT98566 are both
-     * NA51089 and differ only in an eFuse package word whose decoding is not
-     * in the SDK, so the two read alike here. The dies with no name below
+    /* The ID names the die, not the part. The dies with no name below
      * (NA51055, NA51090) are named by the device tree. */
     const char *name;
     switch (chip_generation) {
@@ -67,9 +128,17 @@ static bool nvt_get_chip_id() {
          * 1200 MHz only on an NT98529, told apart by OTP. */
         name = "NT98528";
         break;
-    case CHIP_NA51089:
-        name = "NT98566";
+    case CHIP_NA51089: {
+        /* NT98562 and NT98566 are both NA51089 and differ in an eFuse
+         * package word whose decoding is not in the SDK. What else differs
+         * is the DRAM inside the package, 64 MB of DDR2 against 128 MB of
+         * DDR3, so that names the part. When the device tree gives no size
+         * the name stays NT98566, what ipctool has always said, rather than
+         * a guess from MemTotal. */
+        const uint64_t dram = nvt_dram_bytes();
+        name = dram && dram <= 64 << 20 ? "NT98562" : "NT98566";
         break;
+    }
     case CHIP_NA51103:
         name = "NT98332G";
         break;

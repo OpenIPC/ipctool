@@ -17,7 +17,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "hal/novatek.c"
 
@@ -47,6 +49,7 @@ static int efuse_writes, adc_writes, cg_writes, mmio_calls;
 static const char *illegal;
 static bool mmio_fails;      /* /dev/mem withheld */
 static const char *dt_model; /* line_from_file's answers */
+static const char *pinmux_chip_id;
 static struct {
     const char *type, *temp; /* NULL type: no such zone */
 } zone[4];
@@ -172,6 +175,8 @@ bool line_from_file(const char *filename, const char *re, char *buf, size_t n) {
     char leaf[8];
     if (!strcmp(filename, "/proc/device-tree/model"))
         ans = dt_model;
+    else if (!strcmp(filename, "/proc/nvt_info/nvt_pinmux/chip_id"))
+        ans = pinmux_chip_id;
     else if (sscanf(filename, "/sys/class/thermal/thermal_zone%d/%7s", &i,
                     leaf) == 2 &&
              i >= 0 && i < 4 && zone[i].type)
@@ -188,6 +193,81 @@ char chip_name[128];
 
 static bool efuse_closed(void) {
     return !(M.efuse_ctrl & 1) && !(M.efuse_sts & 1) && M.efuse_row == 0;
+}
+
+/* ---- a device tree on disk, as /proc/device-tree exports one ---------- */
+
+static char dt_root[64];
+
+/* A property of big-endian cells, creating the node's directories. A
+ * fixture that cannot be written is a failure, not a crash. */
+static void dt_prop(const char *node, const char *prop, const uint32_t *cells,
+                    int n) {
+    char path[256];
+    if (!dt_root[0]) {
+        failures++;
+        return;
+    }
+    snprintf(path, sizeof path, "%s/%s", dt_root, node);
+    for (char *p = path + strlen(dt_root) + 1; *p; p++)
+        if (*p == '/') {
+            *p = 0;
+            mkdir(path, 0755);
+            *p = '/';
+        }
+    mkdir(path, 0755);
+    snprintf(path, sizeof path, "%s/%s/%s", dt_root, node, prop);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "novatek_test: cannot write %s\n", path);
+        failures++;
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        const unsigned char b[4] = {cells[i] >> 24, cells[i] >> 16,
+                                    cells[i] >> 8, cells[i]};
+        if (fwrite(b, 1, sizeof b, f) != sizeof b)
+            failures++;
+    }
+    if (fclose(f))
+        failures++;
+}
+
+/* Removes the tree, if one was made. */
+static void dt_remove(void) {
+    if (!dt_root[0])
+        return;
+    char cmd[96];
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dt_root);
+    if (system(cmd))
+        failures++;
+    dt_root[0] = 0;
+}
+
+static void dt_fresh(void) {
+    dt_remove();
+    char tmpl[] = "/tmp/novatek_test.XXXXXX";
+    if (!mkdtemp(tmpl)) {
+        fprintf(stderr, "novatek_test: mkdtemp failed\n");
+        failures++;
+        nvt_dt = "/nonexistent";
+        return;
+    }
+    snprintf(dt_root, sizeof dt_root, "%s", tmpl);
+    nvt_dt = dt_root;
+    const uint32_t one = 1;
+    dt_prop(".", "#address-cells", &one, 1);
+    dt_prop(".", "#size-cells", &one, 1);
+}
+
+/* What the ID path names an NA51089 as, on the tree built so far. */
+static const char *na51089_name(void) {
+    pinmux_chip_id = "7021";
+    chip_name[0] = 0;
+    CHECK(nvt_get_chip_id());
+    CHECK(chip_generation == CHIP_NA51089);
+    pinmux_chip_id = NULL;
+    return chip_name;
 }
 
 /* (code - trim) * 1.319 + 30, NA51084 and NA51089 */
@@ -428,6 +508,91 @@ int main(void) {
     CHECK(novatek_get_temp() == 45.0f);
     zone[0].type = NULL;
     CHECK(isnan(novatek_get_temp()));
+
+    /* NT98562 against NT98566: the same die, told apart by the DRAM in the
+     * package. The trees below are the vendor's, as the owners' flash dumps
+     * carry them. */
+    const uint32_t one = 1, two = 2;
+
+    /* The Tapo C320WS's NT98562MOG and a Xiongmai NT98562: U-Boot's table
+     * says 64 MB, the kernel has 32 of it and HDAL the rest. */
+    dt_fresh();
+    dt_prop("nvt_memory_cfg", "#address-cells", &one, 1);
+    dt_prop("nvt_memory_cfg", "#size-cells", &one, 1);
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x4000000}, 2);
+    dt_prop("memory", "reg", (uint32_t[]){0, 0x2000000}, 2);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+
+    /* A 128 MB NT98566 (a Dahua's: the kernel 71 MB of it), and a board
+     * whose table says 256 MB. */
+    dt_fresh();
+    dt_prop("nvt_memory_cfg", "#address-cells", &one, 1);
+    dt_prop("nvt_memory_cfg", "#size-cells", &one, 1);
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x8000000}, 2);
+    dt_prop("memory", "reg", (uint32_t[]){0, 0x4700000}, 2);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x10000000}, 2);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+
+    /* No U-Boot table: Linux's part and HDAL's pool are not added up -- a
+     * range listed twice or one missing would name the wrong part -- so the
+     * name stays NT98566. */
+    dt_fresh();
+    dt_prop("memory", "reg", (uint32_t[]){0, 0x2000000}, 2);
+    dt_prop("hdal-memory", "#address-cells", &one, 1);
+    dt_prop("hdal-memory", "#size-cells", &one, 1);
+    dt_prop("hdal-memory/media", "reg", (uint32_t[]){0x2000000, 0x2000000},
+            2);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+
+    /* A table with no cell counts of its own takes the root's, as Linux
+     * reads it: one address cell and one size cell here. */
+    dt_fresh();
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x4000000}, 2);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+
+    /* Two-cell addresses and sizes, four banks: 4 x 16 MB is 64 MB, the
+     * longest table read (64 bytes), whole. */
+    dt_fresh();
+    dt_prop("nvt_memory_cfg", "#address-cells", &two, 1);
+    dt_prop("nvt_memory_cfg", "#size-cells", &two, 1);
+    dt_prop("nvt_memory_cfg/dram", "reg",
+            (uint32_t[]){0, 0, 0, 0x1000000, 0, 0x1000000, 0, 0x1000000, 0,
+                         0x2000000, 0, 0x1000000, 0, 0x3000000, 0, 0x1000000},
+            16);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    /* A fifth bank is past what is read: no size, not a partial one. */
+    dt_prop("nvt_memory_cfg/dram", "reg",
+            (uint32_t[]){0, 0, 0, 0x1000000, 0, 0x1000000, 0, 0x1000000, 0,
+                         0x2000000, 0, 0x1000000, 0, 0x3000000, 0, 0x1000000,
+                         0, 0x4000000, 0, 0x100000},
+            20);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+    /* A size cell above 4 GB is not mistaken for a small one. */
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0, 1, 0x2000000},
+            4);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+
+    /* The kernel's part alone is not the package: 32 MB of a 128 MB one is
+     * what an NT98566 hands Linux. With no size, the name stays NT98566. */
+    dt_fresh();
+    dt_prop("memory", "reg", (uint32_t[]){0, 0x2000000}, 2);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+    /* A reg that is not whole entries is no size either. */
+    dt_prop("nvt_memory_cfg", "#address-cells", &one, 1);
+    dt_prop("nvt_memory_cfg", "#size-cells", &one, 1);
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0x4000000}, 1);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+    nvt_dt = "/nonexistent";
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+
+    /* The other dies keep their names whatever the DRAM. */
+    pinmux_chip_id = "5021";
+    nvt_dt = dt_root;
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x4000000}, 2);
+    CHECK(nvt_get_chip_id() && !strcmp(chip_name, "NT98528"));
+    pinmux_chip_id = NULL;
+    dt_remove();
 
     if (failures)
         fprintf(stderr, "novatek_test: %d failure(s)\n", failures);
