@@ -1,4 +1,4 @@
-/* Novatek NA51089 (NT98562/NT98566), NA51055 (NT9852x) and NA51084
+/* Novatek NA51089 (NT98560/NT98562/NT98566), NA51055 (NT9852x) and NA51084
  * (NT98528/NT98529): the pad-mux backend. The three share the TOP block
  * layout below; NA51055 and NA51084 have no DSI pad group.
  *

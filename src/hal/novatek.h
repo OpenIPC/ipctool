@@ -25,8 +25,8 @@ enum CHIP_ID {
     CHIP_NA51023 = 0x6E19, // NT96672, NT9851x: MIPS 24KEc, TOP at 0xC0010000
     CHIP_NA51055 = 0x4821, // NT9852x: NT98520, NT98525
     CHIP_NA51084 = 0x5021, // NT98528, NT98529 (the 1.2 GHz part, by OTP)
-    CHIP_NA51089 = 0x7021, // NT98562 (64 MB internal RAM),
-                           // NT98566 (128 MB), by eFuse package word
+    CHIP_NA51089 = 0x7021, // NT98560 (DRAM outside), NT98562 (64 MB
+                           // inside), NT98566 (128 MB), by eFuse package word
     CHIP_NA51090 = 0xBC21, // NT98636
     CHIP_NA51103 = 0x8B20  // NT98332G
 };

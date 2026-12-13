@@ -298,7 +298,7 @@ peripheral becomes an input.
 
 ### Novatek -- a field per peripheral, and a gate per pad
 
-NA51089 (NT98562, NT98566), NA51055 (NT9852x) and NA51084 (NT98528,
+NA51089 (NT98560, NT98562, NT98566), NA51055 (NT9852x) and NA51084 (NT98528,
 NT98529) are SigmaStar's arrangement with a second lock on it. In the TOP block at `0xF0010000` each peripheral has a location field --
 `REG5[7:6]` is I2C3, and 1, 2 and 3 put it on `P_GPIO21/22`, `C_GPIO11/12`
 or `DSI_GPIO8/9` -- and each pad has a **gate bit** in one of eight bitmaps
@@ -308,10 +308,12 @@ The vendor's `pinmux_config_*()` sets both, every time: the field, then
 have the same TOP layout without the DSI group, and more S, L and D pads.
 
 Which die it is comes from the TOP chip-ID word (`/proc/nvt_info/nvt_pinmux/
-chip_id`), and it names the die rather than the part. NT98562 and NT98566 are
-both `0x7021` and differ in an eFuse package word whose decoding the SDK
-ships as a binary, so the name comes from the DRAM in the package (64 MB is
-an NT98562, more an NT98566, NT98566 when the device tree gives no size);
+chip_id`), and it names the die rather than the part. NT98560, NT98562 and
+NT98566 are all `0x7021` and differ in an eFuse package word whose decoding
+the SDK ships as a binary, so the name comes from the banner of the loader
+at the start of the flash (`560_DRAM1_...`, built per part), or else from
+the DRAM in the package (64 MB is an NT98562, more an NT98566), and is
+NT98566 when neither says;
 `0x5021` is NA51084, which
 u-boot's clock code shows to be the NT98528/NT98529 die (the 529 told apart
 by OTP), and reports as NT98528. `0x4821` (NA51055, under which the SDK
@@ -679,10 +681,11 @@ in.
   an NVR part) is in the SDK and is a per-pad selector like HiSilicon's,
   which this backend is not; it has no chip ID in this tree and gets no
   table.
-- **NT98562 against NT98566, NT98528 against NT98529.** One die each, told
-  apart by eFuse or OTP words the SDK decodes only in binaries. The pad
+- **NT98560, NT98562 and NT98566, NT98528 against NT98529.** One die each,
+  told apart by eFuse or OTP words the SDK decodes only in binaries. The pad
   tables are per die, so they are not affected; only the reported name is,
-  and for NA51089 the package's DRAM stands in for the eFuse word.
+  and for NA51089 the loader's banner, or the package's DRAM, stands in for
+  the eFuse word.
 - **Novatek states two options create at once.** In about a fifth of the
   replayed calls some pad is claimed twice -- a 12-bit sensor's pixel clock
   and MCLK2 both on `S_GPIO1`, say. The vendor code checks for neither and no
