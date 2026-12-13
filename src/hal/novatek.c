@@ -1,5 +1,6 @@
 #include "hal/novatek.h"
 
+#include <fcntl.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -86,6 +87,47 @@ static uint64_t nvt_dram_bytes(void) {
     return sum;
 }
 
+/* Where the loader is read from; the test points it at a file of its own. */
+static const char *nvt_loader = "/dev/mtd0";
+
+/* The part the Novatek loader at the start of the flash was built for, as
+ * its banner names it, or NULL. The loader brings the DRAM up and is built
+ * per part: "560_DRAM1_933_2048Mb", "562_DRAM1_666_512Mb",
+ * "566_DRAM1_933_1024Mb", some 26 to 30 KB in, in vendor flash and in
+ * OpenIPC's own u-boot-nt9856x images alike. It is the one place that
+ * names NT98560, whose DRAM is outside the package and any size. */
+static const char *nvt_loader_part(void) {
+    enum { SPAN = 64 * 1024 };
+    const int fd = open(nvt_loader, O_RDONLY);
+    if (fd < 0)
+        return NULL;
+    char *buf = malloc(SPAN);
+    ssize_t n = 0;
+    if (buf) {
+        ssize_t r;
+        while (n < SPAN && (r = read(fd, buf + n, SPAN - n)) > 0)
+            n += r;
+    }
+    close(fd);
+    const char *part = NULL;
+    for (ssize_t i = 0; i + 8 <= n && !part; i++)
+        if (buf[i] == '5' && buf[i + 1] == '6' &&
+            !memcmp(buf + i + 3, "_DRAM", 5))
+            switch (buf[i + 2]) {
+            case '0':
+                part = "NT98560";
+                break;
+            case '2':
+                part = "NT98562";
+                break;
+            case '6':
+                part = "NT98566";
+                break;
+            }
+    free(buf);
+    return part;
+}
+
 static bool nvt_get_chip_id() {
     char buf[8];
 
@@ -129,14 +171,18 @@ static bool nvt_get_chip_id() {
         name = "NT98528";
         break;
     case CHIP_NA51089: {
-        /* NT98562 and NT98566 are both NA51089 and differ in an eFuse
-         * package word whose decoding is not in the SDK. What else differs
-         * is the DRAM inside the package, 64 MB of DDR2 against 128 MB of
-         * DDR3, so that names the part. When the device tree gives no size
+        /* NT98560, NT98562 and NT98566 are all NA51089 and differ in an
+         * eFuse package word whose decoding is not in the SDK. The loader's
+         * banner names the part. Without it, the DRAM inside the package
+         * does for two of them, 64 MB of DDR2 against 128 MB of DDR3 (an
+         * NT98560's is outside and could be either). When neither says,
          * the name stays NT98566, what ipctool has always said, rather than
          * a guess from MemTotal. */
-        const uint64_t dram = nvt_dram_bytes();
-        name = dram && dram <= 64 << 20 ? "NT98562" : "NT98566";
+        name = nvt_loader_part();
+        if (!name) {
+            const uint64_t dram = nvt_dram_bytes();
+            name = dram && dram <= 64 << 20 ? "NT98562" : "NT98566";
+        }
         break;
     }
     case CHIP_NA51103:

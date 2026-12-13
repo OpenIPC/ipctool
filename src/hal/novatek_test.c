@@ -255,9 +255,30 @@ static void dt_fresh(void) {
     }
     snprintf(dt_root, sizeof dt_root, "%s", tmpl);
     nvt_dt = dt_root;
+    nvt_loader = "/nonexistent";
     const uint32_t one = 1;
     dt_prop(".", "#address-cells", &one, 1);
     dt_prop(".", "#size-cells", &one, 1);
+}
+
+/* A loader image: zeros, and `banner` at `at` if given. */
+static void loader_file(const char *banner, long at) {
+    static char path[96];
+    snprintf(path, sizeof path, "%s/loader.bin", dt_root);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        failures++;
+        return;
+    }
+    static char zeros[128 * 1024];
+    if (fwrite(zeros, 1, sizeof zeros, f) != sizeof zeros)
+        failures++;
+    if (banner && (fseek(f, at, SEEK_SET) ||
+                   fwrite(banner, 1, strlen(banner), f) != strlen(banner)))
+        failures++;
+    if (fclose(f))
+        failures++;
+    nvt_loader = path;
 }
 
 /* What the ID path names an NA51089 as, on the tree built so far. */
@@ -585,6 +606,28 @@ int main(void) {
     CHECK(!strcmp(na51089_name(), "NT98566"));
     nvt_dt = "/nonexistent";
     CHECK(!strcmp(na51089_name(), "NT98566"));
+
+    /* The loader's banner names the part, whatever the DRAM says: an
+     * NT98560's DRAM is outside the package, 256 MB on a Zenotech board
+     * (and could be 64), and only the banner tells it from the others. */
+    dt_fresh();
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x10000000}, 2);
+    loader_file("\x01" "560_DRAM1_933_2048Mb", 29407);
+    CHECK(!strcmp(na51089_name(), "NT98560"));
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x4000000}, 2);
+    CHECK(!strcmp(na51089_name(), "NT98560"));
+    loader_file("562_DRAM1_666_512Mb", 26262);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    loader_file("566_DRAM1_933_1024Mb", 0);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+    /* Past the 64 KB read, another number, or none: the DRAM decides. */
+    loader_file("560_DRAM1_933_2048Mb", 70000);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    loader_file("528_DRAM1_933_1024Mb", 100);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    loader_file(NULL, 0);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    nvt_loader = "/nonexistent";
 
     /* The other dies keep their names whatever the DRAM. */
     pinmux_chip_id = "5021";
