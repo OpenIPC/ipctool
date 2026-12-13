@@ -1,6 +1,9 @@
 #include "hal/novatek.h"
 
+#include <dirent.h>
 #include <math.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,6 +25,84 @@ static sensor_addr_t novatek_possible_i2c_addrs[] = {
     {SENSOR_ONSEMI, onsemi_addrs}, {SENSOR_OMNIVISION, omni_addrs},
     {SENSOR_GALAXYCORE, gc_addrs}, {SENSOR_TECHPOINT, tp_addrs},
     {0, NULL}};
+
+/* Where the device tree is read from; the test points it at a tree of its
+ * own. */
+static const char *nvt_dt = "/proc/device-tree";
+
+/* A device-tree cell count of a node, as the kernel exports it: one
+ * big-endian word. The spec's defaults stand in for a missing one. */
+static unsigned nvt_dt_cells(const char *node, const char *prop,
+                             unsigned dflt) {
+    char path[256];
+    unsigned char b[4];
+    snprintf(path, sizeof(path), "%s/%s", node, prop);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return dflt;
+    const size_t n = fread(b, 1, sizeof(b), f);
+    fclose(f);
+    return n == sizeof(b) ? (unsigned)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]
+                          : dflt;
+}
+
+/* The sizes in the reg of each child of `parent` whose name starts with
+ * `prefix`, summed, in bytes. The cell counts are the parent's, which is how
+ * the spec scopes them, and each cell is a big-endian word. */
+static uint64_t nvt_dt_reg_sum(const char *parent, const char *prefix) {
+    const unsigned ac = nvt_dt_cells(parent, "#address-cells", 2),
+                   sc = nvt_dt_cells(parent, "#size-cells", 1);
+    if (ac > 2 || sc < 1 || sc > 2)
+        return 0;
+    DIR *dir = opendir(parent);
+    if (!dir)
+        return 0;
+    uint64_t sum = 0;
+    struct dirent *de;
+    while ((de = readdir(dir))) {
+        if (strncmp(de->d_name, prefix, strlen(prefix)))
+            continue;
+        char path[512];
+        unsigned char reg[64];
+        snprintf(path, sizeof(path), "%s/%s/reg", parent, de->d_name);
+        FILE *f = fopen(path, "rb");
+        if (!f)
+            continue;
+        const size_t n = fread(reg, 1, sizeof(reg), f);
+        fclose(f);
+        const size_t entry = (ac + sc) * 4;
+        if (n == sizeof(reg) || n % entry)
+            continue;
+        for (const unsigned char *p = reg; p < reg + n; p += entry) {
+            uint64_t size = 0;
+            for (const unsigned char *c = p + ac * 4; c < p + entry; c += 4)
+                size = size << 32 |
+                       ((uint32_t)c[0] << 24 | c[1] << 16 | c[2] << 8 | c[3]);
+            sum += size;
+        }
+    }
+    closedir(dir);
+    return sum;
+}
+
+/* All the DRAM there is, in bytes, or 0 if the device tree does not say.
+ * MemTotal is no measure of it: the kernel is given only part, 25 to 86 MB of
+ * a 128 MB package, and HDAL's pool is outside it. The vendor U-Boot's
+ * memory table, nvt_memory_cfg/dram, holds the whole of it, and is what
+ * OpenIPC's load_novatek reads to tell 64 MB from 128 MB. A tree without it
+ * still lays the DRAM out between Linux (memory) and HDAL (hdal-memory), and
+ * the two together are the package; the kernel's node alone is not. */
+static uint64_t nvt_dram_bytes(void) {
+    char node[256];
+    snprintf(node, sizeof(node), "%s/nvt_memory_cfg", nvt_dt);
+    uint64_t dram = nvt_dt_reg_sum(node, "dram");
+    if (dram)
+        return dram;
+    snprintf(node, sizeof(node), "%s/hdal-memory", nvt_dt);
+    const uint64_t media = nvt_dt_reg_sum(node, "media");
+    dram = nvt_dt_reg_sum(nvt_dt, "memory");
+    return media && dram ? media + dram : 0;
+}
 
 static bool nvt_get_chip_id() {
     char buf[8];
@@ -51,9 +132,7 @@ static bool nvt_get_chip_id() {
 #endif
     }
 
-    /* The ID names the die, not the part: NT98562 and NT98566 are both
-     * NA51089 and differ only in an eFuse package word whose decoding is not
-     * in the SDK, so the two read alike here. The dies with no name below
+    /* The ID names the die, not the part. The dies with no name below
      * (NA51055, NA51090) are named by the device tree. */
     const char *name;
     switch (chip_generation) {
@@ -67,9 +146,17 @@ static bool nvt_get_chip_id() {
          * 1200 MHz only on an NT98529, told apart by OTP. */
         name = "NT98528";
         break;
-    case CHIP_NA51089:
-        name = "NT98566";
+    case CHIP_NA51089: {
+        /* NT98562 and NT98566 are both NA51089 and differ in an eFuse
+         * package word whose decoding is not in the SDK. What else differs
+         * is the DRAM inside the package, 64 MB of DDR2 against 128 MB of
+         * DDR3, so that names the part. When the device tree gives no size
+         * the name stays NT98566, what ipctool has always said, rather than
+         * a guess from MemTotal. */
+        const uint64_t dram = nvt_dram_bytes();
+        name = dram && dram <= 64 << 20 ? "NT98562" : "NT98566";
         break;
+    }
     case CHIP_NA51103:
         name = "NT98332G";
         break;
