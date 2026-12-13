@@ -1,6 +1,5 @@
 #include "hal/novatek.h"
 
-#include <dirent.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -30,78 +29,61 @@ static sensor_addr_t novatek_possible_i2c_addrs[] = {
  * own. */
 static const char *nvt_dt = "/proc/device-tree";
 
-/* A device-tree cell count of a node, as the kernel exports it: one
- * big-endian word. The spec's defaults stand in for a missing one. */
-static unsigned nvt_dt_cells(const char *node, const char *prop,
-                             unsigned dflt) {
-    char path[256];
-    unsigned char b[4];
-    snprintf(path, sizeof(path), "%s/%s", node, prop);
-    FILE *f = fopen(path, "rb");
-    if (!f)
-        return dflt;
-    const size_t n = fread(b, 1, sizeof(b), f);
-    fclose(f);
-    return n == sizeof(b) ? (unsigned)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]
-                          : dflt;
+/* A big-endian device-tree cell. */
+static uint32_t nvt_be32(const unsigned char *b) {
+    return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3];
 }
 
-/* The sizes in the reg of each child of `parent` whose name starts with
- * `prefix`, summed, in bytes. The cell counts are the parent's, which is how
- * the spec scopes them, and each cell is a big-endian word. */
-static uint64_t nvt_dt_reg_sum(const char *parent, const char *prefix) {
-    const unsigned ac = nvt_dt_cells(parent, "#address-cells", 2),
-                   sc = nvt_dt_cells(parent, "#size-cells", 1);
+/* All the DRAM in the package, in bytes, or 0 if the device tree does not
+ * say. MemTotal is no measure of it: the kernel is given only part, 25 to
+ * 86 MB of a 128 MB package, and HDAL's pool is outside it. The vendor
+ * U-Boot's memory table, nvt_memory_cfg/dram, holds the whole of it, and is
+ * what OpenIPC's load_novatek reads to tell 64 MB from 128 MB. Only that
+ * table is taken: adding up the kernel's memory nodes and HDAL's pool
+ * instead could count a range twice or miss one, and a wrong total is worse
+ * than none. Its cells are counted as nvt_memory_cfg says, or else its
+ * parent, the root, as Linux reads them (the spec's 2 and 1 when neither
+ * does), and every entry's size is added. */
+static uint64_t nvt_dram_bytes(void) {
+    unsigned cells[2] = {2, 1};
+    static const char *const names[2] = {"#address-cells", "#size-cells"};
+    char path[256];
+    unsigned char reg[4 * 16 + 1]; /* four 2+2-cell entries, and one byte to
+                                      tell a longer property */
+    for (int i = 0; i < 2; i++)
+        for (int up = 0; up < 2; up++) {
+            snprintf(path, sizeof(path), "%s/%s%s", nvt_dt,
+                     up ? "" : "nvt_memory_cfg/", names[i]);
+            FILE *f = fopen(path, "rb");
+            if (!f)
+                continue;
+            const bool got = fread(reg, 1, 4, f) == 4;
+            fclose(f);
+            if (got) {
+                cells[i] = nvt_be32(reg);
+                break;
+            }
+        }
+    const unsigned ac = cells[0], sc = cells[1];
     if (ac > 2 || sc < 1 || sc > 2)
         return 0;
-    DIR *dir = opendir(parent);
-    if (!dir)
+    snprintf(path, sizeof(path), "%s/nvt_memory_cfg/dram/reg", nvt_dt);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    const size_t n = fread(reg, 1, sizeof(reg), f);
+    fclose(f);
+    const size_t entry = (ac + sc) * 4;
+    if (!n || n == sizeof(reg) || n % entry)
         return 0;
     uint64_t sum = 0;
-    struct dirent *de;
-    while ((de = readdir(dir))) {
-        if (strncmp(de->d_name, prefix, strlen(prefix)))
-            continue;
-        char path[512];
-        unsigned char reg[64];
-        snprintf(path, sizeof(path), "%s/%s/reg", parent, de->d_name);
-        FILE *f = fopen(path, "rb");
-        if (!f)
-            continue;
-        const size_t n = fread(reg, 1, sizeof(reg), f);
-        fclose(f);
-        const size_t entry = (ac + sc) * 4;
-        if (n == sizeof(reg) || n % entry)
-            continue;
-        for (const unsigned char *p = reg; p < reg + n; p += entry) {
-            uint64_t size = 0;
-            for (const unsigned char *c = p + ac * 4; c < p + entry; c += 4)
-                size = size << 32 |
-                       ((uint32_t)c[0] << 24 | c[1] << 16 | c[2] << 8 | c[3]);
-            sum += size;
-        }
+    for (const unsigned char *p = reg; p < reg + n; p += entry) {
+        uint64_t size = 0;
+        for (const unsigned char *c = p + ac * 4; c < p + entry; c += 4)
+            size = size << 32 | nvt_be32(c);
+        sum += size;
     }
-    closedir(dir);
     return sum;
-}
-
-/* All the DRAM there is, in bytes, or 0 if the device tree does not say.
- * MemTotal is no measure of it: the kernel is given only part, 25 to 86 MB of
- * a 128 MB package, and HDAL's pool is outside it. The vendor U-Boot's
- * memory table, nvt_memory_cfg/dram, holds the whole of it, and is what
- * OpenIPC's load_novatek reads to tell 64 MB from 128 MB. A tree without it
- * still lays the DRAM out between Linux (memory) and HDAL (hdal-memory), and
- * the two together are the package; the kernel's node alone is not. */
-static uint64_t nvt_dram_bytes(void) {
-    char node[256];
-    snprintf(node, sizeof(node), "%s/nvt_memory_cfg", nvt_dt);
-    uint64_t dram = nvt_dt_reg_sum(node, "dram");
-    if (dram)
-        return dram;
-    snprintf(node, sizeof(node), "%s/hdal-memory", nvt_dt);
-    const uint64_t media = nvt_dt_reg_sum(node, "media");
-    dram = nvt_dt_reg_sum(nvt_dt, "memory");
-    return media && dram ? media + dram : 0;
 }
 
 static bool nvt_get_chip_id() {

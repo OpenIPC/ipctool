@@ -195,15 +195,19 @@ static bool efuse_closed(void) {
     return !(M.efuse_ctrl & 1) && !(M.efuse_sts & 1) && M.efuse_row == 0;
 }
 
-/* (code - trim) * 1.319 + 30, NA51084 and NA51089 */
 /* ---- a device tree on disk, as /proc/device-tree exports one ---------- */
 
 static char dt_root[64];
 
-/* A property of big-endian cells, creating the node's directories. */
+/* A property of big-endian cells, creating the node's directories. A
+ * fixture that cannot be written is a failure, not a crash. */
 static void dt_prop(const char *node, const char *prop, const uint32_t *cells,
                     int n) {
     char path[256];
+    if (!dt_root[0]) {
+        failures++;
+        return;
+    }
     snprintf(path, sizeof path, "%s/%s", dt_root, node);
     for (char *p = path + strlen(dt_root) + 1; *p; p++)
         if (*p == '/') {
@@ -214,24 +218,42 @@ static void dt_prop(const char *node, const char *prop, const uint32_t *cells,
     mkdir(path, 0755);
     snprintf(path, sizeof path, "%s/%s/%s", dt_root, node, prop);
     FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "novatek_test: cannot write %s\n", path);
+        failures++;
+        return;
+    }
     for (int i = 0; i < n; i++) {
         const unsigned char b[4] = {cells[i] >> 24, cells[i] >> 16,
                                     cells[i] >> 8, cells[i]};
-        fwrite(b, 1, sizeof b, f);
+        if (fwrite(b, 1, sizeof b, f) != sizeof b)
+            failures++;
     }
-    fclose(f);
+    if (fclose(f))
+        failures++;
+}
+
+/* Removes the tree, if one was made. */
+static void dt_remove(void) {
+    if (!dt_root[0])
+        return;
+    char cmd[96];
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dt_root);
+    if (system(cmd))
+        failures++;
+    dt_root[0] = 0;
 }
 
 static void dt_fresh(void) {
-    if (dt_root[0]) {
-        char cmd[96];
-        snprintf(cmd, sizeof cmd, "rm -rf %s", dt_root);
-        if (system(cmd))
-            failures++;
-    }
-    snprintf(dt_root, sizeof dt_root, "/tmp/novatek_test.XXXXXX");
-    if (!mkdtemp(dt_root))
+    dt_remove();
+    char tmpl[] = "/tmp/novatek_test.XXXXXX";
+    if (!mkdtemp(tmpl)) {
+        fprintf(stderr, "novatek_test: mkdtemp failed\n");
         failures++;
+        nvt_dt = "/nonexistent";
+        return;
+    }
+    snprintf(dt_root, sizeof dt_root, "%s", tmpl);
     nvt_dt = dt_root;
     const uint32_t one = 1;
     dt_prop(".", "#address-cells", &one, 1);
@@ -248,6 +270,7 @@ static const char *na51089_name(void) {
     return chip_name;
 }
 
+/* (code - trim) * 1.319 + 30, NA51084 and NA51089 */
 static bool near(float t, int code, int trim) {
     return fabsf(t - ((code - trim) * 1.319f + 30)) < 0.01f;
 }
@@ -511,33 +534,43 @@ int main(void) {
     dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x10000000}, 2);
     CHECK(!strcmp(na51089_name(), "NT98566"));
 
-    /* No U-Boot table: Linux's part and HDAL's together are the package. */
+    /* No U-Boot table: Linux's part and HDAL's pool are not added up -- a
+     * range listed twice or one missing would name the wrong part -- so the
+     * name stays NT98566. */
     dt_fresh();
     dt_prop("memory", "reg", (uint32_t[]){0, 0x2000000}, 2);
     dt_prop("hdal-memory", "#address-cells", &one, 1);
     dt_prop("hdal-memory", "#size-cells", &one, 1);
     dt_prop("hdal-memory/media", "reg", (uint32_t[]){0x2000000, 0x2000000},
             2);
-    CHECK(!strcmp(na51089_name(), "NT98562"));
-    dt_prop("hdal-memory/media", "reg", (uint32_t[]){0x2000000, 0x6000000},
-            2);
     CHECK(!strcmp(na51089_name(), "NT98566"));
 
-    /* Two-cell addresses and sizes, and a node with two ranges: 32 + 32 MB
-     * across two banks is still 64 MB. */
+    /* A table with no cell counts of its own takes the root's, as Linux
+     * reads it: one address cell and one size cell here. */
     dt_fresh();
-    dt_prop(".", "#address-cells", &two, 1);
-    dt_prop(".", "#size-cells", &two, 1);
-    dt_prop("memory@0", "reg",
-            (uint32_t[]){0, 0, 0, 0x1000000, 0, 0x1000000, 0, 0x1000000}, 8);
-    dt_prop("hdal-memory", "#address-cells", &two, 1);
-    dt_prop("hdal-memory", "#size-cells", &two, 1);
-    dt_prop("hdal-memory/media", "reg", (uint32_t[]){0, 0x2000000, 0,
-                                                     0x2000000}, 4);
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x4000000}, 2);
     CHECK(!strcmp(na51089_name(), "NT98562"));
+
+    /* Two-cell addresses and sizes, four banks: 4 x 16 MB is 64 MB, the
+     * longest table read (64 bytes), whole. */
+    dt_fresh();
+    dt_prop("nvt_memory_cfg", "#address-cells", &two, 1);
+    dt_prop("nvt_memory_cfg", "#size-cells", &two, 1);
+    dt_prop("nvt_memory_cfg/dram", "reg",
+            (uint32_t[]){0, 0, 0, 0x1000000, 0, 0x1000000, 0, 0x1000000, 0,
+                         0x2000000, 0, 0x1000000, 0, 0x3000000, 0, 0x1000000},
+            16);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    /* A fifth bank is past what is read: no size, not a partial one. */
+    dt_prop("nvt_memory_cfg/dram", "reg",
+            (uint32_t[]){0, 0, 0, 0x1000000, 0, 0x1000000, 0, 0x1000000, 0,
+                         0x2000000, 0, 0x1000000, 0, 0x3000000, 0, 0x1000000,
+                         0, 0x4000000, 0, 0x100000},
+            20);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
     /* A size cell above 4 GB is not mistaken for a small one. */
-    dt_prop("hdal-memory/media", "reg", (uint32_t[]){0, 0x2000000, 1,
-                                                     0x2000000}, 4);
+    dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0, 1, 0x2000000},
+            4);
     CHECK(!strcmp(na51089_name(), "NT98566"));
 
     /* The kernel's part alone is not the package: 32 MB of a 128 MB one is
@@ -559,12 +592,7 @@ int main(void) {
     dt_prop("nvt_memory_cfg/dram", "reg", (uint32_t[]){0, 0x4000000}, 2);
     CHECK(nvt_get_chip_id() && !strcmp(chip_name, "NT98528"));
     pinmux_chip_id = NULL;
-    {
-        char cmd[96];
-        snprintf(cmd, sizeof cmd, "rm -rf %s", dt_root);
-        if (system(cmd))
-            failures++;
-    }
+    dt_remove();
 
     if (failures)
         fprintf(stderr, "novatek_test: %d failure(s)\n", failures);
