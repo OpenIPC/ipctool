@@ -255,16 +255,33 @@ static void dt_fresh(void) {
     }
     snprintf(dt_root, sizeof dt_root, "%s", tmpl);
     nvt_dt = dt_root;
-    nvt_loader = "/nonexistent";
+    nvt_mtd_dev = nvt_mtd_sys = "/nonexistent";
     const uint32_t one = 1;
     dt_prop(".", "#address-cells", &one, 1);
     dt_prop(".", "#size-cells", &one, 1);
 }
 
-/* A loader image: zeros, and `banner` at `at` if given. */
-static void loader_file(const char *banner, long at) {
-    static char path[96];
-    snprintf(path, sizeof path, "%s/loader.bin", dt_root);
+/* The flash's partitions, as files under the tree: dt_root/mtd<N> for
+ * /dev/mtd<N>, dt_root/sys/mtd<N>/offset for sysfs. */
+static char mtd_dev[80], mtd_sys[80];
+
+static void mtd_fixture(void) {
+    snprintf(mtd_dev, sizeof mtd_dev, "%s/mtd", dt_root);
+    snprintf(mtd_sys, sizeof mtd_sys, "%s/sys", dt_root);
+    nvt_mtd_dev = mtd_dev;
+    nvt_mtd_sys = mtd_sys;
+}
+
+/* Partition `n`'s image: zeros, and `banner` at `at` if given. Nothing is
+ * written without a tree to write it in. */
+static void mtd_file(int n, const char *banner, long at) {
+    if (!dt_root[0]) {
+        failures++;
+        return;
+    }
+    mtd_fixture();
+    char path[96];
+    snprintf(path, sizeof path, "%s%d", mtd_dev, n);
     FILE *f = fopen(path, "wb");
     if (!f) {
         failures++;
@@ -278,7 +295,28 @@ static void loader_file(const char *banner, long at) {
         failures++;
     if (fclose(f))
         failures++;
-    nvt_loader = path;
+}
+
+static void loader_file(const char *banner, long at) { mtd_file(0, banner, at); }
+
+/* Partition `n`'s offset in sysfs. */
+static void mtd_offset(int n, const char *offset) {
+    if (!dt_root[0]) {
+        failures++;
+        return;
+    }
+    mtd_fixture();
+    char path[128];
+    snprintf(path, sizeof path, "%s", mtd_sys);
+    mkdir(path, 0755);
+    snprintf(path, sizeof path, "%s/mtd%d", mtd_sys, n);
+    mkdir(path, 0755);
+    snprintf(path, sizeof path, "%s/mtd%d/offset", mtd_sys, n);
+    FILE *f = fopen(path, "w");
+    if (!f || fputs(offset, f) < 0)
+        failures++;
+    if (f && fclose(f))
+        failures++;
 }
 
 /* What the ID path names an NA51089 as, on the tree built so far. */
@@ -302,6 +340,8 @@ static bool near55(float t, int code, int trim) {
 }
 
 int main(void) {
+    /* No test reads the host's own flash. */
+    nvt_mtd_dev = nvt_mtd_sys = "/nonexistent";
     /* novatek_setup_hal() is what installs the reader, so go through it. */
     fresh();
     novatek_setup_hal();
@@ -627,7 +667,32 @@ int main(void) {
     CHECK(!strcmp(na51089_name(), "NT98562"));
     loader_file(NULL, 0);
     CHECK(!strcmp(na51089_name(), "NT98562"));
-    nvt_loader = "/nonexistent";
+    /* A fragment is no banner; the whole one after it is. */
+    loader_file("560_DRAM", 100);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    mtd_file(0, "560_DRAM1_9", 100);
+    CHECK(!strcmp(na51089_name(), "NT98562"));
+    mtd_file(0, "560_DRAM....566_DRAM1_933_1024Mb", 100);
+    CHECK(!strcmp(na51089_name(), "NT98566"));
+
+    /* The loader is the partition at offset 0, whatever its number: here
+     * mtd0 is a partition further in and mtd1 starts the flash. */
+    loader_file(NULL, 0);
+    mtd_file(1, "560_DRAM1_933_2048Mb", 27905);
+    mtd_offset(0, "262144\n");
+    mtd_offset(1, "0\n");
+    CHECK(!strcmp(na51089_name(), "NT98560"));
+
+    /* A kernel with no nvt_pinmux names the die in its model; the loader
+     * still names the part. */
+    dt_model = "NA51089";
+    chip_name[0] = 0;
+    CHECK(novatek_detect_cpu(chip_name) && !strcmp(chip_name, "NT98560"));
+    CHECK(chip_generation == CHIP_NA51089);
+    nvt_mtd_dev = nvt_mtd_sys = "/nonexistent";
+    chip_name[0] = 0;
+    CHECK(novatek_detect_cpu(chip_name) && !strcmp(chip_name, "NA51089"));
+    dt_model = NULL;
 
     /* The other dies keep their names whatever the DRAM. */
     pinmux_chip_id = "5021";

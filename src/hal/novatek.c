@@ -1,5 +1,6 @@
 #include "hal/novatek.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <math.h>
 #include <stdint.h>
@@ -87,43 +88,78 @@ static uint64_t nvt_dram_bytes(void) {
     return sum;
 }
 
-/* Where the loader is read from; the test points it at a file of its own. */
-static const char *nvt_loader = "/dev/mtd0";
+/* Where the flash's partitions are found; the test points them at files
+ * of its own. */
+static const char *nvt_mtd_sys = "/sys/class/mtd", *nvt_mtd_dev = "/dev/mtd";
+
+/* The MTD partition that starts the flash, where the loader is: by its
+ * offset, since a partition's number says nothing of where it lies (a
+ * layout may list another first). mtd0 when sysfs gives no offsets. */
+static int nvt_loader_mtd(void) {
+    for (int i = 0; i < 16; i++) {
+        char path[96], line[24];
+        snprintf(path, sizeof(path), "%s/mtd%d/offset", nvt_mtd_sys, i);
+        FILE *f = fopen(path, "r");
+        if (!f)
+            continue;
+        const bool start = fgets(line, sizeof(line), f) && line[0] == '0' &&
+                           !strtoull(line, NULL, 0);
+        fclose(f);
+        if (start)
+            return i;
+    }
+    return 0;
+}
 
 /* The part the Novatek loader at the start of the flash was built for, as
  * its banner names it, or NULL. The loader brings the DRAM up and is built
  * per part: "560_DRAM1_933_2048Mb", "562_DRAM1_666_512Mb",
  * "566_DRAM1_933_1024Mb", some 26 to 30 KB in, in vendor flash and in
  * OpenIPC's own u-boot-nt9856x images alike. It is the one place that
- * names NT98560, whose DRAM is outside the package and any size. */
+ * names NT98560, whose DRAM is outside the package and any size. Only the
+ * whole form is taken -- 56N_DRAM<d>_<clock>_<size>Mb -- so a fragment of
+ * one is passed over. */
 static const char *nvt_loader_part(void) {
     enum { SPAN = 64 * 1024 };
-    const int fd = open(nvt_loader, O_RDONLY);
+    char path[96];
+    snprintf(path, sizeof(path), "%s%d", nvt_mtd_dev, nvt_loader_mtd());
+    const int fd = open(path, O_RDONLY);
     if (fd < 0)
         return NULL;
-    char *buf = malloc(SPAN);
+    char *buf = malloc(SPAN + 1);
     ssize_t n = 0;
-    if (buf) {
-        ssize_t r;
-        while (n < SPAN && (r = read(fd, buf + n, SPAN - n)) > 0)
-            n += r;
+    while (buf && n < SPAN) {
+        const ssize_t r = read(fd, buf + n, SPAN - n);
+        if (r < 0 && errno == EINTR)
+            continue;
+        if (r <= 0)
+            break;
+        n += r;
     }
     close(fd);
     const char *part = NULL;
-    for (ssize_t i = 0; i + 8 <= n && !part; i++)
-        if (buf[i] == '5' && buf[i + 1] == '6' &&
-            !memcmp(buf + i + 3, "_DRAM", 5))
-            switch (buf[i + 2]) {
-            case '0':
-                part = "NT98560";
-                break;
-            case '2':
-                part = "NT98562";
-                break;
-            case '6':
-                part = "NT98566";
-                break;
-            }
+    if (buf)
+        buf[n] = 0;
+    for (ssize_t i = 0; buf && i + 8 <= n && !part; i++) {
+        unsigned clock, mbit;
+        char d, mb[3];
+        if (buf[i] != '5' || buf[i + 1] != '6' ||
+            sscanf(buf + i + 3, "_DRAM%c_%u_%u%2[Mb]", &d, &clock, &mbit,
+                   mb) != 4 ||
+            d < '0' || d > '9' || strcmp(mb, "Mb"))
+            continue;
+        switch (buf[i + 2]) {
+        case '0':
+            part = "NT98560";
+            break;
+        case '2':
+            part = "NT98562";
+            break;
+        case '6':
+            part = "NT98566";
+            break;
+        }
+    }
     free(buf);
     return part;
 }
@@ -211,8 +247,13 @@ bool novatek_detect_cpu(char *chip_name) {
     }
     /* A kernel with no nvt_pinmux still names the die in its model, and the
      * temperature reader keys on the ID. */
-    if (!strcmp(buf, "NA51089"))
+    if (!strcmp(buf, "NA51089")) {
         chip_generation = CHIP_NA51089;
+        /* The die is all the model says; the loader can name the part. */
+        const char *part = nvt_loader_part();
+        if (part)
+            strcpy(buf, part);
+    }
     else if (!strcmp(buf, "NA51084"))
         chip_generation = CHIP_NA51084;
     else if (!strcmp(buf, "NA51055"))

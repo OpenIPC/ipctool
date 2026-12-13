@@ -298,7 +298,7 @@ peripheral becomes an input.
 
 ### Novatek -- a field per peripheral, and a gate per pad
 
-NA51089 (NT98562, NT98566), NA51055 (NT9852x) and NA51084 (NT98528,
+NA51089 (NT98560, NT98562, NT98566), NA51055 (NT9852x) and NA51084 (NT98528,
 NT98529) are SigmaStar's arrangement with a second lock on it. In the TOP block at `0xF0010000` each peripheral has a location field --
 `REG5[7:6]` is I2C3, and 1, 2 and 3 put it on `P_GPIO21/22`, `C_GPIO11/12`
 or `DSI_GPIO8/9` -- and each pad has a **gate bit** in one of eight bitmaps
