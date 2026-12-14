@@ -164,5 +164,27 @@ int main(void) {
     p[0].erasesize = 0;
     refused(p, 4, FLASH, "erase blocks");
 
+    // The TRENDnet TV-IP862IC's GM8128 (#321): twelve partitions from its
+    // /proc/mtd offset column, nested and with holes, and "full" over the
+    // 16 MB. That one is the whole write.
+    static const uint64_t tv[][2] = {
+        {0xd6000, 0xea9000}, {0xf80000, 0x80000}, {0x1000, 0x5000},
+        {0x6000, 0xa0000},   {0xa6000, 0x30000},  {0xefe000, 0x2000},
+        {0xf00000, 0x20000}, {0xf20000, 0x20000}, {0xf40000, 0x20000},
+        {0xf60000, 0x20000}, {0, 0x1000000},      {0x95b000, 0x5a3000}};
+    raw_part_t tvp[12], tvplan[12];
+    for (int i = 0; i < 12; i++)
+        tvp[i] = (raw_part_t){.num = i,
+                              .size = tv[i][1],
+                              .erasesize = 0x1000,
+                              .nor = true,
+                              .has_offset = true,
+                              .offset = tv[i][0]};
+    char tvwhy[160] = "";
+    size_t tvn =
+        raw_image_plan(tvp, 12, 0x1000000, tvplan, tvwhy, sizeof tvwhy);
+    CHECK(tvn == 1 && tvplan[0].num == 10, "tv-ip862ic: %zu planned, %s", tvn,
+          tvwhy);
+
     return failed;
 }

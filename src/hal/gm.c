@@ -12,8 +12,9 @@
 static unsigned char sony_addrs[] = {0x34, 0};
 static unsigned char ssens_addrs[] = {0x60, 0};
 #ifndef STANDALONE_LIBRARY
-/* 0x42: the OV77xx, on GM8126 cameras */
-static unsigned char omni_addrs[] = {0x6c, 0x42, 0};
+/* 0x42: the OV77xx, on GM8126 cameras. 0x60: the OV9710, on a GM8128 (#321);
+ * OmniVision is probed before SmartSens, which shares the address. */
+static unsigned char omni_addrs[] = {0x6c, 0x42, 0x60, 0};
 #else
 static unsigned char omni_addrs[] = {0x6c, 0};
 #endif
@@ -112,6 +113,21 @@ bool gm_faraday_detect_cpu(char *chip_name) {
         strcpy(chip_name, "GM812x");
     }
     return true;
+}
+
+/* A module of that name is in /proc/modules: the vendor's sensor driver,
+ * where two sensors answer with one ID. */
+bool gm_module_loaded(const char *name) {
+    FILE *f = fopen("/proc/modules", "r");
+    if (!f)
+        return false;
+    char line[256];
+    size_t len = strlen(name);
+    bool found = false;
+    while (!found && fgets(line, sizeof(line), f))
+        found = !strncmp(line, name, len) && line[len] == ' ';
+    fclose(f);
+    return found;
 }
 #endif
 

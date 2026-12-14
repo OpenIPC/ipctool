@@ -1,6 +1,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <dirent.h>
@@ -11,16 +12,58 @@
 #include "cjson/cJSON.h"
 #include "cjson/cYAML.h"
 
+#include "chipid.h"
 #include "firmware.h"
 #include "hal/common.h"
 #include "tools.h"
 #include "uboot.h"
 
+/* The process with `dev` open, or -1. */
+static pid_t pid_holding(const char *dev) {
+    DIR *proc = opendir("/proc");
+    if (!proc)
+        return -1;
+
+    pid_t found = -1, self = getpid();
+    struct dirent *p;
+    while (found < 0 && (p = readdir(proc))) {
+        pid_t pid = atoi(p->d_name);
+        if (pid <= 0 || pid == self)
+            continue;
+        char path[64];
+        snprintf(path, sizeof(path), "/proc/%d/fd", pid);
+        DIR *fds = opendir(path);
+        if (!fds)
+            continue;
+        struct dirent *f;
+        while ((f = readdir(fds))) {
+            char link[sizeof(path) + sizeof(f->d_name)], target[64];
+            snprintf(link, sizeof(link), "%s/%s", path, f->d_name);
+            ssize_t len = readlink(link, target, sizeof(target) - 1);
+            if (len <= 0)
+                continue;
+            target[len] = '\0';
+            if (!strcmp(target, dev)) {
+                found = pid;
+                break;
+            }
+        }
+        closedir(fds);
+    }
+    closedir(proc);
+    return found;
+}
+
 static void get_god_app(cJSON *j_inner) {
     char sname[1024];
-    pid_t godpid;
+    pid_t godpid = -1;
 
-    if ((godpid = get_god_pid(NULL, 0)) > 0) {
+    /* The encoder does the work on a GM812x, so the busiest process can be
+     * anything else: TRENDnet's P2P helper, on the TV-IP862IC (#321). The
+     * video pipeline is the process that holds the DVR encoder open. */
+    if (!strcmp(getchipvendor(), VENDOR_GM))
+        godpid = pid_holding("/dev/dvr_enc");
+    if (godpid > 0 || (godpid = get_god_pid(NULL, 0)) > 0) {
         if (get_pid_cmdline(godpid, sname))
             ADD_PARAM("main-app", sname);
     }

@@ -38,6 +38,13 @@ uint64_t mtd_chip_size(int n, const uint64_t *off, const bool *has_off,
  */
 bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
                              uint64_t size, uint64_t *offset);
+/* One line of /proc/mtd: "mtd0: 00ea9000 00001000 \"name\"", or with the
+ * partition's offset after the erase size, as a GM8126 vendor 2.6.28 kernel
+ * prints it (#321). A name may hold spaces ("Linux Section"). *has_off says
+ * whether the line gave the offset. False for the header and anything else. */
+bool mtd_parse_proc_line(const char *line, int *num, uint64_t *size,
+                         uint64_t *offset, bool *has_off, char *name,
+                         size_t name_len);
 /* A complete kernel registration group contains all of these partitions. */
 bool mtd_one_master_from_log(const char *log, size_t len, int n,
                              const char *const *names, const uint64_t *offs,

@@ -1,5 +1,6 @@
 /* mtd_alias_test: which partitions are another name for the whole chip. */
 #include <stdio.h>
+#include <string.h>
 
 #include "mtd_alias.h"
 
@@ -247,6 +248,56 @@ int main(void) {
     // Bounded by len: nothing after it is read
     CHECK(!mtd_offset_from_log(klog, 10, "BOOT", 0x20000, &at), "len");
     CHECK(!mtd_offset_from_log("", 0, "BOOT", 0x20000, &at), "empty");
+
+    // /proc/mtd, as most kernels print it and as the TRENDnet TV-IP862IC's
+    // GM8128 2.6.28 kernel does, with an offset column and spaces (#321)
+    static const char *const tv[] = {
+        "mtd0: 00ea9000 00001000 000d6000 \"Linux Section\"\n",
+        "mtd1: 00080000 00001000 00f80000 \"User Section\"\n",
+        "mtd2: 00005000 00001000 00001000 \"Loader Section\"\n",
+        "mtd3: 000a0000 00001000 00006000 \"BurnIn Section\"\n",
+        "mtd4: 00030000 00001000 000a6000 \"UBoot Section\"\n",
+        "mtd5: 00002000 00001000 00efe000 \"PIB Section\"\n",
+        "mtd6: 00020000 00001000 00f00000 \"DB Section\"\n",
+        "mtd7: 00020000 00001000 00f20000 \"Log Section\"\n",
+        "mtd8: 00020000 00001000 00f40000 \"DB_bak Section\"\n",
+        "mtd9: 00020000 00001000 00f60000 \"Log_bak Section\"\n",
+        "mtd10: 01000000 00001000 00000000 \"full\"\n",
+        "mtd11: 005a3000 00001000 0095b000 \"varfs Section\"\n"};
+    uint64_t tv_off[12], tv_size[12];
+    bool tv_has[12], tv_alias[12];
+    char pname[80];
+    int pnum;
+    for (int i = 0; i < 12; i++) {
+        CHECK(mtd_parse_proc_line(tv[i], &pnum, &tv_size[i], &tv_off[i],
+                                  &tv_has[i], pname, sizeof(pname)) &&
+                  pnum == i && tv_has[i],
+              "tv-ip862ic line %d", i);
+    }
+    CHECK(!strcmp(pname, "varfs Section") && tv_off[11] == 0x95b000 &&
+              tv_size[11] == 0x5a3000,
+          "tv-ip862ic varfs '%s'", pname);
+    // "full" holds a boot header at 0 that no other partition does: it stays,
+    // and the chip is 16 MB, not the 38 MB the sizes add up to
+    mtd_mark_aliases(12, tv_off, tv_has, tv_size, tv_alias);
+    CHECK(!tv_alias[10], "tv-ip862ic full");
+    sz = mtd_chip_size(12, tv_off, tv_has, tv_size);
+    CHECK(sz == 0x1000000, "tv-ip862ic chip %llx", (unsigned long long)sz);
+
+    CHECK(mtd_parse_proc_line("mtd3: 00500000 00010000 \"rootfs\"\n", &pnum,
+                              &sz, &at, &f, pname, sizeof(pname)) &&
+              pnum == 3 && sz == 0x500000 && !f && !strcmp(pname, "rootfs"),
+          "common line");
+    CHECK(!mtd_parse_proc_line("dev:    size   erasesize  name\n", &pnum, &sz,
+                               &at, &f, pname, sizeof(pname)),
+          "header");
+    CHECK(!mtd_parse_proc_line("mtd3: 00500000 00010000 \"torn\n", &pnum, &sz,
+                               &at, &f, pname, sizeof(pname)),
+          "torn name");
+    CHECK(mtd_parse_proc_line("mtd3: 1 1 \"a long name\"\n", &pnum, &sz, &at,
+                              &f, pname, 4) &&
+              !strcmp(pname, "a l"),
+          "truncated '%s'", pname);
 
     if (!failed)
         printf("mtd_alias_test: ok\n");

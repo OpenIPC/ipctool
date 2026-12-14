@@ -490,6 +490,24 @@ bool mtd_flash_offset(int num, const char *name, uint64_t size,
         return true;
     }
 
+    // A vendor kernel that prints it in /proc/mtd (GM8126's 2.6.28, #321)
+    f = fopen("/proc/mtd", "r");
+    if (f) {
+        char line[160], pname[80];
+        int pnum;
+        uint64_t psize, poff;
+        bool has_off;
+        while (!known && fgets(line, sizeof(line), f))
+            known = mtd_parse_proc_line(line, &pnum, &psize, &poff, &has_off,
+                                        pname, sizeof(pname)) &&
+                    pnum == num && has_off;
+        fclose(f);
+        if (known) {
+            *offset = poff;
+            return true;
+        }
+    }
+
     // Before 4.4 the kernel keeps this to itself
     char cmdline[4096];
     f = fopen("/proc/cmdline", "r");
@@ -579,14 +597,17 @@ uint64_t mtd_flash_size() { return flash_size; }
 
 static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
     FILE *fp;
-    char dev[80];
-    int n = 0, es, ee;
+    char dev[160];
+    int n = 0;
     struct mtd_entry mtds[MAX_MTD] = {0};
 
     if ((fp = fopen("/proc/mtd", "r"))) {
         while (fgets(dev, sizeof dev, fp)) {
-            if (sscanf(dev, "mtd%d: %x %x \"%64[^\"]\"", &mtds[n].i, &es, &ee,
-                       mtds[n].name)) {
+            uint64_t size, off;
+            bool has_off;
+            if (mtd_parse_proc_line(dev, &mtds[n].i, &size, &off, &has_off,
+                                    mtds[n].name, sizeof(mtds[n].name)) ||
+                sscanf(dev, "mtd%d:", &mtds[n].i) == 1) {
                 snprintf(dev, sizeof dev, "/dev/mtd%d", mtds[n].i);
                 int devfd = open(dev, O_RDWR);
                 if (devfd < 0)
