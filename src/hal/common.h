@@ -83,6 +83,11 @@ extern int i2c_adapter_nr;
  * open_i2c_sensor_fd() opens /dev/i2c-<i2c_adapter_nr> as asked, or the
  * sweep would find one sensor on every number it tries. */
 extern const int *hal_sensor_buses;
+/* Per port of hal_sensor_buses, the addresses its sensor answers at, where
+ * two ports share a bus and only the address tells them apart. NULL (the
+ * default), or a NULL entry, means the port is probed through
+ * possible_i2c_addrs like any bus. */
+extern sensor_addr_t *const *hal_sensor_port_addrs;
 extern sensor_addr_t *possible_i2c_addrs;
 
 typedef int (*read_register_t)(int fd, unsigned char i2c_addr,

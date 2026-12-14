@@ -51,6 +51,30 @@ static sensor_addr_t xm_v200_possible_i2c_addrs[] = {
     {SENSOR_GALAXYCORE, v200_gc_addrs},
     {0, NULL}};
 
+/* Two sensors on bus 0, the boards with two lenses (X6C-WEQ, X2-WQ2, X6E-WEQ:
+ * SC2336 or SC2336P at 0x30 and 0x32, as libxmv200's layouts set them up).
+ * The bus cannot tell them apart, so the address does: the second sensor is
+ * the SmartSens part at 0x32, the first is whatever answers anywhere else,
+ * so a lone sensor is never counted on both. */
+static unsigned char v200_first_ssens_addrs[] = {0x60, 0x20, 0};
+static unsigned char v200_second_ssens_addrs[] = {0x64, 0};
+
+static sensor_addr_t xm_v200_first_sensor_addrs[] = {
+    {SENSOR_SONY, sony_addrs},
+    {SENSOR_SMARTSENS, v200_first_ssens_addrs},
+    {SENSOR_SOI, v200_soi_addrs},
+    {SENSOR_SUPERPIX, v200_sp_addrs},
+    {SENSOR_IMAGEDESIGN, v200_imagedesign_addrs},
+    {SENSOR_GALAXYCORE, v200_gc_addrs},
+    {0, NULL}};
+
+static sensor_addr_t xm_v200_second_sensor_addrs[] = {
+    {SENSOR_SMARTSENS, v200_second_ssens_addrs}, {0, NULL}};
+
+static const int xm_v200_sensor_buses[] = {0, 0, -1};
+static sensor_addr_t *const xm_v200_sensor_port_addrs[] = {
+    xm_v200_first_sensor_addrs, xm_v200_second_sensor_addrs};
+
 /* Bus n: /dev/i2cN, or the XM533's /dev/xm_i2c (bus 0) and /dev/xm_i2cN. */
 static int xm_v200_open_sensor_fd(int adapter_nr) {
     char name[16];
@@ -231,6 +255,8 @@ void setup_hal_xm() {
     if (xm_is_v200(chip_name)) {
         open_i2c_sensor_fd = xm_v200_open_sensor_fd;
         possible_i2c_addrs = xm_v200_possible_i2c_addrs;
+        hal_sensor_buses = xm_v200_sensor_buses;
+        hal_sensor_port_addrs = xm_v200_sensor_port_addrs;
         hal_enable_sensor_clock = xm_v200_enable_sensor_clock;
     }
     hal_cleanup = xm_hal_cleanup;

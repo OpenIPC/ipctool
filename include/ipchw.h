@@ -16,8 +16,11 @@ float gethwtemp();
  * A board family with more than one sensor connector, and a HAL that knows
  * which i2c bus each one is wired to, can be asked one connector at a time.
  * Today that is the Hi3519DV500 reference design: SENSOR0..3 on I2C4, I2C5,
- * I2C3 and I2C6. Everywhere else ipchw_sensor_ports() is 0 and
- * getsensorshort() remains the question to ask.
+ * I2C3 and I2C6; and the Xiongmai V200 series, whose two-lens boards carry
+ * both sensors on bus 0, told apart by address: port 1 is the SmartSens
+ * part at 0x32, port 0 whatever answers elsewhere. Everywhere else
+ * ipchw_sensor_ports() is 0 and getsensorshort() remains the question to
+ * ask.
  *
  * Sensors on these boards come and go with their ribbon cables, so a consumer
  * that wants to know what is fitted asks at start-up rather than trusting a

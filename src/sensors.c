@@ -1825,6 +1825,20 @@ static void add_sensor_entry(cJSON *j_sensors, sensor_ctx_t *ctx, int bus,
  * families write page registers. Sweeping every adapter after every hit would
  * do that to whatever codec, PMIC or EEPROM shares a sensor address on any
  * camera. */
+/* Where ports share a bus, the addresses port `port` is probed at, else NULL
+ * for possible_i2c_addrs. */
+static sensor_addr_t *port_addrs(int port) {
+    return hal_sensor_port_addrs ? hal_sensor_port_addrs[port] : NULL;
+}
+
+static bool addrs_hold(const sensor_addr_t *table, unsigned char addr) {
+    for (; table->sensor_type; table++)
+        for (const unsigned char *a = table->addrs; *a; a++)
+            if (*a == addr)
+                return true;
+    return false;
+}
+
 cJSON *detect_sensors() {
     sensor_ctx_t ctx;
     memset(&ctx, 0, sizeof(ctx));
@@ -1849,9 +1863,12 @@ cJSON *detect_sensors() {
     if (!hal_sensor_buses || strcmp(ctx.control, "i2c"))
         return j_sensors;
 
-    for (const int *b = hal_sensor_buses; *b >= 0; b++) {
-        const int bus = *b;
-        if (bus == first_bus)
+    for (int port = 0; hal_sensor_buses[port] >= 0; port++) {
+        const int bus = hal_sensor_buses[port];
+        sensor_addr_t *const addrs = port_addrs(port);
+        /* The first sensor's own port: its bus, unless ports share that bus
+         * and the address it answered at belongs to another one. */
+        if (bus == first_bus && (!addrs || addrs_hold(addrs, ctx.addr)))
             continue;
         /* Found by the fallback sweep: the HAL's own bus and every bus below
          * this one were probed on the way and had nothing. */
@@ -1872,8 +1889,13 @@ cJSON *detect_sensors() {
         more.reg_width = 2;
         more.j_sensor = cJSON_CreateObject();
 
+        sensor_addr_t *const all_addrs = possible_i2c_addrs;
+        if (addrs)
+            possible_i2c_addrs = addrs;
         arm_sensor_clock();
-        if (get_sensor_id_i2c(&more)) {
+        const bool found = get_sensor_id_i2c(&more);
+        possible_i2c_addrs = all_addrs;
+        if (found) {
             strcpy(more.control, "i2c");
             add_sensor_entry(j_sensors, &more, bus, false);
         } else {
@@ -1970,6 +1992,9 @@ int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
     out->bus = bus;
 
     const int saved = i2c_adapter_nr;
+    sensor_addr_t *const all_addrs = possible_i2c_addrs;
+    if (hal_sensor_port_addrs && hal_sensor_port_addrs[port])
+        possible_i2c_addrs = hal_sensor_port_addrs[port];
     /* Before the open: the HAL openers take no argument and open the adapter
      * this global names. */
     i2c_adapter_nr = bus;
@@ -1997,6 +2022,7 @@ int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
             hal_cleanup();
     }
     i2c_adapter_nr = saved;
+    possible_i2c_addrs = all_addrs;
     restore_printk();
     pthread_mutex_unlock(&sensor_indentity_mtx);
     return found;
