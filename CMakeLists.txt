@@ -588,6 +588,13 @@ if(NOT ONLY_LIBRARY)
   add_executable(rockchip_test src/hal/rockchip_test.c src/cjson/cJSON.c)
   target_include_directories(rockchip_test PRIVATE include src)
   target_link_libraries(rockchip_test m)
+  # The same HAL as libipchw builds it, which is what ipcinfo -c runs.
+  add_executable(rockchip_standalone_test src/hal/rockchip_test.c
+                                          src/cjson/cJSON.c)
+  target_include_directories(rockchip_standalone_test PRIVATE include src)
+  target_compile_definitions(rockchip_standalone_test PRIVATE
+                             STANDALONE_LIBRARY)
+  target_link_libraries(rockchip_standalone_test m)
 
   # The body `ipctool upload` sends: part framing, the backup's layout and
   # the length that must match it, and openipc.org's answer. Off a camera,
