@@ -70,7 +70,7 @@ static bool find_xm_mac(int i, size_t size) {
     X("v", "vendor", "read chip manufacturer")                                 \
     X("l", "long-sensor", "read sensor model and control line")                \
     X("s", "short-sensor", "read sensor model")                                \
-    X("P", "sensor-ports", "read the sensor on each connector")                \
+    X("P", "sensor-ports", "read sensor on each port")                         \
     X("F", "flash-type", "read flash type (nor, nand)")                        \
     X("t", "temp", "read chip temperature (where supported)")                  \
     X("i", "info", "read chip serial (where supported)")                       \
@@ -182,13 +182,14 @@ static void print_sensor_short() {
  * with more than one (ipchw_sensor_ports()); a failure where none answers. */
 static void print_sensor_ports() {
     bool any = false;
-    for (int port = 0; port < ipchw_sensor_ports(); port++) {
-        ipchw_sensor_t s;
-        if (ipchw_sensor_probe(port, &s) == 1) {
+    ipchw_sensor_t s;
+    int found;
+    /* Until the port it does not have: -1, so no ipchw_sensor_ports(). */
+    for (int port = 0; (found = ipchw_sensor_probe(port, &s)) >= 0; port++)
+        if (found) {
             printf("%d %s\n", port, s.model);
             any = true;
         }
-    }
     if (!any)
         exit(EXIT_FAILURE);
 }

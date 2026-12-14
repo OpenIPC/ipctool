@@ -53,27 +53,12 @@ static sensor_addr_t xm_v200_possible_i2c_addrs[] = {
 
 /* Two sensors on bus 0, the boards with two lenses (X6C-WEQ, X2-WQ2, X6E-WEQ:
  * SC2336 or SC2336P at 0x30 and 0x32, as libxmv200's layouts set them up).
- * The bus cannot tell them apart, so the address does: the second sensor is
- * the SmartSens part at 0x32, the first is whatever answers anywhere else,
- * so a lone sensor is never counted on both. */
-static unsigned char v200_first_ssens_addrs[] = {0x60, 0x20, 0};
-static unsigned char v200_second_ssens_addrs[] = {0x64, 0};
-
-static sensor_addr_t xm_v200_first_sensor_addrs[] = {
-    {SENSOR_SONY, sony_addrs},
-    {SENSOR_SMARTSENS, v200_first_ssens_addrs},
-    {SENSOR_SOI, v200_soi_addrs},
-    {SENSOR_SUPERPIX, v200_sp_addrs},
-    {SENSOR_IMAGEDESIGN, v200_imagedesign_addrs},
-    {SENSOR_GALAXYCORE, v200_gc_addrs},
-    {0, NULL}};
-
-static sensor_addr_t xm_v200_second_sensor_addrs[] = {
-    {SENSOR_SMARTSENS, v200_second_ssens_addrs}, {0, NULL}};
-
+ * The bus cannot tell them apart, so the address does: port 1 is the sensor
+ * at 0x32, port 0 whatever answers anywhere else, so a lone sensor is never
+ * counted on both. */
 static const int xm_v200_sensor_buses[] = {0, 0, -1};
-static sensor_addr_t *const xm_v200_sensor_port_addrs[] = {
-    xm_v200_first_sensor_addrs, xm_v200_second_sensor_addrs};
+static const sensor_port_addr_t xm_v200_sensor_port_addrs[] = {
+    {.skip = 0x64}, {.only = 0x64}};
 
 /* Bus n: /dev/i2cN, or the XM533's /dev/xm_i2c (bus 0) and /dev/xm_i2cN. */
 static int xm_v200_open_sensor_fd(int adapter_nr) {
@@ -118,7 +103,7 @@ int xm_sensor_read_register(int fd, unsigned char i2c_addr,
         /* a probe expects most addresses not to answer, and stdout is the
          * report */
 #ifndef NDEBUG
-        printf("xm_i2c read failed!\n");
+        fprintf(stderr, "xm_i2c read failed!\n");
 #endif
         return -1;
     }
@@ -142,7 +127,7 @@ int xm_sensor_write_register(int fd, unsigned char i2c_addr,
 
     if (ret) {
 #ifndef NDEBUG
-        printf("xm_i2c write failed!\n");
+        fprintf(stderr, "xm_i2c write failed!\n");
 #endif
         return -1;
     }
