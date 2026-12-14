@@ -63,10 +63,10 @@ static void get_god_app(cJSON *j_inner) {
      * video pipeline is the process that holds the DVR encoder open. */
     if (!strcmp(getchipvendor(), VENDOR_GM))
         godpid = pid_holding("/dev/dvr_enc");
-    if (godpid > 0 || (godpid = get_god_pid(NULL, 0)) > 0) {
-        if (get_pid_cmdline(godpid, sname))
-            ADD_PARAM("main-app", sname);
-    }
+    // It may be gone by now, and then the busiest process is the answer
+    if ((godpid > 0 && get_pid_cmdline(godpid, sname)) ||
+        ((godpid = get_god_pid(NULL, 0)) > 0 && get_pid_cmdline(godpid, sname)))
+        ADD_PARAM("main-app", sname);
 }
 
 static void get_kernel_version(cJSON *j_inner) {

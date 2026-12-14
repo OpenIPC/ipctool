@@ -33,4 +33,14 @@ size_t raw_image_plan(const raw_part_t *parts, size_t nparts,
                       uint64_t image_size, raw_part_t *plan, char *why,
                       size_t whylen);
 
+/*
+ * Where the erase block at `offset` in mtd`num` (one of `parts`) is written
+ * by `plan`: the planned partition and the offset in it, which may be a
+ * partition around mtd`num` ("full" on a GM8128, ipctool#321). False when
+ * no planned partition holds that block whole, at an erase boundary.
+ */
+bool raw_image_place(const raw_part_t *parts, size_t nparts,
+                     const raw_part_t *plan, size_t nplan, int num,
+                     uint64_t offset, int *plan_num, uint64_t *plan_offset);
+
 #endif /* RAW_IMAGE_H */

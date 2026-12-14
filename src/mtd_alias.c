@@ -160,6 +160,8 @@ bool mtd_parse_proc_line(const char *line, int *num, uint64_t *size,
                          size_t name_len) {
     unsigned long long sz, es, off;
     int n, at = -1;
+    if (!name_len)
+        return false;
     if (sscanf(line, "mtd%d: %llx %llx %n", &n, &sz, &es, &at) != 3 || at < 0)
         return false;
     const char *p = line + at;

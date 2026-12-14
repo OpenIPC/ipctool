@@ -185,6 +185,29 @@ int main(void) {
         raw_image_plan(tvp, 12, 0x1000000, tvplan, tvwhy, sizeof tvwhy);
     CHECK(tvn == 1 && tvplan[0].num == 10, "tv-ip862ic: %zu planned, %s", tvn,
           tvwhy);
+    // An env found in "UBoot Section" is skipped as a block of "full"
+    int pn;
+    uint64_t po;
+    CHECK(raw_image_place(tvp, 12, tvplan, tvn, 4, 0x20000, &pn, &po) &&
+              pn == 10 && po == 0xc6000,
+          "env through full: mtd%d 0x%llx", pn, (unsigned long long)po);
+    CHECK(!raw_image_place(tvp, 12, tvplan, tvn, 4, 0x20800, &pn, &po),
+          "env off an erase boundary");
+    CHECK(!raw_image_place(tvp, 12, tvplan, tvn, 4, 0x30000, &pn, &po),
+          "env past its partition");
+    CHECK(!raw_image_place(tvp, 12, tvplan, tvn, 12, 0, &pn, &po),
+          "env on a partition not listed");
+    // Planned as it is listed, the env stays where it was found
+    layout(p);
+    raw_part_t plan4[MAX];
+    char why4[160];
+    size_t n4 = raw_image_plan(p, 4, FLASH, plan4, why4, sizeof why4);
+    CHECK(
+        raw_image_place(p, 4, plan4, n4, 1, 0, &pn, &po) && pn == 1 && po == 0,
+        "env in a planned partition: mtd%d 0x%llx", pn, (unsigned long long)po);
+    p[1].has_offset = false;
+    CHECK(!raw_image_place(p, 4, plan4, n4, 1, 0, &pn, &po),
+          "env where no offset is known");
 
     return failed;
 }
