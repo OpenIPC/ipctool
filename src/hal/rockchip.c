@@ -72,7 +72,28 @@ done:
     return false;
 }
 
-static bool cpu_topology_corrected;
+#endif
+
+/* The SoC id the boot ROM's OTP carries, the one the vendor kernel's
+ * rockchip-cpuinfo trusts: rv1126.dtsi declares it as cpu-code@2, two bytes
+ * big-endian, 0x1109 or 0x1126. The device tree cannot settle it, because
+ * boards ship an RV1109 board's tree on an RV1126 (the Ebaina camera behind
+ * #316, and the lab rv1126, both "rockchip,rv1109" over four cores and an OTP
+ * reading 52 56 11 26). 0 when the OTP is not exposed. */
+static unsigned rockchip_otp_cpu_code(void) {
+    FILE *f = fopen("/sys/bus/nvmem/devices/rockchip-otp0/nvmem", "r");
+    if (!f)
+        return 0;
+    unsigned char head[4];
+    size_t n = fread(head, 1, sizeof(head), f);
+    fclose(f);
+    if (n != sizeof(head))
+        return 0;
+    return head[2] << 8 | head[3];
+}
+
+#ifndef STANDALONE_LIBRARY
+static const char *chip_source;
 #endif
 
 bool rockchip_detect_cpu(char *name) {
@@ -112,10 +133,25 @@ bool rockchip_detect_cpu(char *name) {
         return false;
 
 #ifndef STANDALONE_LIBRARY
-    cpu_topology_corrected = !strcmp(name, "rv1109") && four_present_cpus();
-    if (cpu_topology_corrected)
-        strcpy(name, "rv1126");
+    chip_source = NULL;
 #endif
+    if (!strcmp(name, "rv1109") || !strcmp(name, "rv1126")) {
+        unsigned code = rockchip_otp_cpu_code();
+        const char *otp_name =
+            code == 0x1109 ? "rv1109" : code == 0x1126 ? "rv1126" : NULL;
+#ifndef STANDALONE_LIBRARY
+        if (otp_name) {
+            if (strcmp(name, otp_name))
+                chip_source = "otp";
+        } else if (!strcmp(name, "rv1109") && four_present_cpus()) {
+            /* No OTP to read: four cores is still no RV1109. */
+            otp_name = "rv1126";
+            chip_source = "cpu-topology";
+        }
+#endif
+        if (otp_name)
+            strcpy(name, otp_name);
+    }
 
     chip_generation =
         (!strcmp(name, "rv1103") || !strcmp(name, "rv1106")) ? RV1106 : 0;
@@ -124,8 +160,8 @@ bool rockchip_detect_cpu(char *name) {
 
 #ifndef STANDALONE_LIBRARY
 static void rockchip_chip_properties(cJSON *j_inner) {
-    if (cpu_topology_corrected)
-        ADD_PARAM("source", "cpu-topology");
+    if (chip_source)
+        ADD_PARAM("source", chip_source);
 }
 
 static bool imx415_compatible(const char *path) {

@@ -151,6 +151,7 @@ jobs:
                                       axera_test goke_test hal_hisi_test \
                                       novatek_test sstar_test report_test \
                                       http_test mtd_alias_test rockchip_test \
+                                      rockchip_standalone_test \
                                       nand_layout_test upgrade_env_test \
                                       jffs2_test raw_image_test decoders_test \
                                       emmc_test
@@ -160,6 +161,7 @@ jobs:
           ./build/http_test
           ./build/mtd_alias_test
           ./build/rockchip_test
+          ./build/rockchip_standalone_test
           ./build/upgrade_env_test
           ./build/jffs2_test
           ./build/nand_layout_test
