@@ -164,5 +164,50 @@ int main(void) {
     p[0].erasesize = 0;
     refused(p, 4, FLASH, "erase blocks");
 
+    // The TRENDnet TV-IP862IC's GM8128 (#321): twelve partitions from its
+    // /proc/mtd offset column, nested and with holes, and "full" over the
+    // 16 MB. That one is the whole write.
+    static const uint64_t tv[][2] = {
+        {0xd6000, 0xea9000}, {0xf80000, 0x80000}, {0x1000, 0x5000},
+        {0x6000, 0xa0000},   {0xa6000, 0x30000},  {0xefe000, 0x2000},
+        {0xf00000, 0x20000}, {0xf20000, 0x20000}, {0xf40000, 0x20000},
+        {0xf60000, 0x20000}, {0, 0x1000000},      {0x95b000, 0x5a3000}};
+    raw_part_t tvp[12], tvplan[12];
+    for (int i = 0; i < 12; i++)
+        tvp[i] = (raw_part_t){.num = i,
+                              .size = tv[i][1],
+                              .erasesize = 0x1000,
+                              .nor = true,
+                              .has_offset = true,
+                              .offset = tv[i][0]};
+    char tvwhy[160] = "";
+    size_t tvn =
+        raw_image_plan(tvp, 12, 0x1000000, tvplan, tvwhy, sizeof tvwhy);
+    CHECK(tvn == 1 && tvplan[0].num == 10, "tv-ip862ic: %zu planned, %s", tvn,
+          tvwhy);
+    // An env found in "UBoot Section" is skipped as a block of "full"
+    int pn;
+    uint64_t po;
+    CHECK(raw_image_place(tvp, 12, tvplan, tvn, 4, 0x20000, &pn, &po) &&
+              pn == 10 && po == 0xc6000,
+          "env through full: mtd%d 0x%llx", pn, (unsigned long long)po);
+    CHECK(!raw_image_place(tvp, 12, tvplan, tvn, 4, 0x20800, &pn, &po),
+          "env off an erase boundary");
+    CHECK(!raw_image_place(tvp, 12, tvplan, tvn, 4, 0x30000, &pn, &po),
+          "env past its partition");
+    CHECK(!raw_image_place(tvp, 12, tvplan, tvn, 12, 0, &pn, &po),
+          "env on a partition not listed");
+    // Planned as it is listed, the env stays where it was found
+    layout(p);
+    raw_part_t plan4[MAX];
+    char why4[160];
+    size_t n4 = raw_image_plan(p, 4, FLASH, plan4, why4, sizeof why4);
+    CHECK(
+        raw_image_place(p, 4, plan4, n4, 1, 0, &pn, &po) && pn == 1 && po == 0,
+        "env in a planned partition: mtd%d 0x%llx", pn, (unsigned long long)po);
+    p[1].has_offset = false;
+    CHECK(!raw_image_place(p, 4, plan4, n4, 1, 0, &pn, &po),
+          "env where no offset is known");
+
     return failed;
 }

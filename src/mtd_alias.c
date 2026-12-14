@@ -155,6 +155,39 @@ bool mtd_offset_from_cmdline(const char *cmdline, const char *name,
     return found == 1;
 }
 
+bool mtd_parse_proc_line(const char *line, int *num, uint64_t *size,
+                         uint64_t *offset, bool *has_off, char *name,
+                         size_t name_len) {
+    unsigned long long sz, es, off;
+    int n, at = -1;
+    if (!name_len)
+        return false;
+    if (sscanf(line, "mtd%d: %llx %llx %n", &n, &sz, &es, &at) != 3 || at < 0)
+        return false;
+    const char *p = line + at;
+    *has_off = false;
+    if (*p != '"') {
+        int more = -1;
+        if (sscanf(p, "%llx %n", &off, &more) != 1 || more < 0 ||
+            p[more] != '"')
+            return false;
+        p += more;
+        *has_off = true;
+        *offset = off;
+    }
+    const char *close = strchr(++p, '"');
+    if (!close)
+        return false;
+    size_t len = close - p;
+    if (len >= name_len)
+        len = name_len - 1;
+    memcpy(name, p, len);
+    name[len] = 0;
+    *num = n;
+    *size = sz;
+    return true;
+}
+
 static bool parse_partition_log(const char *line, char name[128],
                                 unsigned long long *from,
                                 unsigned long long *to) {

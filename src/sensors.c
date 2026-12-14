@@ -837,6 +837,21 @@ static int detect_omni_sensor(sensor_ctx_t *ctx, int fd,
         ctx->reg_width = 1;
         return true;
     }
+    // The OV9710/OV9712 at 0x60, also one-byte registers, so the two-byte
+    // reads below would write the register they name. Both read 0x97 0x11;
+    // the vendor's own driver module is the only thing that tells them apart
+    // (fisp_ov9710 on the TRENDnet TV-IP862IC, #321).
+    if (i2c_addr == 0x60 && !strcmp(getchipvendor(), VENDOR_GM)) {
+        if (i2c_read_register(fd, i2c_addr, 0x1C, 1, 1) != 0x7F ||
+            i2c_read_register(fd, i2c_addr, 0x1D, 1, 1) != 0xA2 ||
+            i2c_read_register(fd, i2c_addr, 0x0A, 1, 1) != 0x97 ||
+            i2c_read_register(fd, i2c_addr, 0x0B, 1, 1) != 0x11)
+            return false;
+        strcpy(ctx->sensor_id,
+               gm_module_loaded("fisp_ov9710") ? "OV9710" : "OV9712");
+        ctx->reg_width = 1;
+        return true;
+    }
 #endif
 
     // HISI_V2 needs width 2. Old OmniVision sensors do not provide mfg_id

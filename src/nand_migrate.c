@@ -50,6 +50,7 @@
 #include <unistd.h>
 
 #include "mtd.h"
+#include "mtd_alias.h"
 #include "nand_layout.h"
 #include "nand_migrate.h"
 #include "sha1.h"
@@ -81,10 +82,13 @@ static int mtd_by_name(const char *want) {
     FILE *f = fopen("/proc/mtd", "r");
     if (!f)
         return -1;
-    char line[128], name[64];
+    char line[160], name[80];
     int num, found = -1;
+    uint64_t size, off;
+    bool has_off;
     while (fgets(line, sizeof line, f))
-        if (sscanf(line, "mtd%d: %*x %*x \"%63[^\"]\"", &num, name) == 2 &&
+        if (mtd_parse_proc_line(line, &num, &size, &off, &has_off, name,
+                                sizeof(name)) &&
             !strcmp(name, want)) {
             found = num;
             break;

@@ -1560,6 +1560,27 @@ static int restore_raw(const char *arg, bool skip_env, bool force) {
         close(fd);
         return 1;
     }
+    // Every partition planned has this erase size; the first one listed
+    // need not be among them.
+    ctx.mtd.erasesize = plan[0].erasesize;
+    // The plan may write the env's partition through one around it ("full"
+    // on a GM8128, #321), so the block to skip is found in that one.
+    int env_num;
+    uint64_t env_at;
+    if (skip_env &&
+        !raw_image_place(ctx.part, ctx.nparts, plan, nplan, ctx.mtd.env_dev,
+                         ctx.mtd.env_offset, &env_num, &env_at)) {
+        fprintf(stderr,
+                "Not writing '%s': cannot place the U-Boot env at #%d/0x%zx "
+                "in a partition being written\n",
+                arg, ctx.mtd.env_dev, ctx.mtd.env_offset);
+        close(fd);
+        return 1;
+    }
+    if (skip_env) {
+        ctx.mtd.env_dev = env_num;
+        ctx.mtd.env_offset = env_at;
+    }
     char *image = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (image == MAP_FAILED) {
         fprintf(stderr, "Cannot map '%s': %s\n", arg, strerror(errno));

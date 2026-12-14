@@ -88,3 +88,26 @@ size_t raw_image_plan(const raw_part_t *parts, size_t nparts,
     }
     return nplan;
 }
+
+bool raw_image_place(const raw_part_t *parts, size_t nparts,
+                     const raw_part_t *plan, size_t nplan, int num,
+                     uint64_t offset, int *plan_num, uint64_t *plan_offset) {
+    const raw_part_t *part = NULL;
+    for (size_t k = 0; k < nparts; k++)
+        if (parts[k].num == num)
+            part = &parts[k];
+    if (!part || !part->has_offset || offset >= part->size)
+        return false;
+    uint64_t at = part->offset + offset;
+    for (size_t k = 0; k < nplan; k++) {
+        const raw_part_t *p = &plan[k];
+        if (!p->erasesize || at < p->offset ||
+            at + p->erasesize > p->offset + p->size ||
+            (at - p->offset) % p->erasesize)
+            continue;
+        *plan_num = p->num;
+        *plan_offset = at - p->offset;
+        return true;
+    }
+    return false;
+}
