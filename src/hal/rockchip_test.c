@@ -13,6 +13,7 @@
 static const char *compatible;
 static size_t compatible_len;
 static const char *present;
+static const char *otp;
 static const char *sensor_compatible;
 static const char *runtime_status;
 static const char *device_dir;
@@ -30,6 +31,8 @@ static FILE *mock_fopen(const char *path, const char *mode) {
     assert(!strcmp(mode, "r"));
     if (!strcmp(path, "/proc/device-tree/compatible"))
         return from_bytes(compatible, compatible_len);
+    if (!strcmp(path, "/sys/bus/nvmem/devices/rockchip-otp0/nvmem"))
+        return from_bytes(otp, otp ? 4 : 0);
     if (!strcmp(path, "/sys/devices/system/cpu/present"))
         return from_bytes(present, present ? strlen(present) : 0);
     if (strstr(path, "/1-001a/of_node/compatible"))
@@ -75,8 +78,8 @@ bool line_from_file(const char *path, const char *pattern, char *out,
     return false;
 }
 
-static void check_chip(const char *model, const char *cpus, bool corrected,
-                       int adapter) {
+static void check_chip(const char *model, const char *cpus,
+                       const char *expected_source, int adapter) {
     char actual[128];
     present = cpus;
     assert(rockchip_detect_cpu(actual) && !strcmp(actual, model));
@@ -85,8 +88,8 @@ static void check_chip(const char *model, const char *cpus, bool corrected,
     cJSON *chip = cJSON_CreateObject();
     hal_chip_properties(chip);
     const cJSON *source = cJSON_GetObjectItem(chip, "source");
-    if (corrected)
-        assert(source && !strcmp(source->valuestring, "cpu-topology"));
+    if (expected_source)
+        assert(source && !strcmp(source->valuestring, expected_source));
     else
         assert(!source);
     cJSON_Delete(chip);
@@ -98,29 +101,42 @@ int main(void) {
     static const char rv1109[] = "rockchip,rv1109-board\0rockchip,rv1109";
     compatible = rv1109;
     compatible_len = sizeof(rv1109);
-    check_chip("rv1109", "0-1\n", false, 1);
-    check_chip("rv1126", "0-3\n", true, 1);
-    check_chip("rv1126", "0-1,4,7\n", true, 1);
-    check_chip("rv1109", NULL, false, 1);
-    check_chip("rv1109", "0-3,\n", false, 1);
-    check_chip("rv1109", "0-3x\n", false, 1);
-    check_chip("rv1109", "0-2,99999999999999999999\n", false, 1);
-    check_chip("rv1109", "0-1,1-2\n", false, 1);
-    check_chip("rv1109", "0-3\n4\n", false, 1);
+    check_chip("rv1109", "0-1\n", NULL, 1);
+    check_chip("rv1126", "0-3\n", "cpu-topology", 1);
+    check_chip("rv1126", "0-1,4,7\n", "cpu-topology", 1);
+    check_chip("rv1109", NULL, NULL, 1);
+    check_chip("rv1109", "0-3,\n", NULL, 1);
+    check_chip("rv1109", "0-3x\n", NULL, 1);
+    check_chip("rv1109", "0-2,99999999999999999999\n", NULL, 1);
+    check_chip("rv1109", "0-1,1-2\n", NULL, 1);
+    check_chip("rv1109", "0-3\n4\n", NULL, 1);
+    /* The OTP's cpu-code outranks both the tree and the core count. The lab
+     * rv1126's OTP, read on the camera: 52 56 11 26. */
+    otp = "RV\x11\x26";
+    check_chip("rv1126", "0-3\n", "otp", 1);
+    check_chip("rv1126", "0-1\n", "otp", 1);
+    otp = "RV\x11\x09";
+    check_chip("rv1109", "0-3\n", NULL, 1);
+    otp = "RV\x00\x00";
+    check_chip("rv1126", "0-3\n", "cpu-topology", 1);
+    otp = NULL;
     compatible = "rockchip,rv1126";
     compatible_len = strlen(compatible) + 1;
-    check_chip("rv1126", "0-1\n", false, 1);
+    check_chip("rv1126", "0-1\n", NULL, 1);
+    otp = "RV\x11\x09";
+    check_chip("rv1109", "0-3\n", "otp", 1);
+    otp = NULL;
     compatible = "rockchip,rk3588s";
     compatible_len = strlen(compatible) + 1;
-    check_chip("rk3588", NULL, false, 1);
+    check_chip("rk3588", NULL, NULL, 1);
     static const char exact_after_board[] =
         "rockchip,rv1109-board\0rockchip,rv1126";
     compatible = exact_after_board;
     compatible_len = sizeof(exact_after_board);
-    check_chip("rv1126", "0-1\n", false, 1);
+    check_chip("rv1126", "0-1\n", NULL, 1);
     compatible = "rockchip,rv1106";
     compatible_len = strlen(compatible) + 1;
-    check_chip("rv1106", NULL, false, 4);
+    check_chip("rv1106", NULL, NULL, 4);
 
     int bus;
     unsigned addr;
