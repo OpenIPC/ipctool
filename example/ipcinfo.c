@@ -70,6 +70,7 @@ static bool find_xm_mac(int i, size_t size) {
     X("v", "vendor", "read chip manufacturer")                                 \
     X("l", "long-sensor", "read sensor model and control line")                \
     X("s", "short-sensor", "read sensor model")                                \
+    X("P", "sensor-ports", "read sensor on each port")                         \
     X("F", "flash-type", "read flash type (nor, nand)")                        \
     X("t", "temp", "read chip temperature (where supported)")                  \
     X("i", "info", "read chip serial (where supported)")                       \
@@ -175,6 +176,22 @@ static void print_sensor_short() {
     if (!sensor)
         exit(EXIT_FAILURE);
     puts(sensor);
+}
+
+/* One "<port> <model>" line per connector a sensor answers on, for boards
+ * with more than one (ipchw_sensor_ports()); a failure where none answers. */
+static void print_sensor_ports() {
+    bool any = false;
+    ipchw_sensor_t s;
+    int found;
+    /* Until the port it does not have: -1, so no ipchw_sensor_ports(). */
+    for (int port = 0; (found = ipchw_sensor_probe(port, &s)) >= 0; port++)
+        if (found) {
+            printf("%d %s\n", port, s.model);
+            any = true;
+        }
+    if (!any)
+        exit(EXIT_FAILURE);
 }
 
 static const char *flash_type(int a) {
@@ -306,6 +323,9 @@ int main(int argc, char **argv) {
             break;
         case 's':
             print_sensor_short();
+            break;
+        case 'P':
+            print_sensor_ports();
             break;
         case 'F':
             print_flash_type();

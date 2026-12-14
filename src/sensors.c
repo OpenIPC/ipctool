@@ -1352,6 +1352,16 @@ static int detect_byd_sensor(sensor_ctx_t *ctx, int fd,
 }
 #endif /* !STANDALONE_LIBRARY */
 
+/* The address a port probe is held to, and the one it leaves to another port
+ * on its bus (hal_sensor_port_addrs); 0 for neither, as every other probe. */
+static sensor_port_addr_t port_addr;
+
+/* Hold the probe to port `port`'s addresses, where ports share a bus. */
+static void set_port_addrs(int port) {
+    port_addr = hal_sensor_port_addrs ? hal_sensor_port_addrs[port]
+                                      : (sensor_port_addr_t){0};
+}
+
 static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
                                    int (*detect_fn)(sensor_ctx_t *ctx, int,
                                                     unsigned char),
@@ -1364,12 +1374,14 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
     while (sdata->sensor_type) {
         if (sdata->sensor_type == type) {
             unsigned char *addr = sdata->addrs;
-            while (*addr) {
+            for (; *addr; addr++) {
+                if ((port_addr.only && *addr != port_addr.only) ||
+                    *addr == port_addr.skip)
+                    continue;
                 if (detect_fn(ctx, fd, *addr)) {
                     ctx->addr = *addr;
                     return true;
                 };
-                addr++;
             }
         }
         sdata++;
@@ -1849,9 +1861,14 @@ cJSON *detect_sensors() {
     if (!hal_sensor_buses || strcmp(ctx.control, "i2c"))
         return j_sensors;
 
-    for (const int *b = hal_sensor_buses; *b >= 0; b++) {
-        const int bus = *b;
-        if (bus == first_bus)
+    for (int port = 0; hal_sensor_buses[port] >= 0; port++) {
+        const int bus = hal_sensor_buses[port];
+        set_port_addrs(port);
+        /* The first sensor's own port: its bus, unless ports share that bus
+         * and the address it answered at is another port's. */
+        if (bus == first_bus &&
+            (port_addr.only ? port_addr.only == ctx.addr
+                            : port_addr.skip != ctx.addr))
             continue;
         /* Found by the fallback sweep: the HAL's own bus and every bus below
          * this one were probed on the way and had nothing. */
@@ -1888,6 +1905,7 @@ cJSON *detect_sensors() {
         }
     }
 
+    port_addr = (sensor_port_addr_t){0};
     /* Process-global, read by `ipctool i2cget` and friends: leave it on the
      * bus the first sensor was found on, as before. */
     i2c_adapter_nr = first_bus;
@@ -1970,6 +1988,7 @@ int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
     out->bus = bus;
 
     const int saved = i2c_adapter_nr;
+    set_port_addrs(port);
     /* Before the open: the HAL openers take no argument and open the adapter
      * this global names. */
     i2c_adapter_nr = bus;
@@ -1997,6 +2016,7 @@ int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
             hal_cleanup();
     }
     i2c_adapter_nr = saved;
+    port_addr = (sensor_port_addr_t){0};
     restore_printk();
     pthread_mutex_unlock(&sensor_indentity_mtx);
     return found;

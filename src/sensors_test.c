@@ -1024,6 +1024,37 @@ static void check_sensor_ports(void) {
     /* The global is put back for `ipctool i2cget` and friends. */
     CHECK(i2c_adapter_nr == 0);
 
+    /* Two ports on one bus, told apart by address, as on the Xiongmai V200's
+     * two-lens boards: port 1 is held to 0x64 and port 0 leaves it alone, so
+     * a lone sensor is named on its own port only. */
+    static const sensor_port_addr_t port_addrs[] = {{.skip = 0x64},
+                                                    {.only = 0x64}};
+    static const int same_bus[] = {5, 5, -1};
+    static unsigned char ssens_addrs[] = {0x60, 0x64, 0};
+    static sensor_addr_t ssens[] = {{SENSOR_SMARTSENS, ssens_addrs},
+                                    {0, NULL}};
+    hal_sensor_buses = same_bus;
+    hal_sensor_port_addrs = port_addrs;
+    possible_i2c_addrs = ssens;
+    ports_sensor_bus = 5;
+    mock_clear();
+    mock_set(0x3107, 2, 1, 0xcb);
+    mock_set(0x3108, 2, 1, 0x3a);
+
+    mock_addr = 0x64;
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(ipchw_sensor_probe(1, &s) == 1);
+    CHECK(s.bus == 5 && !strcmp(s.model, "sc2336"));
+    CHECK(ipchw_sensor_probe(2, &s) == -1);
+
+    mock_addr = 0x60;
+    CHECK(ipchw_sensor_probe(0, &s) == 1);
+    CHECK(s.bus == 5 && !strcmp(s.model, "sc2336"));
+    CHECK(ipchw_sensor_probe(1, &s) == 0);
+    /* and an ordinary probe afterwards is held to no port */
+    CHECK(!port_addr.only && !port_addr.skip);
+    hal_sensor_port_addrs = NULL;
+
     hal_sensor_buses = NULL;
     hal_cleanup = NULL;
     possible_i2c_addrs = NULL;
