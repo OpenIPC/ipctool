@@ -92,12 +92,17 @@ jobs:
             toolchain_url: https://github.com/OpenIPC/firmware/releases/download/toolchain/toolchain.hisilicon-hi3516cv100.tgz
             toolchain_dir: arm-openipc-linux-musleabi_sdk-buildroot
             cc: arm-openipc-linux-musleabi-gcc
+            # UPX 3.96 and later sweep 256 KiB below the stack pointer
+            # before entering the program on 32-bit ARM, which overruns
+            # the `ulimit -s 256` stock firmwares set (upx/upx#18989).
+            upx_version: "3.95"
             asset_suffix: ""
             publish_s3: true
           - target: mips32
             toolchain_url: https://github.com/OpenIPC/firmware/releases/download/toolchain/toolchain.ingenic-t31.tgz
             toolchain_dir: mipsel-openipc-linux-musl_sdk-buildroot
             cc: mipsel-openipc-linux-musl-gcc
+            upx_version: 4.2.3
             asset_suffix: "-mips32"
             publish_s3: false
           - target: arm64
@@ -106,11 +111,12 @@ jobs:
             toolchain_url: https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/tarballs/aarch64--musl--stable-2025.08-1.tar.xz
             toolchain_dir: aarch64--musl--stable-2025.08-1
             cc: aarch64-buildroot-linux-musl-gcc
+            upx_version: 4.2.3
             asset_suffix: "-arm64"
             publish_s3: false
 
     env:
-      UPX_VERSION: 4.2.3
+      UPX_VERSION: ${{ matrix.upx_version }}
       TAG_NAME: ${{ needs.release.outputs.tag_name }}
       GIT_HASH: ${{ needs.release.outputs.git_hash }}
       BRANCH_NAME: ${{ needs.release.outputs.branch_name }}
