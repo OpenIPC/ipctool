@@ -154,6 +154,56 @@ bool axera_detect_cpu(char *chip_name) {
     return false;
 }
 
+#define AX620E_MCLK_SEL 0x02340000
+#define AX620E_MCLK_EB 0x02340024
+#define AX620E_MCLK0_CPLL_24M 3
+
+static uint32_t mclk_sel_was, mclk_sel_left, mclk_eb_was, mclk_eb_left;
+static bool mclk_started;
+
+static void axera_enable_sensor_clock() {
+    uint32_t sel, eb;
+
+    if (mclk_started || chip_generation != AXERA_AX620E ||
+        !mem_reg(AX620E_MCLK_EB, &eb, OP_READ) || (eb & 1) ||
+        !mem_reg(AX620E_MCLK_SEL, &sel, OP_READ))
+        return;
+
+    mclk_sel_was = sel;
+    mclk_eb_was = eb;
+    mclk_sel_left = (sel & ~0xfu) | AX620E_MCLK0_CPLL_24M;
+    mclk_eb_left = eb | 1;
+    sel = mclk_sel_left;
+    eb = mclk_eb_left;
+    if (!mem_reg(AX620E_MCLK_SEL, &sel, OP_WRITE))
+        return;
+    if (!mem_reg(AX620E_MCLK_EB, &eb, OP_WRITE)) {
+        sel = mclk_sel_was;
+        mem_reg(AX620E_MCLK_SEL, &sel, OP_WRITE);
+        return;
+    }
+    mclk_started = true;
+    usleep(10000);
+}
+
+static void axera_put_back(uint32_t addr, uint32_t left, uint32_t was) {
+    uint32_t now;
+
+    if (mem_reg(addr, &now, OP_READ) && now == left)
+        mem_reg(addr, &was, OP_WRITE);
+}
+
+static void axera_hal_cleanup() {
+    if (mclk_started) {
+        axera_put_back(AX620E_MCLK_EB, mclk_eb_left, mclk_eb_was);
+        axera_put_back(AX620E_MCLK_SEL, mclk_sel_left, mclk_sel_was);
+        mclk_started = false;
+    }
+    restore_printk();
+}
+
 void axera_setup_hal() {
     possible_i2c_addrs = axera_possible_i2c_addrs;
+    hal_enable_sensor_clock = axera_enable_sensor_clock;
+    hal_cleanup = axera_hal_cleanup;
 }
