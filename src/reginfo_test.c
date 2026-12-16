@@ -6,21 +6,25 @@
  * real camera was measured against, so this also pins the tables themselves:
  * an edit that moves PWM1 off 0x100C0010 fails here rather than on a bench. */
 
+#define _GNU_SOURCE
+#include <ftw.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <string.h>
 
 #include "chipid.h"
+#include "hal/anyka.h"
+#include "hal/anyka_gpio.h"
+#include "hal/axera.h"
+#include "hal/axera_gpio.h"
+#include "hal/fh.h"
 #include "hal/hisi/hal_hisi.h"
 #include "hal/ingenic.h"
 #include "hal/novatek.h"
 #include "hal/novatek_gpio.h"
 #include "hal/sstar.h"
 #include "hal/sstar_gpio.h"
-#include "hal/anyka.h"
-#include "hal/anyka_gpio.h"
-#include "hal/fh.h"
 #include "hal/xm.h"
 #include "ipchw.h"
 #include "padmux.h"
@@ -1449,6 +1453,9 @@ static void test_table_integrity(void) {
         {AK39_EV300L, "AK3918EV300L"},
         {AK39_EV2, "AK3918EV200"},
 #endif
+#ifdef IPCHW_PADMUX_AXERA
+        {AXERA_AX620E, "AX620Q"},
+#endif
     };
 
     for (size_t c = 0; c < sizeof(chips) / sizeof(*chips); c++) {
@@ -1872,6 +1879,199 @@ static void test_anyka(void) {
 }
 #endif
 
+#ifdef IPCHW_PADMUX_AXERA
+static void write_file(const char *dir, const char *rel, const void *data,
+                       size_t len) {
+    char path[256];
+    snprintf(path, sizeof path, "%s%s", dir, rel);
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        fwrite(data, 1, len, f);
+        fclose(f);
+    }
+}
+
+static int rm_entry(const char *path, const struct stat *st, int flag,
+                    struct FTW *ftw) {
+    (void)st, (void)flag, (void)ftw;
+    return remove(path);
+}
+
+static void test_axera(void) {
+    ipchw_padmux_t r;
+    char dir[] = "/tmp/axera_owner_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    axera_gpio_set_root(dir);
+
+    /* Rows measured on a Xiongmai IVG-A6 (AX620Q, SC450AI) under OpenIPC's
+     * 4.19 kernel, register by register against devmem. */
+    puts("Axera AX620E: a selector in bits 16..18 of each pad's register");
+    as_chip(AXERA_AX620E, "AX620Q");
+    CHECK(padmux_parse_pad("38") == 38);
+    CHECK(padmux_parse_pad("GPIO1_A6") == 38);
+    CHECK(padmux_parse_pad("GPIO3_A1") == 97);
+    CHECK(padmux_parse_pad("5_2") == -1);
+    CHECK(padmux_parse_pad("GPIO4_A1") == -1);
+    CHECK(padmux_parse_pad("GPIO1_A32") == -1);
+    CHECK(padmux_parse_pad("GPIO1_6") == -1);
+    CHECK(padmux_parse_pad("100") == -1); /* bank 3 has lines 1..3 only */
+    CHECK(padmux_parse_pad("4294967334") == -1);
+
+    CHECK(ipchw_padmux_by_pad(0, NULL, 0) == 8);
+    {
+        ipchw_padmux_t rows[8];
+        int n = ipchw_padmux_by_pad(0, rows, 8), i2c = -1;
+        for (int i = 0; i < n && i < 8; i++)
+            if (!strcmp(rows[i].func_name, "I2C6_SDA"))
+                i2c = i;
+        CHECK(i2c >= 0 && rows[i2c].address == 0x0230000C &&
+              rows[i2c].func_mask == 0x00070000 &&
+              rows[i2c].func == 0x00030000 &&
+              rows[i2c].gpio_func == 0x00060000 &&
+              !strcmp(rows[i2c].gpio_name, "GPIO0_A0") &&
+              padmux_func_number(&rows[i2c]) == 3);
+    }
+
+    regs_reset();
+    fake_write(0x0230000C, 0x00030083, 32);
+    CHECK(ipchw_padmux_get(0, &r) == 1 && !strcmp(r.func_name, "I2C6_SDA"));
+    fake_write(0x02304060, 0x00060083, 32);
+    CHECK(ipchw_padmux_get(31, &r) == 1 && (r.flags & IPCHW_PADMUX_F_GPIO) &&
+          !strcmp(r.func_name, "GPIO0_A31"));
+
+    /* The pad's pull and drive bits stay as they were. */
+    fake_write(0x02304024, 0x00000083, 32);
+    CHECK(ipchw_padmux_get(26, &r) == 1 && !strcmp(r.func_name, "I2C1_SCL"));
+    CHECK(ipchw_padmux_set(26, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x02304024) == 0x00060083);
+    CHECK(ipchw_padmux_set(26, "PWM02") == 0);
+    CHECK(reg_of(0x02304024) == 0x00030083);
+
+    /* Bank 3's GPIOs are selector 0, the pad's default. */
+    fake_write(0x02302018, 0x00000003, 32);
+    CHECK(ipchw_padmux_get(97, &r) == 1 && (r.flags & IPCHW_PADMUX_F_GPIO) &&
+          r.gpio_func == 0);
+
+    /* The boot flash, the console and the sensor clock stay put. */
+    fake_write(0x0230906C, 0x00010003, 32);
+    CHECK(ipchw_padmux_get(92, &r) == 1 && !strcmp(r.func_name, "SFC_CLK"));
+    CHECK(ipchw_padmux_set(92, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(reg_of(0x0230906C) == 0x00010003);
+    fake_write(0x0230403C, 0x00000083, 32);
+    CHECK(ipchw_padmux_set(28, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    fake_write(0x0230206C, 0x00010003, 32);
+    CHECK(ipchw_padmux_get(18, &r) == 1 && !strcmp(r.func_name, "MCLK0"));
+    CHECK(ipchw_padmux_set(18, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(18, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x0230206C) == 0x00060003);
+
+    /* VI_D5 has nothing at selector 1. */
+    fake_write(0x02300048, 0x00010003, 32);
+    CHECK(ipchw_padmux_get(5, &r) == 0);
+    CHECK(ipchw_padmux_set(5, IPCHW_PADMUX_GPIO) == IPCHW_PADMUX_IN_USE);
+    CHECK(ipchw_padmux_set_forced(5, IPCHW_PADMUX_GPIO) == 0);
+    CHECK(reg_of(0x02300048) == 0x00060003);
+
+    /* The MIPI receive lanes have no GPIO and no number to ask by. */
+    CHECK(ipchw_padmux_by_func("VI_D10", &r, 1) == 1 && r.gpio_pad == -1 &&
+          r.address == 0x0230300C);
+
+    CHECK(axera_gpio_reg(0) == 0x04800004);
+    CHECK(axera_gpio_reg(93) == 0x06000078);
+    CHECK(axera_gpio_reg(97) == 0x06001008);
+    CHECK(axera_gpio_reg(96) == 0);
+    CHECK(axera_gpio_reg(128) == 0);
+
+    /* That camera's device tree: the flash's chip select is GPIO 93 by
+     * cs-gpios on bank 2, the sensor bus's recovery lines are bank 0's 0
+     * and 1, and the disabled buses claim nothing. */
+    {
+        char path[256], who[64];
+        const char *tree[] = {"/sys",
+                              "/sys/kernel",
+                              "/sys/kernel/debug",
+                              "/proc",
+                              "/proc/device-tree",
+                              "/proc/device-tree/soc",
+                              "/proc/device-tree/soc/gpio@4800000",
+                              "/proc/device-tree/soc/gpio@6000000",
+                              "/proc/device-tree/soc/spi@1A00000",
+                              "/proc/device-tree/soc/i2c@4856000",
+                              "/proc/device-tree/soc/i2c@4850000",
+                              "/proc/device-tree/soc/expander",
+                              "/proc/device-tree/leds"};
+        for (size_t i = 0; i < sizeof tree / sizeof *tree; i++) {
+            snprintf(path, sizeof path, "%s%s", dir, tree[i]);
+            mkdir(path, 0700);
+        }
+        static const unsigned char ph9[] = {0, 0, 0, 9},
+                                   ph12[] = {0, 0, 0, 0x12},
+                                   cs[] = {0, 0,    0, 0x12, 0, 0,
+                                           0, 0x1d, 0, 0,    0, 0},
+                                   scl[] = {0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0, 0},
+                                   scl0[] = {0, 0,    0, 9, 0, 0,
+                                             0, 0x18, 0, 0, 0, 0};
+        static const unsigned char two[] = {0, 0, 0, 2}, one[] = {0, 0, 0, 1},
+                                   ph30[] = {0, 0, 0, 0x30},
+                                   mixed[] = {0, 0, 0, 0x30, 0, 0, 0, 3,
+                                              0, 0, 0, 9,    0, 0, 0, 5,
+                                              0, 0, 0, 0};
+        write_file(dir, "/proc/device-tree/soc/gpio@4800000/phandle", ph9, 4);
+        write_file(dir, "/proc/device-tree/soc/gpio@4800000/gpio-controller",
+                   "", 0);
+        write_file(dir, "/proc/device-tree/soc/gpio@4800000/#gpio-cells", two,
+                   4);
+        write_file(dir, "/proc/device-tree/soc/gpio@6000000/phandle", ph12, 4);
+        write_file(dir, "/proc/device-tree/soc/gpio@6000000/gpio-controller",
+                   "", 0);
+        write_file(dir, "/proc/device-tree/soc/gpio@6000000/#gpio-cells", two,
+                   4);
+        write_file(dir, "/proc/device-tree/soc/expander/phandle", ph30, 4);
+        write_file(dir, "/proc/device-tree/soc/expander/gpio-controller", "",
+                   0);
+        write_file(dir, "/proc/device-tree/soc/expander/#gpio-cells", one, 4);
+        write_file(dir, "/proc/device-tree/leds/gpios", mixed, sizeof mixed);
+        write_file(dir, "/proc/device-tree/soc/spi@1A00000/cs-gpios", cs,
+                   sizeof cs);
+        write_file(dir, "/proc/device-tree/soc/spi@1A00000/status", "okay", 5);
+        write_file(dir, "/proc/device-tree/soc/i2c@4856000/scl-gpio", scl,
+                   sizeof scl);
+        write_file(dir, "/proc/device-tree/soc/i2c@4850000/scl-gpio", scl0,
+                   sizeof scl0);
+        write_file(dir, "/proc/device-tree/soc/i2c@4850000/status", "disabled",
+                   9);
+        static const char dbg[] =
+            "gpiochip1: GPIOs 32-63, parent: platform/4801000.gpio:\n"
+            " gpio-35  (                    |ircut               ) out hi\n"
+            " gpio-36  (                    |sysfs               ) in  hi\n";
+        write_file(dir, "/sys/kernel/debug/gpio", dbg, sizeof dbg - 1);
+
+        axera_gpio_set_root(dir);
+        CHECK(axera_gpio_owner(93, who, sizeof who) &&
+              !strcmp(who, "spi@1A00000 cs-gpios"));
+        CHECK(axera_gpio_owner(1, who, sizeof who) &&
+              !strcmp(who, "i2c@4856000 scl-gpio"));
+        CHECK(axera_gpio_owner(35, who, sizeof who) && !strcmp(who, "ircut"));
+        CHECK(!axera_gpio_owner(36, who, sizeof who));
+        CHECK(axera_gpio_owner(5, who, sizeof who) && !strcmp(who, "leds gpios"));
+        CHECK(!axera_gpio_owner(3, who, sizeof who));
+        CHECK(!axera_gpio_owner(24, who, sizeof who));
+        CHECK(!axera_gpio_owner(128, who, sizeof who));
+
+        fake_write(0x02309084, 0x00060003, 32);
+        CHECK(ipchw_padmux_set(93, "DB_GPIO88") == IPCHW_PADMUX_IN_USE);
+        fake_write(0x02304054, 0x00060083, 32);
+        CHECK(ipchw_padmux_set(30, "UART1_TXD") == 0);
+    }
+    axera_gpio_set_root(NULL);
+    CHECK(nftw(dir, rm_entry, 8, FTW_DEPTH | FTW_PHYS) == 0);
+
+    as_chip(AXERA_AX620U, "AX620U");
+    CHECK(ipchw_padmux_get(0, &r) == IPCHW_PADMUX_NO_TABLE);
+    CHECK(!axera_gpio_supported());
+}
+#endif
+
 #ifdef IPCHW_PADMUX_FH
 static void test_fh(void) {
     ipchw_padmux_t r;
@@ -2164,6 +2364,9 @@ int main(void) {
 #endif
 #ifdef IPCHW_PADMUX_ANYKA
     test_anyka();
+#endif
+#ifdef IPCHW_PADMUX_AXERA
+    test_axera();
 #endif
     test_refusals_do_not_exit();
     test_table_integrity();

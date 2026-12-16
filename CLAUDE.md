@@ -349,8 +349,10 @@ cJSON or prints diagnostics in those shared files must sit inside
   `ipchw_padmux_get/_set` touch `/dev/mem` and must stay on one thread.
 - `gpio get/set/scan` reach a GPIO controller per vendor: HiSilicon's bank
   words in `src/reginfo.c` (`get_chip_gpio_adress()`), SigmaStar Infinity6C's
-  per-pad registers in `src/hal/sstar_gpio.c`, and the Novatek dies' four
-  DATA/DIR/SET/CLR banks in `src/hal/novatek_gpio.c`. Ingenic has none, so
+  per-pad registers in `src/hal/sstar_gpio.c`, the Novatek dies' four
+  DATA/DIR/SET/CLR banks in `src/hal/novatek_gpio.c`, and the AX620E's
+  per-line registers in `src/hal/axera_gpio.c` (also `gpio dump`, with its
+  pad table in `src/hal/axera_padmux.*`). Ingenic has none, so
   only `gpio mux` and `reginfo --pads` work there.
 - `src/fake_symbols.c` holds empty definitions of HiSilicon SDK audio symbols,
   added when the Hi3518EV100 SDK was linked in; nothing in the current tree

@@ -13,6 +13,7 @@
 
 #include "chipid.h"
 #include "hal/anyka.h"
+#include "hal/axera.h"
 #include "hal/fh.h"
 #include "hal/ingenic.h"
 #include "hal/novatek.h"
@@ -107,6 +108,11 @@ const padmux_ops_t *padmux_ops(void) {
     case AK37_D:
     case AK37_E:
         return &PADMUX_OPS_ANYKA;
+#endif
+#ifdef IPCHW_PADMUX_AXERA
+    case AXERA_AX620E:
+    case AXERA_AX620U:
+        return &PADMUX_OPS_AXERA;
 #endif
     default:
         break;

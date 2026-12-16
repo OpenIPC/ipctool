@@ -1,6 +1,7 @@
 #include "reginfo.h"
 #include "chipid.h"
 #include "hal/anyka_gpio.h"
+#include "hal/axera_gpio.h"
 #include "hal/hisi/hal_hisi.h"
 #include "hal/ingenic.h"
 #include "hal/novatek.h"
@@ -3414,6 +3415,12 @@ static int anyka_gpio_getset(char **argv, bool set_op);
 static bool gpio_set_force;
 static int anyka_gpio_scan_cmd(void);
 static char *anyka_gpio_possible_ircut(char *outbuf, size_t outlen);
+static int axera_gpio_getset(char **argv, bool set_op);
+static int axera_gpio_scan_cmd(void);
+static char *axera_gpio_possible_ircut(char *outbuf, size_t outlen);
+static bool axera_gpio_dump(bool json, bool *first);
+static bool gpio_dump_pin(bool json, bool *first, const char *gpio, int pad,
+                          bool readable, bool out, int level);
 
 static void show_function(const uint16_t *func, unsigned val) {
     for (size_t i = 0; func[i]; i++)
@@ -3498,7 +3505,8 @@ static uint32_t dump_mask(void) {
  * (Anyka, XM) that would put two pads' functions on one line under one pad's
  * selector. A register it cannot read makes the exit status a failure. */
 static int dump_padmux_regs(bool script_mode) {
-    int n = strcmp(getchipvendor(), VENDOR_FH) == 0
+    int n = strcmp(getchipvendor(), VENDOR_FH) == 0 ||
+                    strcmp(getchipvendor(), VENDOR_AXERA) == 0
                 ? ipchw_padmux_by_prefix("", NULL, 0)
                 : -1;
     if (n <= 0) {
@@ -3747,6 +3755,8 @@ static int gpio_manipulate(char **argv, bool set_op) {
         return novatek_gpio_getset(argv, set_op);
     if (anyka_gpio_supported())
         return anyka_gpio_getset(argv, set_op);
+    if (axera_gpio_supported())
+        return axera_gpio_getset(argv, set_op);
     if (!get_chip_gpio_adress(&GPIO_Base, &GPIO_Offset, &GPIO_Groups)) {
         fprintf(stderr, "Chip is not supported\n");
         return EXIT_FAILURE;
@@ -4078,6 +4088,8 @@ char *gpio_possible_ircut(char *outbuf, size_t outlen) {
         return novatek_gpio_possible_ircut(outbuf, outlen);
     if (anyka_gpio_supported())
         return anyka_gpio_possible_ircut(outbuf, outlen);
+    if (axera_gpio_supported())
+        return axera_gpio_possible_ircut(outbuf, outlen);
     if (!get_chip_gpio_adress(&GPIO_Base, &GPIO_Offset, &GPIO_Groups))
         return NULL;
 
@@ -4495,6 +4507,186 @@ static int anyka_gpio_scan_cmd(void) {
     return EXIT_SUCCESS;
 }
 
+/* `gpio get/set` on Axera: the Linux GPIO number or the vendor's GPIO1_A6,
+ * refused unless the pad is muxed to GPIO, and a pad the kernel holds is
+ * driven only with --force. */
+static int axera_gpio_getset(char **argv, bool set_op) {
+    const char *gpio_num = argv[1];
+
+    gpio_mux_by(gpio_num, -1, NULL, false);
+
+    int pad = padmux_parse_pad(gpio_num);
+    if (!axera_gpio_valid(pad)) {
+        fprintf(stderr, "GPIO %s is out of range\n", gpio_num);
+        return EXIT_FAILURE;
+    }
+    if (!padmux_pad_is_gpio(pad)) {
+        fprintf(stderr, "GPIO %s is not muxed to GPIO; see `gpio mux %s`\n",
+                gpio_num, gpio_num);
+        return EXIT_FAILURE;
+    }
+
+    if (set_op) {
+        unsigned level;
+        if (!parse_gpio_level(argv[2], &level)) {
+            fprintf(stderr, "Level '%s' is not 0 or 1\n", argv[2]);
+            return EXIT_FAILURE;
+        }
+        char who[64];
+        if (!gpio_set_force && axera_gpio_owner(pad, who, sizeof who)) {
+            fprintf(stderr,
+                    "GPIO %s is held by the kernel (%s); driving it takes "
+                    "that away. Add --force if you are sure\n",
+                    gpio_num, who);
+            return EXIT_FAILURE;
+        }
+        if (!axera_gpio_write(pad, level)) {
+            fprintf(stderr, "write reg %#x error\n", axera_gpio_reg(pad));
+            return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+
+    bool output, level;
+    if (!axera_gpio_read(pad, &output, &level)) {
+        fprintf(stderr, "read reg %#x error\n", axera_gpio_reg(pad));
+        return EXIT_FAILURE;
+    }
+    printf("%d\n", level);
+    return EXIT_SUCCESS;
+}
+
+static bool axera_gpio_streamer_mapped(void) {
+    return dev_mem_windows_marked(0x04800000, 0x1000, 2) != 0 ||
+           dev_mem_windows_marked(0x06000000, 0x1000, 2) != 0;
+}
+
+/* The IR-cut guess, Anyka's: output pads muxed to GPIO and not the
+ * kernel's, all of them when a daemon maps the banks and drives at most
+ * two, otherwise the ones standing low. */
+static char *axera_gpio_possible_ircut(char *outbuf, size_t outlen) {
+    if (ipchw_padmux_by_prefix("", NULL, 0) < 0)
+        return NULL;
+
+    bool level[AX_GPIO_NLINES], is_out[AX_GPIO_NLINES];
+    memset(is_out, 0, sizeof(is_out));
+
+    int output_count = 0;
+    for (int pad = 0; pad < AX_GPIO_NLINES; pad++) {
+        char who[64];
+        if (!axera_gpio_valid(pad) || !padmux_pad_is_gpio(pad) ||
+            axera_gpio_owner(pad, who, sizeof who))
+            continue;
+        bool output;
+        if (!axera_gpio_read(pad, &output, &level[pad])) {
+            fprintf(stderr, "Error at %#x\n", axera_gpio_reg(pad));
+            return NULL;
+        }
+        is_out[pad] = output;
+        if (output)
+            output_count++;
+    }
+
+    bool streamer = axera_gpio_streamer_mapped();
+    char *ptr = outbuf;
+
+    for (int pad = 0; pad < AX_GPIO_NLINES; pad++) {
+        if (!is_out[pad])
+            continue;
+        if (streamer && output_count > 2)
+            continue;
+        if (!streamer && level[pad])
+            continue;
+
+        int nlen = snprintf(ptr, outlen, ",%d", pad);
+        if (nlen < 0 || (size_t)nlen >= outlen)
+            break;
+        outlen -= nlen;
+        ptr += nlen;
+    }
+
+    if (strlen(outbuf) > 0)
+        return outbuf + 1;
+    return NULL;
+}
+
+/* The vendor's name of a GPIO: GPIO1_A6 is 38. */
+static void axera_gpio_name(int pad, char *buf, size_t len) {
+    snprintf(buf, len, "GPIO%d_A%d", pad / 32, pad % 32);
+}
+
+static int axera_gpio_scan_cmd(void) {
+    bool watch[AX_GPIO_NLINES], state[AX_GPIO_NLINES];
+    memset(watch, 0, sizeof(watch));
+
+    int listed = 0;
+    for (int pad = 0; pad < AX_GPIO_NLINES; pad++) {
+        if (!axera_gpio_valid(pad) || !padmux_pad_is_gpio(pad))
+            continue;
+        bool output;
+        if (!axera_gpio_read(pad, &output, &state[pad])) {
+            fprintf(stderr, "Error at %#x\n", axera_gpio_reg(pad));
+            return EXIT_FAILURE;
+        }
+        watch[pad] = true;
+        listed++;
+        char who[64], name[16];
+        bool held = axera_gpio_owner(pad, who, sizeof who);
+        axera_gpio_name(pad, name, sizeof name);
+        printf("GPIO%-3d %-10s Reg:0x%08x, Level:%d, Dir:%s%s%s\n", pad, name,
+               axera_gpio_reg(pad), state[pad], output ? "Output" : "Input",
+               held ? ", held by " : "", held ? who : "");
+    }
+    if (listed == 0) {
+        fprintf(stderr, "Platform is not supported\n");
+        return EXIT_FAILURE;
+    }
+
+    print_line(86);
+    printf("Waiting for while something changes...\n");
+    while (1) {
+        for (int pad = 0; pad < AX_GPIO_NLINES; pad++) {
+            if (!watch[pad])
+                continue;
+            bool output, level;
+            if (!axera_gpio_read(pad, &output, &level)) {
+                fprintf(stderr, "Error at %#x\n", axera_gpio_reg(pad));
+                return EXIT_FAILURE;
+            }
+            if (level == state[pad])
+                continue;
+            char name[16];
+            axera_gpio_name(pad, name, sizeof name);
+            printf("GPIO%d %s, %d --> %d, Dir:%s\n", pad, name, state[pad],
+                   level, output ? "Output" : "Input");
+            state[pad] = level;
+        }
+        usleep(100000);
+    }
+
+    return EXIT_SUCCESS;
+}
+
+static bool axera_gpio_dump(bool json, bool *first) {
+    bool failed = false;
+    for (int pad = 0; pad < AX_GPIO_NLINES; pad++) {
+        if (!axera_gpio_valid(pad))
+            continue;
+        char gpio[16];
+        axera_gpio_name(pad, gpio, sizeof gpio);
+        bool out = false, level = false;
+        bool readable = axera_gpio_read(pad, &out, &level);
+        if (!readable) {
+            fprintf(stderr, "gpio dump: %s register at %#x unreadable\n", gpio,
+                    axera_gpio_reg(pad));
+            failed = true;
+        }
+        if (!gpio_dump_pin(json, first, gpio, pad, readable, out, level))
+            failed = true;
+    }
+    return !failed;
+}
+
 /* `gpio get/set <pad>` on Novatek: the pad is the Linux GPIO number or its
  * kernel name, and its bit sits in one word of each of the controller's four
  * banks. The mux line is printed first, as on the other vendors. */
@@ -4665,6 +4857,8 @@ static int gpio_scan_cmd() {
         return novatek_gpio_scan_cmd();
     if (anyka_gpio_supported())
         return anyka_gpio_scan_cmd();
+    if (axera_gpio_supported())
+        return axera_gpio_scan_cmd();
     if (!get_chip_gpio_adress(&GPIO_Base, &GPIO_Offset, &GPIO_Groups))
         return EXIT_FAILURE;
 
@@ -4888,14 +5082,15 @@ static int gpio_dump_cmd(int argc, char **argv) {
     getchipname();
 
     bool sstar = sstar_gpio_supported();
+    bool axera = axera_gpio_supported();
     int GPIO_Groups = 0;
     size_t GPIO_Base = 0;
     size_t GPIO_Offset = 0;
     /* Novatek and Anyka keep their GPIO state elsewhere than the PL061 banks
      * walked below; refuse rather than print a plausible lie. */
-    if (!sstar && (novatek_gpio_supported() || anyka_gpio_supported() ||
-                   !get_chip_gpio_adress(&GPIO_Base, &GPIO_Offset,
-                                         &GPIO_Groups))) {
+    if (!sstar && !axera &&
+        (novatek_gpio_supported() || anyka_gpio_supported() ||
+         !get_chip_gpio_adress(&GPIO_Base, &GPIO_Offset, &GPIO_Groups))) {
         fprintf(stderr, "gpio dump: not supported on this SoC yet\n");
         return EXIT_FAILURE;
     }
@@ -4913,6 +5108,8 @@ static int gpio_dump_cmd(int argc, char **argv) {
     bool first = true;
     if (sstar)
         failed = !sstar_gpio_dump(json, &first);
+    if (axera)
+        failed = !axera_gpio_dump(json, &first);
     for (int group = 0; group < GPIO_Groups; group++) {
         size_t bank = GPIO_Base + group * GPIO_Offset;
         uint32_t dir = 0, data = 0;
