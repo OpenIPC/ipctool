@@ -1997,7 +1997,9 @@ static void test_axera(void) {
                               "/proc/device-tree/soc/gpio@6000000",
                               "/proc/device-tree/soc/spi@1A00000",
                               "/proc/device-tree/soc/i2c@4856000",
-                              "/proc/device-tree/soc/i2c@4850000"};
+                              "/proc/device-tree/soc/i2c@4850000",
+                              "/proc/device-tree/soc/expander",
+                              "/proc/device-tree/leds"};
         for (size_t i = 0; i < sizeof tree / sizeof *tree; i++) {
             snprintf(path, sizeof path, "%s%s", dir, tree[i]);
             mkdir(path, 0700);
@@ -2009,8 +2011,26 @@ static void test_axera(void) {
                                    scl[] = {0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0, 0},
                                    scl0[] = {0, 0,    0, 9, 0, 0,
                                              0, 0x18, 0, 0, 0, 0};
+        static const unsigned char two[] = {0, 0, 0, 2}, one[] = {0, 0, 0, 1},
+                                   ph30[] = {0, 0, 0, 0x30},
+                                   mixed[] = {0, 0, 0, 0x30, 0, 0, 0, 3,
+                                              0, 0, 0, 9,    0, 0, 0, 5,
+                                              0, 0, 0, 0};
         write_file(dir, "/proc/device-tree/soc/gpio@4800000/phandle", ph9, 4);
+        write_file(dir, "/proc/device-tree/soc/gpio@4800000/gpio-controller",
+                   "", 0);
+        write_file(dir, "/proc/device-tree/soc/gpio@4800000/#gpio-cells", two,
+                   4);
         write_file(dir, "/proc/device-tree/soc/gpio@6000000/phandle", ph12, 4);
+        write_file(dir, "/proc/device-tree/soc/gpio@6000000/gpio-controller",
+                   "", 0);
+        write_file(dir, "/proc/device-tree/soc/gpio@6000000/#gpio-cells", two,
+                   4);
+        write_file(dir, "/proc/device-tree/soc/expander/phandle", ph30, 4);
+        write_file(dir, "/proc/device-tree/soc/expander/gpio-controller", "",
+                   0);
+        write_file(dir, "/proc/device-tree/soc/expander/#gpio-cells", one, 4);
+        write_file(dir, "/proc/device-tree/leds/gpios", mixed, sizeof mixed);
         write_file(dir, "/proc/device-tree/soc/spi@1A00000/cs-gpios", cs,
                    sizeof cs);
         write_file(dir, "/proc/device-tree/soc/spi@1A00000/status", "okay", 5);
@@ -2033,6 +2053,8 @@ static void test_axera(void) {
               !strcmp(who, "i2c@4856000 scl-gpio"));
         CHECK(axera_gpio_owner(35, who, sizeof who) && !strcmp(who, "ircut"));
         CHECK(!axera_gpio_owner(36, who, sizeof who));
+        CHECK(axera_gpio_owner(5, who, sizeof who) && !strcmp(who, "leds gpios"));
+        CHECK(!axera_gpio_owner(3, who, sizeof who));
         CHECK(!axera_gpio_owner(24, who, sizeof who));
         CHECK(!axera_gpio_owner(128, who, sizeof who));
 

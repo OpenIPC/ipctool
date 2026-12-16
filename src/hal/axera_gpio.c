@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "chipid.h"
 #include "hal/axera.h"
@@ -58,6 +59,10 @@ static const char *root = "";
 static char owners[AX_GPIO_NLINES][64];
 static bool owners_read;
 static uint32_t phandles[sizeof banks / sizeof *banks];
+static struct {
+    uint32_t phandle, cells;
+} ctrls[64];
+static size_t nctrls;
 
 void axera_gpio_set_root(const char *dir) {
     root = dir ? dir : "";
@@ -123,15 +128,41 @@ static bool gpio_property(const char *name) {
            (n > 6 && !strcmp(name + n - 6, "-gpios"));
 }
 
-/* pass 0 learns the controllers' phandles, pass 1 reads the properties
- * that point at them: <phandle line flags> per GPIO. */
+static bool ctrl_cells(uint32_t ph, uint32_t *cells) {
+    for (size_t i = 0; i < nctrls; i++)
+        if (ctrls[i].phandle == ph) {
+            *cells = ctrls[i].cells;
+            return true;
+        }
+    return false;
+}
+
+static uint32_t be32(const unsigned char *p) {
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
+           p[3];
+}
+
+/* pass 0 learns every GPIO controller's phandle and #gpio-cells, pass 1
+ * reads the properties that point at the Axera banks. */
 static void dt_walk(const char *dir, int depth, int pass) {
-    if (depth > 8 || (pass == 1 && !node_enabled(dir)))
+    if (depth > 16 || (pass == 1 && !node_enabled(dir)))
         return;
     const char *node = strrchr(dir, '/');
     node = node ? node + 1 : dir;
     unsigned long addr;
     char path[512];
+    uint32_t ph, cells;
+    snprintf(path, sizeof path, "%s/gpio-controller", dir);
+    if (pass == 0 && nctrls < sizeof ctrls / sizeof *ctrls &&
+        !access(path, F_OK)) {
+        snprintf(path, sizeof path, "%s/phandle", dir);
+        bool have = read_u32(path, &ph);
+        snprintf(path, sizeof path, "%s/#gpio-cells", dir);
+        if (have && read_u32(path, &cells)) {
+            ctrls[nctrls].phandle = ph;
+            ctrls[nctrls++].cells = cells;
+        }
+    }
     if (pass == 0 && sscanf(node, "gpio@%lx", &addr) == 1) {
         for (size_t b = 0; b < sizeof banks / sizeof *banks; b++) {
             snprintf(path, sizeof path, "%s/phandle", dir);
@@ -156,24 +187,32 @@ static void dt_walk(const char *dir, int depth, int pass) {
         }
         if (pass == 0 || !gpio_property(e->d_name))
             continue;
+        if (st.st_size <= 0 || st.st_size > 4096)
+            continue;
         FILE *f = fopen(path, "rb");
         if (!f)
             continue;
-        unsigned char cells[12 * 8];
-        size_t n = fread(cells, 1, sizeof cells, f);
+        unsigned char prop[4096];
+        size_t n = fread(prop, 1, (size_t)st.st_size, f);
         fclose(f);
-        for (size_t i = 0; i + 12 <= n; i += 12) {
-            uint32_t ph = (uint32_t)cells[i] << 24 | cells[i + 1] << 16 |
-                          cells[i + 2] << 8 | cells[i + 3];
-            uint32_t line = (uint32_t)cells[i + 4] << 24 | cells[i + 5] << 16 |
-                            cells[i + 6] << 8 | cells[i + 7];
+        for (size_t i = 0; i + 4 <= n;) {
+            ph = be32(prop + i);
+            if (!ph) {
+                i += 4;
+                continue;
+            }
+            if (!ctrl_cells(ph, &cells) || cells < 1 ||
+                i + 4 * (1 + cells) > n)
+                break;
+            uint32_t line = be32(prop + i + 4);
             for (size_t b = 0; b < sizeof banks / sizeof *banks; b++) {
-                if (!ph || ph != phandles[b] || line >= 32)
+                if (ph != phandles[b] || line >= 32)
                     continue;
                 char name[160];
                 snprintf(name, sizeof name, "%s %s", node, e->d_name);
                 set_owner((int)(32 * b + line), name);
             }
+            i += 4 * (1 + cells);
         }
     }
     closedir(d);
@@ -182,6 +221,7 @@ static void dt_walk(const char *dir, int depth, int pass) {
 static void read_owners(void) {
     memset(owners, 0, sizeof owners);
     memset(phandles, 0, sizeof phandles);
+    nctrls = 0;
     read_gpiolib_owners();
     char dt[256];
     snprintf(dt, sizeof dt, "%s/proc/device-tree", root);
