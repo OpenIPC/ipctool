@@ -6,6 +6,8 @@
  * real camera was measured against, so this also pins the tables themselves:
  * an edit that moves PWM1 off 0x100C0010 fails here rather than on a bench. */
 
+#define _GNU_SOURCE
+#include <ftw.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -1889,8 +1891,17 @@ static void write_file(const char *dir, const char *rel, const void *data,
     }
 }
 
+static int rm_entry(const char *path, const struct stat *st, int flag,
+                    struct FTW *ftw) {
+    (void)st, (void)flag, (void)ftw;
+    return remove(path);
+}
+
 static void test_axera(void) {
     ipchw_padmux_t r;
+    char dir[] = "/tmp/axera_owner_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    axera_gpio_set_root(dir);
 
     /* Rows measured on a Xiongmai IVG-A6 (AX620Q, SC450AI) under OpenIPC's
      * 4.19 kernel, register by register against devmem. */
@@ -1975,8 +1986,6 @@ static void test_axera(void) {
      * cs-gpios on bank 2, the sensor bus's recovery lines are bank 0's 0
      * and 1, and the disabled buses claim nothing. */
     {
-        char dir[] = "/tmp/axera_owner_XXXXXX";
-        CHECK(mkdtemp(dir) != NULL);
         char path[256], who[64];
         const char *tree[] = {"/sys",
                               "/sys/kernel",
@@ -2031,8 +2040,9 @@ static void test_axera(void) {
         CHECK(ipchw_padmux_set(93, "DB_GPIO88") == IPCHW_PADMUX_IN_USE);
         fake_write(0x02304054, 0x00060083, 32);
         CHECK(ipchw_padmux_set(30, "UART1_TXD") == 0);
-        axera_gpio_set_root(NULL);
     }
+    axera_gpio_set_root(NULL);
+    CHECK(nftw(dir, rm_entry, 8, FTW_DEPTH | FTW_PHYS) == 0);
 
     as_chip(AXERA_AX620U, "AX620U");
     CHECK(ipchw_padmux_get(0, &r) == IPCHW_PADMUX_NO_TABLE);
