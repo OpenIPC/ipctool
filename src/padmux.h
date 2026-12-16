@@ -32,6 +32,7 @@
  *   Fullhan         HiSilicon's shape exactly, a selector field in the pad's
  *                   own register -- but the register is indexed by pad id
  *                   and the pad is addressed by its GPIO number.
+ *   Axera           Fullhan's shape, the selector in bits 16..18.
  *
  * What a caller sees is a flat ipchw_padmux_t in every case.
  * ---------------------------------------------------------------------- */
@@ -110,6 +111,9 @@ extern const padmux_ops_t PADMUX_OPS_FH;
 #endif
 #ifdef IPCHW_PADMUX_ANYKA
 extern const padmux_ops_t PADMUX_OPS_ANYKA;
+#endif
+#ifdef IPCHW_PADMUX_AXERA
+extern const padmux_ops_t PADMUX_OPS_AXERA;
 #endif
 
 /* The backend for the SoC that has been detected, or NULL when this build

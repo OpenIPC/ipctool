@@ -125,6 +125,12 @@ int main() {
     CHECK(!strcmp(axera_ax620u_name(1u << 24, 0x00191800), "ax620d"));
     CHECK(!strcmp(axera_ax620u_name(1u << 24, 0xffffffff), "ax620d"));
 
+    /* The thermal thresholds the vendor driver programs, as an IVG-A6 read
+     * them back after its own enable with vref 510. */
+    CHECK(axera_thm_step(80, 510) == 0x1E9);
+    CHECK(axera_thm_step(105, 510) == 0x20B);
+    CHECK(axera_thm_step(120, 510) == 0x220);
+
     if (failures) {
         fprintf(stderr, "axera_test: %d failure(s)\n", failures);
         return 1;

@@ -1,6 +1,8 @@
 #include "hal/axera.h"
 
 #include <fcntl.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -202,8 +204,105 @@ static void axera_hal_cleanup() {
     restore_printk();
 }
 
+#define AX_THM 0x02000000
+#define AX_THM_TOP (AX_THM + 0x00)
+#define AX_THM_MA_CTRL (AX_THM + 0x0C)
+#define AX_THM_CTRL (AX_THM + 0x18)
+#define AX_THM_CLK_EN (AX_THM + 0x1C)
+#define AX_THM_RSTN (AX_THM + 0x24)
+#define AX_THM_MSR_ONE_EN (AX_THM + 0x38)
+#define AX_THM_DATA0 (AX_THM + 0x78)
+#define AX_THM_VREF (AX_THM + 0xB0)
+#define AX_THM_MON_CH (AX_THM + 0xC4)
+#define AX_THM_MON_EN (AX_THM + 0xC8)
+#define AX_THM_HIGH (AX_THM + 0xD0)
+#define AX_THM_MEDIAN (AX_THM + 0xD4)
+#define AX_THM_LOW (AX_THM + 0xD8)
+#define AX_THM_VREF_DEFAULT 0x1f1
+#define AX_THM_CH0 (1u << 0)
+#define AX_THM_CH_VREF (1u << 14)
+
+static uint32_t axera_thm_rd(uint32_t addr) {
+    uint32_t v = 0;
+    mem_reg(addr, &v, OP_READ);
+    return v;
+}
+
+static void axera_thm_wr(uint32_t addr, uint32_t v) {
+    mem_reg(addr, &v, OP_WRITE);
+}
+
+static uint32_t axera_thm_vref(void) {
+    uint32_t v = axera_thm_rd(AX_THM_VREF) & 0x3ff;
+    return v < 0x100 ? AX_THM_VREF_DEFAULT : v;
+}
+
+/* axera_thermal.c temp2step(), the trip points in degrees C */
+static uint32_t axera_thm_step(int celsius, uint32_t vref) {
+    return (uint32_t)((celsius * 100 + 450 + 27315) / 100) * (vref * 242) /
+           90000;
+}
+
+/* The thresholds go in before monitoring starts: with them at zero the
+ * sensor's over-temperature reset fires on the first sample. */
+static void axera_thm_start(void) {
+    axera_thm_wr(AX_THM_RSTN, 0);
+    axera_thm_wr(AX_THM_MON_EN, 0);
+    axera_thm_wr(AX_THM_CLK_EN, axera_thm_rd(AX_THM_CLK_EN) | 3);
+    axera_thm_wr(AX_THM_MA_CTRL, 1);
+    axera_thm_wr(AX_THM_TOP, 1);
+    if (!(axera_thm_rd(AX_THM_CTRL) & 0x18))
+        axera_thm_wr(AX_THM_CTRL, (7u << 5) | 0x18);
+    axera_thm_wr(AX_THM_MON_CH, axera_thm_rd(AX_THM_MON_CH) | AX_THM_CH0);
+    axera_thm_wr(AX_THM_RSTN, 1);
+    axera_thm_wr(AX_THM_MSR_ONE_EN, AX_THM_CH_VREF);
+    usleep(200);
+    const uint32_t vref = axera_thm_vref();
+    axera_thm_wr(AX_THM_LOW, axera_thm_step(80, vref));
+    axera_thm_wr(AX_THM_MEDIAN, axera_thm_step(105, vref));
+    axera_thm_wr(AX_THM_HIGH, axera_thm_step(120, vref));
+    if (axera_thm_rd(AX_THM_HIGH) != axera_thm_step(120, vref))
+        return;
+    axera_thm_wr(AX_THM_MON_CH, axera_thm_rd(AX_THM_MON_CH) | AX_THM_CH_VREF);
+    axera_thm_wr(AX_THM_MON_EN, 1);
+}
+
+static float axera_get_temp() {
+    char buf[16];
+    if (line_from_file("/sys/class/thermal/thermal_zone0/temp", "(-?[0-9]+)",
+                       buf, sizeof(buf)))
+        return strtol(buf, NULL, 10) / 1000.0f;
+
+    uint32_t en;
+    if (!mem_reg(AX_THM_MON_EN, &en, OP_READ))
+        return NAN;
+    if (!(en & 1) || !(axera_thm_rd(AX_THM_MON_CH) & AX_THM_CH0) ||
+        !(axera_thm_rd(AX_THM_CLK_EN) & 2) ||
+        !(axera_thm_rd(AX_THM_RSTN) & 1) || axera_thm_rd(AX_THM_HIGH) == 0)
+        axera_thm_start();
+
+    uint32_t code = 0;
+    for (int i = 0; i < 100 && !code; i++) {
+        code = axera_thm_rd(AX_THM_DATA0) & 0x3ff;
+        if (!code)
+            usleep(5000);
+    }
+    if (!code)
+        return NAN;
+    float sum = 0;
+    for (int i = 0; i < 4; i++) {
+        if (i)
+            usleep(2000);
+        sum += 90000.0f * (axera_thm_rd(AX_THM_DATA0) & 0x3ff) /
+               (axera_thm_vref() * 242);
+    }
+    return sum / 4 - 277.65f;
+}
+
 void axera_setup_hal() {
     possible_i2c_addrs = axera_possible_i2c_addrs;
     hal_enable_sensor_clock = axera_enable_sensor_clock;
     hal_cleanup = axera_hal_cleanup;
+    if (chip_generation == AXERA_AX620E)
+        hal_temperature = axera_get_temp;
 }

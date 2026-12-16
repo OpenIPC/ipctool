@@ -482,6 +482,47 @@ muxed to GPIO; `gpio scan` says which of those the kernel holds, and the
 IR-cut guess leaves them out. `chip_generation` is `AK39_AV100` or `AK39_EV300L`; the other
 Anyka generations have other pinctrl drivers and answer "no table".
 
+### Axera -- a selector per pad, addressed by GPIO number
+
+The AX620E family (AX620Q, AX630C) is Fullhan's shape: one register per pad at
+`0x02300000 + offset`, the selector in bits 16..18, eight values. The offsets
+are the vendor kernel's `enum ax620e_pin_base_offset`; the Ethernet, SD and
+SDIO pads sit at `0x104F0000`, which is the same arithmetic. The functions are
+its `pinctrl-ax620e.c` table, 111 pads and 551 functions, generated into
+`src/hal/axera_padmux.h`.
+
+- **A pad is addressed by its Linux GPIO number**, `32 * bank + line` over the
+  four controllers at `0x04800000`, `0x04801000`, `0x06000000` and
+  `0x06001000`. The vendor spells it `GPIO1_A6` (bank 1, line 6, GPIO 38), and
+  `gpio` takes either. Which pad a line is comes from the `gpio-ranges` of the
+  SoC device tree; the generator refuses a pad whose GPIO function and range
+  disagree. The MIPI receive lanes, `SD_PWR_SW` and `SYS_RSTN_OUT` have no GPIO
+  and appear only in a walk of the whole table and in `reginfo`.
+- **GPIO is selector 6, except on bank 3**, whose three lines are selector 0.
+- **Only the selector is written**, as the kernel's `ax_set_mux()` does;
+  drive strength, pull and Schmitt are left alone.
+- The vendor writes `__` for `/` in three names (`NULL__MICP_L_D`), and the
+  name pool prints those as `/`.
+
+A serial-NOR board boots from `SFC_*` on the eMMC pads with its chip select a
+GPIO (`cs-gpios`, GPIO 93 on the IVG-A6), so `ipchw_padmux_set()` refuses to
+move a pad off `SFC_*`, `EMMC_*`, the Ethernet functions, `UART0_*`, the
+sensor's `I2C6_*`, `MCLK0`, `VI_*`, `CDRX_*`, `SD_*` or `SDIO_*`, or one the
+kernel holds: `axera_gpio_owner()` reads debugfs `gpio` when it is mounted and
+the `*-gpio(s)` properties of the enabled device-tree nodes, resolving each
+controller by its phandle. `gpio set` refuses a held pad without `--force`.
+
+The GPIO controller has a register per line at `bank + 4 * (line + 1)`, bit 0
+the driven level and bit 1 the direction, and the input levels at `bank +
+0x8C`. `gpio get/set/scan/dump` use it for pads muxed to GPIO. A write sets
+level and direction in one store. `chip_generation` is `AXERA_AX620E`;
+`AXERA_AX620U` is recognised and answers "no table".
+
+Running the vendor's camera pipeline re-muxes `VI_D2`..`VI_D9` and `VI_CLK0`
+to `VI_*` (measured after `ax_snapshot` on the IVG-A6), which on that board is
+where `I2S0` was. `reginfo` reports what the registers hold, so run it against
+the state you mean to inspect.
+
 ## Pad numbers and names
 
 `gpio_pad` is the number the kernel uses, and it is the number to speak to
@@ -497,6 +538,7 @@ every consumer:
 | Xiongmai XM510 | `port * 8 + pin` | `"GPIO8_1"` |
 | Fullhan | the GPIO number the kernel exports, not the pad id | `"GPIO9"` |
 | Anyka | the GPIO number, which is the pad number | `"GPIO16"` |
+| Axera | the Linux GPIO number, `32 * bank + line` | `"GPIO1_A6"` |
 
 Function names are the vendor's own and are **not portable**, not even within
 HiSilicon: `PWM_OUT0` on V1, `PWM0` from V2, `PWM0_OUT1` on V5. `"PWM"` also
@@ -553,6 +595,15 @@ tools/gen_anyka_padmux.py \
     --table AV100=AK3918AV100:<anyka-ak3918av100>/drivers/pinctrl/anyka/ak_3918av100_pinctrl.c:<anyka-ak3918av100>/include/dt-bindings/pinctrl/ak3918av100_pinctrl.h \
     --table EV300L=AK3918EV300L:<anyka-ak3918av100>/drivers/pinctrl/anyka/ak_3918av100_pinctrl.c:<anyka-ak3918av100>/include/dt-bindings/pinctrl/ak3918ev300l_pinctrl.h \
     > src/hal/anyka_padmux.h
+```
+
+Axera, from the vendor kernel's pin table and header and the SoC device tree
+(OpenIPC/linux, branch `axera-ax620e`):
+
+```sh
+tools/gen_axera_padmux.py \
+    --table AX620E=<linux>/drivers/pinctrl/axera/pinctrl-ax620e.c:<linux>/drivers/pinctrl/axera/pinctrl-ax620e.h:<linux>/arch/arm64/boot/dts/axera/AX620E.dtsi \
+    > src/hal/axera_padmux.h
 ```
 
 Novatek is generated differently, because its source is code and not a table:
@@ -719,6 +770,15 @@ in.
     script. The SPI flash pads showed as `FLASH_*`; the SD pads 43..48 and
     52 as `SDIO0_*`. `gpio mux 51 FUNC3` took pad 51 from `0x80` (8 mA
     drive) to `0x88` and `gpio mux 51 GPIO` back to `0x80`.
+
+  Axera AX620E has, on a Xiongmai IVG-A6 (AX620Q + SC450AI) with OpenIPC's
+  4.19 kernel: every one of the 111 pad registers read by `reginfo --script`
+  equals `devmem`, and every selector decodes to the function the stock
+  SPL's pin setup names for the 61 pads it names. The board's known wiring
+  reads back: `UART0_*`, the sensor's `I2C6_*` and `MCLK0`, `SFC_*` with
+  GPIO 93 as the flash chip select, `I2S0_*`, the codec's mic pads as GPIO
+  36..39. `gpio get` agreed with sysfs on ten lines, inputs and outputs, and
+  `gpio mux 26 I2C1_SCL` / `gpio mux 26 GPIO` changed bits 16..18 alone.
 
 - **Most Xiongmai alternatives are unnamed.** Only the pads above are named,
   because nothing public says what MUX1..3 carry anywhere else. Two groups

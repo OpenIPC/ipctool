@@ -3,3 +3,4 @@ src/hal/ingenic_padmux\.h
 src/hal/novatek_padmux\.h
 src/padmux_names\.h
 src/padmux_names\.c
+src/hal/axera_padmux\.h
