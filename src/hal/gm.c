@@ -43,8 +43,27 @@ bool gm_detect_cpu(char *chip_name) {
 }
 
 #ifndef STANDALONE_LIBRARY
+/* The GM8126 generation's die from its PMU ID word (0x99000000 >> 8):
+ * 0x812610 GM8126, 0x812620 GM8126 MP, 0x812621 and 0x812622 GM8128 MP
+ * (GM8128_MP_CHIP_ID and GM8128_MP1_CHIP_ID in the vendor pmu.h; the
+ * GM8128s of #305 and #321 read 0x812622). NULL for anything else. */
+static const char *gm8126_die(unsigned long ver) {
+    switch (ver) {
+    case 0x812621:
+    case 0x812622:
+        return "GM8128";
+    case 0x812610:
+    case 0x812620:
+        return "GM8126";
+    }
+    return NULL;
+}
+
 /* A mainline kernel: no /proc/pmu, the device tree names the chip. The
- * GM8126 is old and rare: only ipctool knows it, not ipcinfo. */
+ * GM8126 is old and rare: only ipctool knows it, not ipcinfo. Its tree is
+ * "grainmedia,gm8126" for the GM8128 too (#321), so there the PMU's ID
+ * word decides, read from the register; a kernel that refuses /dev/mem
+ * keeps the tree's name. */
 bool gm_dt_detect_cpu(char *chip_name) {
     static const char prefix[] = "grainmedia,gm";
     char buf[256];
@@ -60,6 +79,12 @@ bool gm_dt_detect_cpu(char *chip_name) {
     for (char *s = buf; s < buf + len; s += strlen(s) + 1) {
         if (!strncmp(s, prefix, sizeof(prefix) - 1)) {
             sprintf(chip_name, "GM%.4s", s + sizeof(prefix) - 1);
+            uint32_t id;
+            const char *die;
+            if (!strcmp(chip_name, "GM8126") &&
+                mem_reg(0x99000000, &id, OP_READ) &&
+                (die = gm8126_die(id >> 8)))
+                strcpy(chip_name, die);
             return true;
         }
     }
@@ -88,11 +113,9 @@ static unsigned long gm_pmuver() {
 
 /* The vendor 2.6.28 kernel of the GM8126 generation says "Hardware :
  * Faraday GM8126" whatever the die, and has no /proc/pmu/chipver. It tells
- * the dies apart on its boot line ("IC: GM8128 MP") from the PMU ID word:
- * 0x812610 GM8126, 0x812620 GM8126 MP, 0x812621 and 0x812622 GM8128 MP
- * (GM8128_MP_CHIP_ID and GM8128_MP1_CHIP_ID in the vendor pmu.h; a GM8128
- * in #305 reads 0x812622). Without one of those the Hardware line names
- * only the generation, so that is all the report claims. */
+ * the dies apart on its boot line ("IC: GM8128 MP") from the PMU ID word
+ * (gm8126_die()). Without one of those the Hardware line names only the
+ * generation, so that is all the report claims. */
 bool gm_faraday_detect_cpu(char *chip_name) {
     char buf[256];
 
@@ -100,18 +123,8 @@ bool gm_faraday_detect_cpu(char *chip_name) {
                         sizeof(buf)))
         return false;
 
-    switch (gm_pmuver()) {
-    case 0x812621:
-    case 0x812622:
-        strcpy(chip_name, "GM8128");
-        break;
-    case 0x812610:
-    case 0x812620:
-        strcpy(chip_name, "GM8126");
-        break;
-    default:
-        strcpy(chip_name, "GM812x");
-    }
+    const char *die = gm8126_die(gm_pmuver());
+    strcpy(chip_name, die ? die : "GM812x");
     return true;
 }
 
