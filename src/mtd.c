@@ -411,6 +411,9 @@ static bool cb_mtd_info(int i, const char *name, struct mtd_info_user *mtd,
 
     ADD_PARAM("name", name);
     ADD_PARAM_FMT("size", "0x%x", mtd->size);
+    /* listed, but not backed up: nothing could put it back */
+    if (!(mtd->flags & MTD_WRITEABLE))
+        ADD_PARAM("readonly", "true");
 
     if (i < MAX_MPOINTS && *c->mpoints[i].path) {
         ADD_PARAM("path", c->mpoints[i].path);
@@ -595,7 +598,11 @@ static uint64_t flash_size, chip_size;
 
 uint64_t mtd_flash_size() { return flash_size; }
 
-static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
+/* `readonly`: also a partition the kernel will not let be written (a
+ * mainline kernel's "...(name)ro" in mtdparts), which refuses O_RDWR. Only
+ * the report lists those: a backup holding one could not be put back. */
+static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end,
+                     bool readonly) {
     FILE *fp;
     char dev[160];
     int n = 0;
@@ -610,6 +617,9 @@ static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
                 sscanf(dev, "mtd%d:", &mtds[n].i) == 1) {
                 snprintf(dev, sizeof dev, "/dev/mtd%d", mtds[n].i);
                 int devfd = open(dev, O_RDWR);
+                if (devfd < 0 && readonly &&
+                    (errno == EACCES || errno == EROFS))
+                    devfd = open(dev, O_RDONLY);
                 if (devfd < 0)
                     goto skip;
 
@@ -690,7 +700,7 @@ static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end) {
     }
 }
 
-void enum_mtd_info(void *ctx, cb_mtd cb) { enum_mtd(ctx, cb, NULL); }
+void enum_mtd_info(void *ctx, cb_mtd cb) { enum_mtd(ctx, cb, NULL, false); }
 /* An eMMC camera has no MTD to walk, and its rom entry says so: the type,
  * the chip's size and the GPT's partitions, by name and size, where an MTD
  * entry names its own -- and, for each partition the backup's plan stores,
@@ -747,7 +757,7 @@ cJSON *get_mtd_info() {
     parse_partitions(ctx.mpoints);
 
     uint64_t address_end;
-    enum_mtd(&ctx, cb_mtd_info, &address_end);
+    enum_mtd(&ctx, cb_mtd_info, &address_end, true);
     cJSON *j_inner = ctx.json;
     if (!ctx.mtd_type) {
         // cb_mtd_info was never called.
