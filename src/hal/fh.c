@@ -17,6 +17,9 @@ static unsigned char gc_addrs[] = {0x6e, 0x52, 0};
 // 0x80 (0x40 7-bit): the V100 SDK's JX-F22/F23/F37 and the JX-K05 on
 // Ginzzu's FH8856V100 cameras (OpenIPC/firmware#3269)
 static unsigned char soi_addrs[] = {0x80, 0};
+// the CV2003 of FH8852V201 cameras (#333): 0x6a there, and their firmware's
+// driver tries 0x6c after it
+static unsigned char cvsens_addrs[] = {0x6a, 0x6c, 0};
 
 static sensor_addr_t fh_possible_i2c_addrs[] = {{SENSOR_SONY, sony_addrs},
                                                 {SENSOR_SMARTSENS, ssens_addrs},
@@ -24,6 +27,7 @@ static sensor_addr_t fh_possible_i2c_addrs[] = {{SENSOR_SONY, sony_addrs},
                                                 {SENSOR_OMNIVISION, omni_addrs},
                                                 {SENSOR_GALAXYCORE, gc_addrs},
                                                 {SENSOR_SOI, soi_addrs},
+                                                {SENSOR_CVSENS, cvsens_addrs},
                                                 {0, NULL}};
 
 bool fh_detect_cpu(char *chip_name) {

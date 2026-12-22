@@ -540,6 +540,7 @@ Tested on:
 |SmartSens              |SC2135, SC223A, SC2232, SC2235, SC2235P, SC2239, SC2315e (SC307E, SC4239Р), SC335E (SC5300) |
 |OmniVision             |OV9712                                 |
 |GalaxyCore             |GC2053                                 |
+|CVSENS                 |CV2003                                 |
 
 Please test on your device to help us extend the list.
 
