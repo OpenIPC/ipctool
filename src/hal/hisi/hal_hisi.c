@@ -1434,3 +1434,27 @@ bool hisi_detect_cpu(char *chip_name, uint32_t SC_CTRL_base) {
 
     return true;
 }
+
+const char *hisi_part(void) {
+    uint32_t v;
+
+#ifdef IPCHW_HISI_V2
+    if (!strcmp(chip_name, "3518EV200")) {
+        if (!mem_reg(0x20111050, &v, OP_READ))
+            return NULL;
+        v &= 0xf;
+        return v == 5 ? "" : v == 6 ? "-ddr3" : NULL;
+    }
+#endif
+#ifdef IPCHW_HISI_V5
+    if (!strcmp(chip_name, "3516CV610")) {
+        static const char parts[][5] = {"-10b", "",     "-20b", "-20s",
+                                        "-20g", "-00b", "-00s", "-00g"};
+        if (!mem_reg(0x101E010C, &v, OP_READ))
+            return NULL;
+        v -= 0x240101;
+        return v < ARRCNT(parts) && *parts[v] ? parts[v] : NULL;
+    }
+#endif
+    return "";
+}

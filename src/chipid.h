@@ -26,6 +26,7 @@ extern char nor_chip_id[128];
 
 const char *getchipname();
 const char *getchipfamily();
+const char *getchippart();
 
 #ifndef STANDALONE_LIBRARY
 #include "cjson/cJSON.h"

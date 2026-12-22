@@ -200,7 +200,40 @@ static void sweep(void) {
 #define V4 EV300_PERI_CRG60_ADDR
 #define OT CV610_PERI_CRG8464_ADDR
 
+static void test_part(void) {
+    static const struct {
+        const char *name;
+        uint32_t addr, val;
+        const char *part;
+    } T[] = {
+        {"3516CV610", 0x101E010C, 0x240100, NULL},
+        {"3516CV610", 0x101E010C, 0x240101, "-10b"},
+        {"3516CV610", 0x101E010C, 0x240102, NULL},
+        {"3516CV610", 0x101E010C, 0x240104, "-20s"},
+        {"3516CV610", 0x101E010C, 0x240105, "-20g"},
+        {"3516CV610", 0x101E010C, 0x240107, "-00s"},
+        {"3516CV610", 0x101E010C, 0x240108, "-00g"},
+        {"3516CV610", 0x101E010C, 0x240109, NULL},
+        {"3516CV610", 4, 0x240107, NULL},
+        {"3518EV200", 0x20111050, 0x15, ""},
+        {"3518EV200", 0x20111050, 0x16, "-ddr3"},
+        {"3518EV200", 0x20111050, 0, NULL},
+        {"3518EV200", 4, 0x15, NULL},
+        {"3516EV300", 4, 0, ""},
+    };
+    for (size_t i = 0; i < ARRCNT(T); i++) {
+        memset(REGS, 0, sizeof(REGS));
+        strcpy(chip_name, T[i].name);
+        seed(T[i].addr, T[i].val);
+        const char *got = hisi_part();
+        CHECK(got && T[i].part ? !strcmp(got, T[i].part) : got == T[i].part);
+    }
+    memset(REGS, 0, sizeof(REGS));
+}
+
 int main(void) {
+    test_part();
+
     /* The chip ID an 00S reads (OpenIPC/defib#148) is a CV610 like the
      * family's own. */
     chip_generation = 0;

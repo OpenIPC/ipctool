@@ -263,6 +263,16 @@ const char *getchipname() {
     return sysid;
 }
 
+const char *getchippart() {
+    if (!getchipname())
+        return NULL;
+#ifdef IPCHW_HISI_ANY
+    return hisi_part();
+#else
+    return "";
+#endif
+}
+
 const char *getchipfamily() {
     const char *chip_name = getchipname();
     switch (chip_generation) {
