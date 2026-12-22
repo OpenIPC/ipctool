@@ -531,7 +531,8 @@ if(NOT ONLY_LIBRARY)
   add_executable(hal_hisi_test src/hal/hisi/hal_hisi_test.c src/hal/common.c)
   target_include_directories(hal_hisi_test PRIVATE include src)
   target_compile_definitions(hal_hisi_test PRIVATE STANDALONE_LIBRARY
-                             IPCHW_HISI_ANY IPCHW_HISI_V3 IPCHW_HISI_V4
+                             IPCHW_HISI_ANY IPCHW_HISI_V2 IPCHW_HISI_V3
+                             IPCHW_HISI_V4
                              IPCHW_HISI_V5 IPCHW_HISI_GOKE7206)
   target_link_libraries(hal_hisi_test m Threads::Threads)
 

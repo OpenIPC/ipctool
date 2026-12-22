@@ -66,6 +66,7 @@ static bool find_xm_mac(int i, size_t size) {
  * char is what lets the blob below be built by concatenation. */
 #define IPCINFO_OPTIONS                                                        \
     X("c", "chip-name", "read chip name")                                      \
+    X("m", "model", "read chip name with its variant")                         \
     X("f", "family", "read chip family")                                       \
     X("v", "vendor", "read chip manufacturer")                                 \
     X("l", "long-sensor", "read sensor model and control line")                \
@@ -312,6 +313,13 @@ int main(int argc, char **argv) {
         case 'c':
             print_chip_name();
             break;
+        case 'm': {
+            const char *part = getchippart();
+            if (!part)
+                exit(EXIT_FAILURE);
+            printf("%s%s\n", getchipname(), part);
+            break;
+        }
         case 'f':
             print_chip_family();
             break;

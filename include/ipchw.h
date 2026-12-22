@@ -5,6 +5,7 @@
 
 const char *getchipname();
 const char *getchipfamily();
+const char *getchippart();
 const char* getchipvendor();
 const char *getsensoridentity();
 const char *getsensorshort();
