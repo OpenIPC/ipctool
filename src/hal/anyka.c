@@ -1,8 +1,10 @@
 #include "hal/anyka.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <glob.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -292,6 +294,97 @@ static void anyka_chip_properties(cJSON *j_inner) {
 #endif
 
 /*
+ * The AV100 family's temperature sensor. The vendor driver, ak_tsensor.ko,
+ * binds to the device tree's "anyka,ak3918av100-tsensor" node and exposes
+ * it as a platform device named for its register block -- 800024c.tsensor
+ * on the AK3918AV100, the same node in the AV100X trees -- with two
+ * attributes: tsensor_enable, and chip_temperature reading "56.951 ℃".
+ * The attributes come with the driver, not the device: until the module is
+ * loaded the directory is there and the files are not.
+ *
+ * The driver leaves chip_temperature at 0.0 until it is enabled, so 0.0 is
+ * its "no reading", not a temperature. Enabling it starts a sample every
+ * 10 ms -- some 14 interrupts a second, measured on the ICF001 -- which is
+ * load_anyka's call to make: ipctool only reads, and answers NAN while the
+ * sensor is off.
+ */
+#define AK_TSENSOR_BUS "/sys/bus/platform/devices"
+
+/* Where anyka_tsensor_found() put the device, for anyka_get_temp(). Wide
+ * enough for the longest name the family's naming gives -- "ffffffff" is
+ * the widest register address a 32-bit block spells. */
+static char anyka_tsensor[48];
+
+/* The first device the bus names *.tsensor. The address in the name is
+ * where the register block sits, and the AV100X's may differ; the name's
+ * tail is what the family shares. */
+bool anyka_tsensor_found(const char *bus_dir, char *out, size_t outlen) {
+    DIR *d = opendir(bus_dir);
+    struct dirent *e;
+    bool found = false;
+
+    while (!found && d && (e = readdir(d))) {
+        size_t len = strlen(e->d_name);
+
+        if (len > 8 && !strcmp(e->d_name + len - 8, ".tsensor")) {
+            snprintf(out, outlen, "%s/%s", bus_dir, e->d_name);
+            found = true;
+        }
+    }
+    if (d)
+        closedir(d);
+    return found;
+}
+
+/* One attribute of the device, matched by the regex its format needs:
+ * tsensor_enable is "%d", while chip_temperature's halves let a minus
+ * follow the dot, where the driver's truncating remainder puts it
+ * ("-3.-500"). */
+static bool anyka_tsensor_attr(const char *dir, const char *attr,
+                               const char *re, char *buf, size_t len) {
+    char path[72];
+
+    snprintf(path, sizeof(path), "%s/%s", dir, attr);
+    return line_from_file(path, re, buf, len);
+}
+
+/* The reading, or NAN where there is none: the sensor off (its own 0.0 is
+ * no temperature either), the attributes not there yet, or a number that
+ * did not parse. */
+float anyka_tsensor_temp(const char *dir) {
+    char buf[16], norm[16];
+    long whole, frac;
+
+    if (!anyka_tsensor_attr(dir, "tsensor_enable", "([0-9]+)", buf,
+                            sizeof(buf)) ||
+        strtoul(buf, NULL, 10) != 1 ||
+        !anyka_tsensor_attr(dir, "chip_temperature", "(-?[0-9]+\\.-?[0-9]+)",
+                            buf, sizeof(buf)) ||
+        sscanf(buf, "%ld.%ld", &whole, &frac) != 2)
+        return NAN;
+    /* The halves are millidegrees as the driver stores them: its show
+     * handler prints the /1000 quotient and remainder, "%ld.%ld" with the
+     * remainder unpadded -- 56051 as "56.51", 56009 as "56.9" -- and, C's
+     * truncating % sharing the sign out, a negative remainder follows the
+     * dot: -3500 as "-3.-500", -500 as "0.-500". A no-reading is exactly
+     * the zero pair, an integer test. strtof() reads a rebuilt,
+     * normalized text -- the halves with the remainder zero-padded and
+     * the sign moved out front. Rebuilt, because "56.51" is no number for
+     * the value it carries; and from the halves, because a division --
+     * m / 1000 either integer or float -- would pull a libgcc soft-float
+     * routine into every ipcinfo. */
+    if (!whole && !frac)
+        return NAN;
+    if (frac < 0)
+        snprintf(norm, sizeof(norm), "-%ld.%03ld", -whole, -frac);
+    else
+        snprintf(norm, sizeof(norm), "%ld.%03ld", whole, frac);
+    return strtof(norm, NULL);
+}
+
+static float anyka_get_temp() { return anyka_tsensor_temp(anyka_tsensor); }
+
+/*
  * The sensor answers I2C only while it is clocked and out of reset, and on
  * these SoCs that is only while the camera driver is using it: it powers the
  * sensor up to probe it and down again afterwards. So the probe powers it up
@@ -462,6 +555,9 @@ void anyka_setup_hal() {
     possible_i2c_addrs = anyka_possible_i2c_addrs;
     hal_enable_sensor_clock = anyka_enable_sensor_clock;
     hal_cleanup = anyka_hal_cleanup;
+    if (anyka_tsensor_found(AK_TSENSOR_BUS, anyka_tsensor,
+                            sizeof(anyka_tsensor)))
+        hal_temperature = anyka_get_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = anyka_totalmem;
     hal_chip_properties = anyka_chip_properties;

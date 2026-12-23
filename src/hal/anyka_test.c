@@ -7,9 +7,11 @@
  * CHECK rather than assert(), matching longse_test.c: the release flags carry
  * -DNDEBUG, which compiles assert() out entirely and would leave this file
  * passing whatever the code returned. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "hal/anyka.h"
@@ -250,12 +252,139 @@ static void media_mem(void) {
                  64 * 1024);
 }
 
+/* The tsensor fixtures: a bus directory holding device directories, each
+ * with the attribute files the ak_tsensor driver creates. NULL leaves that
+ * file out, the way the device looks before the module binds. */
+static int tsensor_seq;
+
+static const char *tsensor_bus_fixture(void) {
+    static char bus[64];
+
+    snprintf(bus, sizeof(bus), "/tmp/anyka_test.%d.%d.bus", (int)getpid(),
+             tsensor_seq++);
+    mkdir(bus, 0755);
+    return bus;
+}
+
+static void tsensor_dev(const char *bus, const char *dev, const char *enable,
+                        const char *temp) {
+    char path[128];
+
+    snprintf(path, sizeof(path), "%s/%s", bus, dev);
+    mkdir(path, 0755);
+    if (enable) {
+        snprintf(path, sizeof(path), "%s/%s/tsensor_enable", bus, dev);
+        FILE *f = fopen(path, "w");
+        if (f) {
+            fputs(enable, f);
+            fclose(f);
+        }
+    }
+    if (temp) {
+        snprintf(path, sizeof(path), "%s/%s/chip_temperature", bus, dev);
+        FILE *f = fopen(path, "w");
+        if (f) {
+            fputs(temp, f);
+            fclose(f);
+        }
+    }
+}
+
+static void tsensor_rm(const char *bus, const char *dev) {
+    char path[128];
+
+    snprintf(path, sizeof(path), "%s/%s/tsensor_enable", bus, dev);
+    unlink(path);
+    snprintf(path, sizeof(path), "%s/%s/chip_temperature", bus, dev);
+    unlink(path);
+    snprintf(path, sizeof(path), "%s/%s", bus, dev);
+    rmdir(path);
+    rmdir(bus);
+}
+
+static void expect_temp(const char *enable, const char *temp, float want) {
+    const char *bus = tsensor_bus_fixture();
+    char dir[64];
+    float got = NAN;
+    bool ok;
+
+    dir[0] = '\0';
+    tsensor_dev(bus, "800024c.tsensor", enable, temp);
+    if (anyka_tsensor_found(bus, dir, sizeof(dir)))
+        got = anyka_tsensor_temp(dir);
+    tsensor_rm(bus, "800024c.tsensor");
+
+    ok = isnan(want) ? isnan(got) : fabsf(got - want) < 0.001f;
+    CHECK(ok);
+    if (!ok)
+        fprintf(stderr, "    (enable=%s temp=%s: wanted %.3f, got %.3f)\n",
+                enable ? enable : "(no file)", temp ? temp : "(no file)", want,
+                got);
+}
+
+/* The chip temperature, and every way there is to have none of it. The
+ * attribute text is what the driver's show handlers print, from the
+ * module's own format strings: "%d\n" from tsensor_enable, "%ld.%ld ℃\n"
+ * from chip_temperature -- the value's millidegrees as quotient and
+ * remainder, the remainder unpadded and carrying its own sign, so "56.9"
+ * reads 56.009 and not 56.9. */
+static void temperature(void) {
+    char dir[64], want[96];
+    const char *bus = tsensor_bus_fixture();
+
+    /* Found by the name's tail among the bus's other devices; the address
+     * in the name is where the register block sits and may differ between
+     * the AV100 and the AV100X. */
+    dir[0] = '\0';
+    tsensor_dev(bus, "800024c.tsensor", "1\n", "56.951 ℃\n");
+    tsensor_dev(bus, "80001000.i2c", NULL, NULL);
+    snprintf(want, sizeof(want), "%s/800024c.tsensor", bus);
+    CHECK(anyka_tsensor_found(bus, dir, sizeof(dir)));
+    CHECK(!strcmp(dir, want));
+    if (strcmp(dir, want))
+        fprintf(stderr, "    (wanted \"%s\", got \"%s\")\n", want, dir);
+    tsensor_rm(bus, "800024c.tsensor");
+    tsensor_rm(bus, "80001000.i2c");
+
+    /* No tsensor on the bus, nothing to read. */
+    bus = tsensor_bus_fixture();
+    dir[0] = '\0';
+    tsensor_dev(bus, "80001000.i2c", NULL, NULL);
+    CHECK(!anyka_tsensor_found(bus, dir, sizeof(dir)));
+    tsensor_rm(bus, "80001000.i2c");
+
+    /* The ways to have no reading: the sensor off, an enable that is not
+     * 1, the attributes not there yet, a temperature the driver has not
+     * taken (its 0.0, in every spelling of two zero halves), and text
+     * that is no number. */
+    expect_temp("0\n", "56.951 ℃\n", NAN);
+    expect_temp("2\n", "56.951 ℃\n", NAN);
+    expect_temp(NULL, "56.951 ℃\n", NAN);
+    expect_temp("1\n", NULL, NAN);
+    expect_temp(NULL, NULL, NAN);
+    expect_temp("1\n", "0.0 ℃\n", NAN);
+    expect_temp("1\n", "-0.0 ℃\n", NAN);
+    expect_temp("1\n", "0.-0 ℃\n", NAN);
+    expect_temp("1\n", "off\n", NAN);
+    expect_temp("1\n", "\n", NAN);
+
+    /* The readings themselves. The second half is thousandths, not a
+     * decimal fraction, so its unpadded width reads through it, and a
+     * negative remainder follows the dot. */
+    expect_temp("1\n", "56.951 ℃\n", 56.951f);
+    expect_temp("1\n", "56.51 ℃\n", 56.051f);
+    expect_temp("1\n", "56.9 ℃\n", 56.009f);
+    expect_temp("1\n", "-3.-500 ℃\n", -3.5f);
+    expect_temp("1\n", "0.-500 ℃\n", -0.5f);
+}
+
 int main(void) {
     machine_names();
     chip_ids();
     model_names();
     device_tree();
     media_mem();
+    temperature();
 
     if (failures) {
         fprintf(stderr, "anyka_test: %d failure(s)\n", failures);
