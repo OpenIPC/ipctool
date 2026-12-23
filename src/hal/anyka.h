@@ -50,4 +50,21 @@ unsigned long anyka_media_mem(const char *cmdline, const char *iomem);
 unsigned long anyka_dt_memsize(const char *reg_path);
 unsigned anyka_cis_divider(uint32_t pll1);
 
+/* The AV100's chip temperature, split from the paths the HAL reads so
+ * anyka_test.c can feed fixtures, as the parsers above are. */
+/* anyka_tsensor_found() walks a bus directory -- the real one is
+ * /sys/bus/platform/devices -- for the device the vendor's ak_tsensor
+ * driver binds to, named for its register block: 800024c.tsensor on the
+ * AK3918AV100, the same node in the AV100X trees. It answers the device's
+ * path when one is there, attributes or not: those come with the driver,
+ * not the device. */
+bool anyka_tsensor_found(const char *bus_dir, char *out, size_t outlen);
+/* anyka_tsensor_temp() reads one such device: the chip temperature, or
+ * NAN where there is no reading -- the driver leaves chip_temperature 0.0
+ * until enabled, and enabling it is the camera's load_anyka's call, not
+ * ours. The text is the value's millidegrees as two halves, "%ld.%ld"
+ * with the second unpadded and sign-carrying ("56.9" being 56.009 and
+ * "-3.-500" -3.5), and is put back together before strtof(). */
+float anyka_tsensor_temp(const char *dir);
+
 #endif /* HAL_ANYKA_H */
