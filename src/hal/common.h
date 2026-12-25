@@ -87,9 +87,13 @@ extern const int *hal_sensor_buses;
  * address tells them apart: the one address of possible_i2c_addrs the port's
  * sensor answers at (only), or the one it leaves to another port (skip); 0
  * for no such limit. NULL (the default) leaves every port to
- * possible_i2c_addrs. */
+ * possible_i2c_addrs. addrs, where set, is probed instead of
+ * possible_i2c_addrs, and clock_on is run before the port is probed: false
+ * where the port's sensor cannot have a clock, and it is then not probed. */
 typedef struct {
     unsigned char only, skip;
+    sensor_addr_t *addrs;
+    bool (*clock_on)(void);
 } sensor_port_addr_t;
 extern const sensor_port_addr_t *hal_sensor_port_addrs;
 extern sensor_addr_t *possible_i2c_addrs;

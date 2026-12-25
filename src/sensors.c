@@ -1381,10 +1381,10 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
                                    int (*detect_fn)(sensor_ctx_t *ctx, int,
                                                     unsigned char),
                                    int type) {
-    if (possible_i2c_addrs == NULL)
+    sensor_addr_t *sdata =
+        port_addr.addrs ? port_addr.addrs : possible_i2c_addrs;
+    if (sdata == NULL)
         return false;
-
-    sensor_addr_t *sdata = possible_i2c_addrs;
 
     while (sdata->sensor_type) {
         if (sdata->sensor_type == type) {
@@ -1652,10 +1652,11 @@ static bool i2c_bus_openable(int adapter_nr, dev_t *dev) {
  * pipeline is streaming while we probe (OpenIPC/firmware#2439). */
 static bool sensor_armed;
 
-static void arm_sensor_clock(void) {
+static bool arm_sensor_clock(void) {
     sensor_armed = true;
     if (hal_enable_sensor_clock)
         hal_enable_sensor_clock();
+    return !port_addr.clock_on || port_addr.clock_on();
 }
 
 /* What the last probe_sensor() already covered, so detect_sensors() does not
@@ -1904,8 +1905,7 @@ cJSON *detect_sensors() {
         more.reg_width = 2;
         more.j_sensor = cJSON_CreateObject();
 
-        arm_sensor_clock();
-        if (get_sensor_id_i2c(&more)) {
+        if (arm_sensor_clock() && get_sensor_id_i2c(&more)) {
             strcpy(more.control, "i2c");
             add_sensor_entry(j_sensors, &more, bus, false);
         } else {
@@ -2014,8 +2014,7 @@ int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
         memset(&ctx, 0, sizeof(ctx));
         ctx.data_width = 1;
         ctx.reg_width = 2;
-        arm_sensor_clock();
-        if (get_sensor_id_i2c(&ctx)) {
+        if (arm_sensor_clock() && get_sensor_id_i2c(&ctx)) {
             found = 1;
             lsnprintf(out->model, sizeof(out->model), "%s", ctx.sensor_id);
             const char *twin = sensor_id_shared_with(ctx.sensor_id);

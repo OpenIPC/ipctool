@@ -497,10 +497,92 @@ static int novatek_open_i2c_fd(int i2c_adapter_nr) {
     return universal_open_sensor_fd(adapter_name);
 }
 
+/* The NA51089's second sensor: 0x32 on bus 0, its clock on S_GPIO1. */
+#define NVT_TOP_SENSOR 0xF001000C
+#define NVT_SN_MCLK (3u << 8)       /* the first sensor's clock on S_GPIO0 */
+#define NVT_SN2_MCLK (3u << 12)     /* the second's on S_GPIO1 */
+#define NVT_SN2_MCLK_ON 0x00101000u /* that, taken from the first's */
+#define NVT_TOP_S_GPIO 0xF00100B0   /* 1: the pad is a GPIO */
+#define NVT_S_GPIO_DATA 0xF0070008
+#define NVT_S_GPIO_DIR 0xF0070028 /* 1: output */
+#define NVT_S_GPIO1 (1u << 1)
+#define NVT_CG_CLK_EN0 0xF0020070
+#define NVT_CG_SIE_MCLK (1u << 2)
+
+static bool nvt_sn2_on;
+
+/* S_GPIO1 is a reset pin on other boards: taken only undriven and low. */
+static bool nvt_sn2_clock_on(void) {
+    uint32_t top, gate, dir, data, clk;
+
+    if (nvt_sn2_on)
+        return true;
+    if (!mem_reg(NVT_TOP_SENSOR, &top, OP_READ) ||
+        !mem_reg(NVT_TOP_S_GPIO, &gate, OP_READ) ||
+        !mem_reg(NVT_CG_CLK_EN0, &clk, OP_READ))
+        return false;
+    if (!(gate & NVT_S_GPIO1))
+        return (top & NVT_SN2_MCLK) != 0;
+    if ((top & (NVT_SN2_MCLK | NVT_SN2_MCLK_ON)) || !(top & NVT_SN_MCLK) ||
+        !(clk & NVT_CG_SIE_MCLK) || !mem_reg(NVT_S_GPIO_DIR, &dir, OP_READ) ||
+        !mem_reg(NVT_S_GPIO_DATA, &data, OP_READ) ||
+        ((dir | data) & NVT_S_GPIO1))
+        return false;
+
+    const uint32_t was = top;
+    top |= NVT_SN2_MCLK_ON;
+    if (!mem_reg(NVT_TOP_SENSOR, &top, OP_WRITE))
+        return false;
+    gate &= ~NVT_S_GPIO1;
+    if (!mem_reg(NVT_TOP_S_GPIO, &gate, OP_WRITE)) {
+        top = was;
+        mem_reg(NVT_TOP_SENSOR, &top, OP_WRITE);
+        return false;
+    }
+    nvt_sn2_on = true;
+    usleep(20000);
+    return true;
+}
+
+static void nvt_sn2_clock_off(void) {
+    uint32_t val;
+
+    if (!nvt_sn2_on)
+        return;
+    nvt_sn2_on = false;
+    if (mem_reg(NVT_TOP_S_GPIO, &val, OP_READ)) {
+        val |= NVT_S_GPIO1;
+        mem_reg(NVT_TOP_S_GPIO, &val, OP_WRITE);
+    }
+    if (mem_reg(NVT_TOP_SENSOR, &val, OP_READ)) {
+        val &= ~NVT_SN2_MCLK_ON;
+        mem_reg(NVT_TOP_SENSOR, &val, OP_WRITE);
+    }
+}
+
+static void nvt_hal_cleanup(void) {
+    nvt_sn2_clock_off();
+    restore_printk();
+}
+
+/* 0x32 is asked on port 1 only: elsewhere it may be a clock chip's. */
+static unsigned char nvt_sn2_ssens_addrs[] = {0x64, 0};
+static sensor_addr_t nvt_sn2_i2c_addrs[] = {
+    {SENSOR_SMARTSENS, nvt_sn2_ssens_addrs}, {0, NULL}};
+static const int nvt_sensor_buses[] = {0, 0, -1};
+static const sensor_port_addr_t nvt_sensor_port_addrs[] = {
+    {.skip = 0x64},
+    {.only = 0x64, .addrs = nvt_sn2_i2c_addrs, .clock_on = nvt_sn2_clock_on}};
+
 void novatek_setup_hal() {
     possible_i2c_addrs = novatek_possible_i2c_addrs;
     i2c_change_addr = i2c_changenshift_addr;
     open_i2c_sensor_fd = novatek_open_i2c_fd;
+    if (chip_generation == CHIP_NA51089) {
+        hal_sensor_buses = nvt_sensor_buses;
+        hal_sensor_port_addrs = nvt_sensor_port_addrs;
+        hal_cleanup = nvt_hal_cleanup;
+    }
     if (chip_generation == CHIP_NA51055 || chip_generation == CHIP_NA51084 ||
         chip_generation == CHIP_NA51089)
         hal_temperature = nvt_get_temp;
