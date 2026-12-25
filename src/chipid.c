@@ -335,6 +335,10 @@ const char *getchipfamily() {
     case INFINITY6E:
         return "infinity6e";
 #endif
+#ifdef IPCHW_VENDOR_SSTAR
+    case IFADO:
+        return "ifado";
+#endif
 #ifdef IPCHW_VENDOR_INGENIC
     case T10:
         return "t10";

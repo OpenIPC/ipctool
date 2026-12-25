@@ -31,12 +31,17 @@ static uint32_t generation_reg; /* what SSTAR_ADDR reads */
 static uint32_t bond_reg;       /* what SSTAR_BOND_ADDR reads */
 static bool bond_fails;         /* the strap alone unreadable */
 static bool mmio_fails;         /* /dev/mem withheld */
+static uint32_t die_words[3];
 
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     if (mmio_fails || op != OP_READ)
         return false;
     if (addr == SSTAR_ADDR) {
         *data = generation_reg;
+        return true;
+    }
+    if (addr >= CHIP_ADDR3 && addr <= CHIP_ADDR3 + 8) {
+        *data = die_words[(addr - CHIP_ADDR3) / 4];
         return true;
     }
     if (addr == SSTAR_BOND_ADDR && !bond_fails) {
@@ -103,6 +108,18 @@ int main(void) {
     CHECK(detects(MERCURY6, "SSC35X"));
     CHECK(detects(INFINITY6C, "SSC37X"));
     CHECK(detects(INFINITY6F, "SSC37X"));
+    CHECK(detects(IFADO, "SSC37X"));
+    CHECK(detects(0xFFFF, "unknown"));
+    CHECK(detects(0xFFFFFFFF, "unknown"));
+
+    die_words[0] = 0x7D7D;
+    die_words[1] = 0x7E7E;
+    die_words[2] = 0x0F7F;
+    char die[32];
+    chip_generation = IFADO;
+    CHECK(sstar_get_die_id(die, sizeof(die)) && !strcmp(die, "0F7F7E7E7D7D"));
+    chip_generation = INFINITY6C;
+    CHECK(!sstar_get_die_id(die, sizeof(die)));
 
     /* A generation with no case is still SigmaStar's, just unnamed. */
     CHECK(detects(PIONEER3, "unknown"));

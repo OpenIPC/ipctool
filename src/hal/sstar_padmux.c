@@ -39,6 +39,8 @@ static const sstar_family_t *sstar_family(void) {
         return &I6E_padmux;
     case INFINITY6C:
         return &I6C_padmux;
+    case IFADO:
+        return &IFADO_padmux;
     default:
         return NULL;
     }

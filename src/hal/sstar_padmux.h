@@ -11,18 +11,22 @@
  *       --kernel <tree> \
  *       --family infinity6b0 \
  *       --family infinity6e \
- *       --family infinity6c
+ *       --family infinity6c \
+ *       --family ifado
  *
  * From, in a vendor kernel tree:
  *   a3e6bd1740e49a5d  drivers/sstar/gpio/infinity6b0/mhal_pinmux.c
  *   4b8859da24e55205  drivers/sstar/include/infinity6b0/padmux.h
  *   680824c6e10226d3  drivers/sstar/include/infinity6b0/gpio.h
- *   9827322767c23b04  drivers/sstar/gpio/infinity6e/mhal_pinmux.c
+ *   26362a7865587a32  drivers/sstar/gpio/infinity6e/mhal_pinmux.c
  *   8e9b642cc5918eed  drivers/sstar/include/infinity6e/padmux.h
  *   2f22f0ce40540f09  drivers/sstar/include/infinity6e/gpio.h
- *   ca827c09347c3599  drivers/sstar/gpio/infinity6c/mhal_pinmux.c
+ *   f96727aac5f32e43  drivers/sstar/gpio/infinity6c/mhal_pinmux.c
  *   eb8a800c02c72b50  drivers/sstar/include/infinity6c/padmux.h
  *   235ed7413d22d41e  drivers/sstar/include/infinity6c/gpio.h
+ *   5667e7c5983aed88  drivers/sstar/gpio/ifado/hal_pinmux.c
+ *   9fd806a77a2a53d5  drivers/sstar/include/ifado/padmux.h
+ *   e8343dcc552801ea  drivers/sstar/include/ifado/gpio.h
  */
 
 #ifndef HAL_SSTAR_PADMUX_H
@@ -1441,6 +1445,380 @@ static const sstar_pad_t I6C_pads[] = {
 static const sstar_family_t I6C_padmux = {
     I6C_modes, 173, I6C_pads, 86,
     I6C_pool, I6C_gpio_fields, I6C_unnamed_fields,
+};
+
+/* IFADO -- Ifado (SSC373, SSC375): 82 pads, 150 modes, 472 claims.
+ */
+static const sstar_mode_t IFADO_modes[] = {
+    {PMX_EJ_MODE_1, 0x1F207980, 0x0180, 0x0080},
+    {PMX_EJ_MODE_2, 0x1F207980, 0x0180, 0x0100},
+    {PMX_EJ_MODE_3, 0x1F207980, 0x0180, 0x0180},
+    {PMX_TEST_IN_MODE_1, 0x1F203C48, 0x0003, 0x0001},
+    {PMX_TEST_IN_MODE_2, 0x1F203C48, 0x0003, 0x0002},
+    {PMX_TEST_IN_MODE_3, 0x1F203C48, 0x0003, 0x0003},
+    {PMX_TEST_OUT_MODE_1, 0x1F203C48, 0x0030, 0x0010},
+    {PMX_TEST_OUT_MODE_2, 0x1F203C48, 0x0030, 0x0020},
+    {PMX_TEST_OUT_MODE_3, 0x1F203C48, 0x0030, 0x0030},
+    {PMX_IR_IN_MODE_1, 0x1F207914, 0x0010, 0x0010},
+    {PMX_I2C0_MODE_1, 0x1F2079BC, 0x0007, 0x0001},
+    {PMX_I2C0_MODE_2, 0x1F2079BC, 0x0007, 0x0002},
+    {PMX_I2C0_MODE_3, 0x1F2079BC, 0x0007, 0x0003},
+    {PMX_I2C0_MODE_4, 0x1F2079BC, 0x0007, 0x0004},
+    {PMX_I2C1_MODE_1, 0x1F20794C, 0x0007, 0x0001},
+    {PMX_I2C1_MODE_2, 0x1F20794C, 0x0007, 0x0002},
+    {PMX_I2C1_MODE_3, 0x1F20794C, 0x0007, 0x0003},
+    {PMX_I2C1_MODE_4, 0x1F20794C, 0x0007, 0x0004},
+    {PMX_I2C2_MODE_1, 0x1F2079BC, 0x0700, 0x0100},
+    {PMX_I2C2_MODE_2, 0x1F2079BC, 0x0700, 0x0200},
+    {PMX_I2C2_MODE_3, 0x1F2079BC, 0x0700, 0x0300},
+    {PMX_I2C2_MODE_4, 0x1F2079BC, 0x0700, 0x0400},
+    {PMX_SPI0_MODE_1, 0x1F2079A0, 0x0007, 0x0001},
+    {PMX_SPI0_MODE_2, 0x1F2079A0, 0x0007, 0x0002},
+    {PMX_SPI0_MODE_3, 0x1F2079A0, 0x0007, 0x0003},
+    {PMX_SPI0_MODE_4, 0x1F2079A0, 0x0007, 0x0004},
+    {PMX_SPI0_MODE_5, 0x1F2079A0, 0x0007, 0x0005},
+    {PMX_SPI0_CZ1_MODE_1, 0x1F2079C0, 0x0030, 0x0010},
+    {PMX_SPI0_CZ1_MODE_2, 0x1F2079C0, 0x0030, 0x0020},
+    {PMX_SPI1_MODE_1, 0x1F2079A0, 0x0070, 0x0010},
+    {PMX_SPI1_MODE_2, 0x1F2079A0, 0x0070, 0x0020},
+    {PMX_SPI1_MODE_3, 0x1F2079A0, 0x0070, 0x0030},
+    {PMX_SPI1_MODE_4, 0x1F2079A0, 0x0070, 0x0040},
+    {PMX_SPI1_CZ1_MODE_1, 0x1F2079C0, 0x0003, 0x0001},
+    {PMX_SPI1_CZ1_MODE_2, 0x1F2079C0, 0x0003, 0x0002},
+    {PMX_SPI1_CZ1_MODE_3, 0x1F2079C0, 0x0003, 0x0003},
+    {PMX_FUART_MODE_1, 0x1F2079B8, 0x0700, 0x0100},
+    {PMX_FUART_MODE_2, 0x1F2079B8, 0x0700, 0x0200},
+    {PMX_FUART_MODE_3, 0x1F2079B8, 0x0700, 0x0300},
+    {PMX_FUART_MODE_4, 0x1F2079B8, 0x0700, 0x0400},
+    {PMX_FUART_MODE_5, 0x1F2079B8, 0x0700, 0x0500},
+    {PMX_FUART_2W_MODE_1, 0x1F2079B8, 0x7000, 0x1000},
+    {PMX_FUART_2W_MODE_2, 0x1F2079B8, 0x7000, 0x2000},
+    {PMX_FUART_2W_MODE_3, 0x1F2079B8, 0x7000, 0x3000},
+    {PMX_FUART_2W_MODE_4, 0x1F2079B8, 0x7000, 0x4000},
+    {PMX_FUART_2W_MODE_5, 0x1F2079B8, 0x7000, 0x5000},
+    {PMX_UART0_MODE_1, 0x1F2079B4, 0x0003, 0x0001},
+    {PMX_UART0_MODE_2, 0x1F2079B4, 0x0003, 0x0002},
+    {PMX_UART1_MODE_1, 0x1F2079B4, 0x0070, 0x0010},
+    {PMX_UART1_MODE_2, 0x1F2079B4, 0x0070, 0x0020},
+    {PMX_UART1_MODE_3, 0x1F2079B4, 0x0070, 0x0030},
+    {PMX_UART1_MODE_4, 0x1F2079B4, 0x0070, 0x0040},
+    {PMX_UART1_MODE_5, 0x1F2079B4, 0x0070, 0x0050},
+    {PMX_UART1_MODE_6, 0x1F2079B4, 0x0070, 0x0060},
+    {PMX_SD0_BOOT_MODE_1, 0x1F2079E8, 0x0001, 0x0001},
+    {PMX_SD_MODE_1, 0x1F207984, 0x0001, 0x0001},
+    {PMX_SD0_CDZ_MODE_1, 0x1F207984, 0x0010, 0x0010},
+    {PMX_EMMC_RST_MODE_1, 0x1F207984, 0x0100, 0x0100},
+    {PMX_SDIO_MODE_1, 0x1F20799C, 0x0700, 0x0100},
+    {PMX_SDIO_MODE_2, 0x1F20799C, 0x0700, 0x0200},
+    {PMX_SDIO_MODE_3, 0x1F20799C, 0x0700, 0x0300},
+    {PMX_SDIO_MODE_4, 0x1F20799C, 0x0700, 0x0400},
+    {PMX_SDIO_MODE_5, 0x1F20799C, 0x0700, 0x0500},
+    {PMX_SDIO_CDZ_MODE_1, 0x1F20799C, 0x1800, 0x0800},
+    {PMX_SDIO_RST_MODE_1, 0x1F2079A0, 0x3000, 0x1000},
+    {PMX_SDIO_CDZ_MODE_2, 0x1F20799C, 0x1800, 0x1000},
+    {PMX_SDIO_RST_MODE_2, 0x1F2079A0, 0x3000, 0x2000},
+    {PMX_SDIO_CDZ_MODE_3, 0x1F20799C, 0x1800, 0x1800},
+    {PMX_SDIO_RST_MODE_3, 0x1F2079A0, 0x3000, 0x3000},
+    {PMX_PWM0_MODE_1, 0x1F207994, 0x0007, 0x0001},
+    {PMX_PWM0_MODE_2, 0x1F207994, 0x0007, 0x0002},
+    {PMX_PWM0_MODE_3, 0x1F207994, 0x0007, 0x0003},
+    {PMX_PWM0_MODE_4, 0x1F207994, 0x0007, 0x0004},
+    {PMX_PWM1_MODE_1, 0x1F207994, 0x0070, 0x0010},
+    {PMX_PWM1_MODE_2, 0x1F207994, 0x0070, 0x0020},
+    {PMX_PWM1_MODE_3, 0x1F207994, 0x0070, 0x0030},
+    {PMX_PWM1_MODE_4, 0x1F207994, 0x0070, 0x0040},
+    {PMX_PWM2_MODE_1, 0x1F207994, 0x0700, 0x0100},
+    {PMX_PWM2_MODE_2, 0x1F207994, 0x0700, 0x0200},
+    {PMX_PWM2_MODE_3, 0x1F207994, 0x0700, 0x0300},
+    {PMX_PWM2_MODE_4, 0x1F207994, 0x0700, 0x0400},
+    {PMX_PWM3_MODE_1, 0x1F207994, 0x7000, 0x1000},
+    {PMX_PWM3_MODE_2, 0x1F207994, 0x7000, 0x2000},
+    {PMX_PWM3_MODE_3, 0x1F207994, 0x7000, 0x3000},
+    {PMX_PWM3_MODE_4, 0x1F207994, 0x7000, 0x4000},
+    {PMX_PWM4_MODE_1, 0x1F207998, 0x0007, 0x0001},
+    {PMX_PWM4_MODE_2, 0x1F207998, 0x0007, 0x0002},
+    {PMX_PWM4_MODE_3, 0x1F207998, 0x0007, 0x0003},
+    {PMX_PWM4_MODE_4, 0x1F207998, 0x0007, 0x0004},
+    {PMX_PWM5_MODE_1, 0x1F207998, 0x0070, 0x0010},
+    {PMX_PWM5_MODE_2, 0x1F207998, 0x0070, 0x0020},
+    {PMX_PWM5_MODE_3, 0x1F207998, 0x0070, 0x0030},
+    {PMX_PWM5_MODE_4, 0x1F207998, 0x0070, 0x0040},
+    {PMX_PWM6_MODE_1, 0x1F207998, 0x0300, 0x0100},
+    {PMX_PWM6_MODE_2, 0x1F207998, 0x0300, 0x0200},
+    {PMX_PWM6_MODE_3, 0x1F207998, 0x0300, 0x0300},
+    {PMX_PWM7_MODE_1, 0x1F207998, 0x3000, 0x1000},
+    {PMX_PWM7_MODE_2, 0x1F207998, 0x3000, 0x2000},
+    {PMX_PWM7_MODE_3, 0x1F207998, 0x3000, 0x3000},
+    {PMX_PWM8_MODE_1, 0x1F20799C, 0x0003, 0x0001},
+    {PMX_PWM8_MODE_2, 0x1F20799C, 0x0003, 0x0002},
+    {PMX_PWM8_MODE_3, 0x1F20799C, 0x0003, 0x0003},
+    {PMX_PWM9_MODE_1, 0x1F20799C, 0x0070, 0x0010},
+    {PMX_PWM9_MODE_2, 0x1F20799C, 0x0070, 0x0020},
+    {PMX_PWM9_MODE_3, 0x1F20799C, 0x0070, 0x0030},
+    {PMX_PWM9_MODE_4, 0x1F20799C, 0x0070, 0x0040},
+    {PMX_PWM10_MODE_1, 0x1F2079D0, 0x0007, 0x0001},
+    {PMX_PWM10_MODE_2, 0x1F2079D0, 0x0007, 0x0002},
+    {PMX_PWM10_MODE_3, 0x1F2079D0, 0x0007, 0x0003},
+    {PMX_PWM10_MODE_4, 0x1F2079D0, 0x0007, 0x0004},
+    {PMX_LED0_MODE_1, 0x1F20798C, 0x0007, 0x0001},
+    {PMX_LED0_MODE_2, 0x1F20798C, 0x0007, 0x0002},
+    {PMX_LED0_MODE_3, 0x1F20798C, 0x0007, 0x0003},
+    {PMX_LED0_MODE_4, 0x1F20798C, 0x0007, 0x0004},
+    {PMX_LED1_MODE_1, 0x1F20798C, 0x0070, 0x0010},
+    {PMX_LED1_MODE_2, 0x1F20798C, 0x0070, 0x0020},
+    {PMX_LED1_MODE_3, 0x1F20798C, 0x0070, 0x0030},
+    {PMX_LED1_MODE_4, 0x1F20798C, 0x0070, 0x0040},
+    {PMX_I2S_RX_MODE_1, 0x1F207918, 0x0007, 0x0001},
+    {PMX_I2S_RX_MODE_2, 0x1F207918, 0x0007, 0x0002},
+    {PMX_I2S_RX_MODE_3, 0x1F207918, 0x0007, 0x0003},
+    {PMX_I2S_RX_MODE_4, 0x1F207918, 0x0007, 0x0004},
+    {PMX_DMIC_MODE_1, 0x1F2079E4, 0x0007, 0x0001},
+    {PMX_DMIC_MODE_2, 0x1F2079E4, 0x0007, 0x0002},
+    {PMX_DMIC_MODE_3, 0x1F2079E4, 0x0007, 0x0003},
+    {PMX_DMIC_MODE_4, 0x1F2079E4, 0x0007, 0x0004},
+    {PMX_ETH_MODE_1, 0x1F2079B8, 0x0003, 0x0001},
+    {PMX_ETH_MODE_2, 0x1F2079B8, 0x0003, 0x0002},
+    {PMX_ETH_MODE_3, 0x1F2079B8, 0x0003, 0x0003},
+    {PMX_SR0_MIPI_MODE_1, 0x1F2079A4, 0x0007, 0x0001},
+    {PMX_SR0_MIPI_MODE_2, 0x1F2079A4, 0x0007, 0x0002},
+    {PMX_SR01_MIPI_MODE_1, 0x1F2079AC, 0x0100, 0x0100},
+    {PMX_SR00_MIPI_MODE_1, 0x1F2079AC, 0x0001, 0x0001},
+    {PMX_SR0_MIPI_MODE_3, 0x1F2079A4, 0x0007, 0x0003},
+    {PMX_SR0_MIPI_MODE_5, 0x1F2079A4, 0x0007, 0x0005},
+    {PMX_SR00_MCLK_MODE_1, 0x1F2079A8, 0x0003, 0x0001},
+    {PMX_SR00_MCLK_MODE_2, 0x1F2079A8, 0x0003, 0x0002},
+    {PMX_SR01_MCLK_MODE_1, 0x1F2079A8, 0x000C, 0x0004},
+    {PMX_SR01_MCLK_MODE_2, 0x1F2079A8, 0x000C, 0x0008},
+    {PMX_SR01_MCLK_MODE_3, 0x1F2079A8, 0x000C, 0x000C},
+    {PMX_SR00_RST_MODE_1, 0x1F207950, 0x0003, 0x0001},
+    {PMX_SR00_RST_MODE_2, 0x1F207950, 0x0003, 0x0002},
+    {PMX_SR00_RST_MODE_3, 0x1F207950, 0x0003, 0x0003},
+    {PMX_SR01_RST_MODE_1, 0x1F207950, 0x000C, 0x0004},
+    {PMX_SR01_RST_MODE_2, 0x1F207950, 0x000C, 0x0008},
+    {PMX_SR00_PDN_MODE_1, 0x1F207944, 0x0003, 0x0001},
+    {PMX_SR00_PDN_MODE_2, 0x1F207944, 0x0003, 0x0002},
+    {PMX_SR01_PDN_MODE_1, 0x1F207944, 0x000C, 0x0004},
+    {PMX_SPICSZ2_GPIO_1, 0x1F001CD4, 0x0008, 0x0008},
+    {PMX_UART_IS_GPIO_0, 0x1F20792C, 0x0001, 0x0000},
+};
+
+/* Which modes can claim each pad, as indices into IFADO_modes. */
+static const uint16_t IFADO_pool[] = {
+    3, 25, 39, 43, 58, 119, 128, 3, 25, 39, 43, 58, 119, 128, 3, 51,
+    58, 123, 128, 3, 51, 58, 123, 128, 3, 25, 39, 58, 119, 128, 3, 25,
+    39, 58, 119, 128, 3, 63, 64, 123, 128, 3, 12, 48, 128, 3, 12, 48,
+    128, 1, 3, 4, 8, 22, 59, 86, 124, 1, 2, 3, 4, 6, 7, 8,
+    22, 26, 59, 90, 124, 125, 1, 2, 3, 4, 6, 7, 8, 22, 26, 59,
+    94, 124, 125, 1, 2, 3, 4, 6, 7, 8, 22, 26, 59, 97, 125, 2,
+    3, 4, 6, 7, 8, 11, 15, 19, 27, 44, 59, 69, 103, 111, 3, 4,
+    6, 7, 8, 11, 15, 19, 26, 33, 44, 59, 73, 107, 115, 139, 13, 30,
+    54, 55, 62, 13, 30, 54, 55, 62, 30, 54, 55, 62, 121, 54, 55, 62,
+    121, 34, 54, 55, 62, 121, 6, 8, 30, 54, 55, 62, 121, 4, 6, 8,
+    54, 56, 57, 9, 21, 40, 45, 52, 88, 47, 149, 47, 149, 85, 89, 21,
+    40, 45, 52, 93, 40, 53, 96, 4, 6, 7, 8, 92, 40, 53, 79, 136,
+    3, 5, 83, 3, 5, 148, 3, 4, 5, 32, 3, 4, 5, 32, 3, 4,
+    5, 113, 4, 32, 3, 4, 5, 32, 3, 4, 5, 35, 117, 3, 5, 16,
+    110, 3, 5, 16, 114, 0, 7, 8, 24, 36, 38, 41, 46, 71, 120, 0,
+    7, 8, 24, 36, 38, 41, 46, 75, 120, 0, 7, 8, 24, 36, 38, 49,
+    78, 120, 0, 7, 8, 24, 36, 49, 82, 120, 5, 31, 37, 42, 61, 72,
+    99, 118, 126, 127, 5, 31, 37, 42, 61, 76, 102, 118, 126, 127, 5, 31,
+    37, 61, 80, 100, 118, 126, 127, 5, 31, 37, 61, 84, 106, 118, 126, 127,
+    5, 23, 61, 87, 122, 126, 127, 5, 23, 61, 91, 122, 126, 127, 5, 23,
+    50, 67, 68, 95, 122, 127, 5, 23, 50, 98, 126, 127, 5, 28, 70, 104,
+    126, 127, 5, 38, 74, 108, 126, 5, 10, 77, 5, 10, 81, 4, 5, 6,
+    8, 14, 17, 4, 5, 6, 8, 14, 17, 4, 5, 6, 20, 112, 131, 134,
+    146, 147, 4, 6, 20, 116, 129, 131, 133, 134, 141, 6, 7, 129, 130, 131,
+    133, 134, 6, 7, 129, 130, 131, 133, 134, 6, 7, 129, 130, 131, 133, 6,
+    7, 129, 130, 131, 133, 7, 29, 60, 129, 130, 132, 133, 7, 29, 60, 129,
+    130, 132, 7, 29, 60, 129, 130, 132, 7, 29, 60, 129, 130, 132, 7, 60,
+    129, 130, 132, 7, 60, 130, 132, 17, 18, 145, 17, 18, 140, 4, 6, 7,
+    8, 65, 66, 101, 143, 4, 6, 7, 8, 105, 137, 4, 7, 8, 109, 142,
+    144, 4, 7, 8, 135, 138, 4, 4,
+};
+
+/* The fields that say "this pad is GPIO", where the part has any.
+ * infinity6b0 has almost none -- there a pad is GPIO when nothing
+ * claims it -- and infinity6c sometimes needs two. */
+static const sstar_field_t IFADO_gpio_fields[] = {
+    {0x1F207C00, 0x0008, 0x0008},
+    {0x1F207C04, 0x0008, 0x0008},
+    {0x1F207C08, 0x0008, 0x0008},
+    {0x1F207C0C, 0x0008, 0x0008},
+    {0x1F207C10, 0x0008, 0x0008},
+    {0x1F207C14, 0x0008, 0x0008},
+    {0x1F207C18, 0x0008, 0x0008},
+    {0x1F207C1C, 0x0008, 0x0008},
+    {0x1F207C20, 0x0008, 0x0008},
+    {0x1F207C24, 0x0008, 0x0008},
+    {0x1F207C28, 0x0008, 0x0008},
+    {0x1F207C2C, 0x0008, 0x0008},
+    {0x1F207C30, 0x0008, 0x0008},
+    {0x1F207C34, 0x0008, 0x0008},
+    {0x1F207C38, 0x0008, 0x0008},
+    {0x1F207C3C, 0x0008, 0x0008},
+    {0x1F207C40, 0x0008, 0x0008},
+    {0x1F207C44, 0x0008, 0x0008},
+    {0x1F207C48, 0x0008, 0x0008},
+    {0x1F207C4C, 0x0008, 0x0008},
+    {0x1F207C50, 0x0008, 0x0008},
+    {0x1F207C54, 0x0008, 0x0008},
+    {0x1F207C58, 0x0008, 0x0008},
+    {0x1F207C5C, 0x0008, 0x0008},
+    {0x1F207C64, 0x0008, 0x0008},
+    {0x1F207C68, 0x0008, 0x0008},
+    {0x1F207C6C, 0x0008, 0x0008},
+    {0x1F207C70, 0x0008, 0x0008},
+    {0x1F207C74, 0x0008, 0x0008},
+    {0x1F207C78, 0x0008, 0x0008},
+    {0x1F207C7C, 0x0008, 0x0008},
+    {0x1F207C80, 0x0008, 0x0008},
+    {0x1F207C84, 0x0008, 0x0008},
+    {0x1F207C88, 0x0008, 0x0008},
+    {0x1F207C8C, 0x0008, 0x0008},
+    {0x1F207C90, 0x0008, 0x0008},
+    {0x1F207C94, 0x0008, 0x0008},
+    {0x1F207C98, 0x0008, 0x0008},
+    {0x1F207C9C, 0x0008, 0x0008},
+    {0x1F207CA0, 0x0008, 0x0008},
+    {0x1F207CA4, 0x0008, 0x0008},
+    {0x1F207CA8, 0x0008, 0x0008},
+    {0x1F207CC4, 0x0008, 0x0008},
+    {0x1F207CC8, 0x0008, 0x0008},
+    {0x1F207CCC, 0x0008, 0x0008},
+    {0x1F207CD0, 0x0008, 0x0008},
+    {0x1F207CD4, 0x0008, 0x0008},
+    {0x1F207CD8, 0x0008, 0x0008},
+    {0x1F207CDC, 0x0008, 0x0008},
+    {0x1F207CE0, 0x0008, 0x0008},
+    {0x1F207CE4, 0x0008, 0x0008},
+    {0x1F207CE8, 0x0008, 0x0008},
+    {0x1F207CEC, 0x0008, 0x0008},
+    {0x1F207CF0, 0x0008, 0x0008},
+    {0x1F207CF4, 0x0008, 0x0008},
+    {0x1F207CF8, 0x0008, 0x0008},
+    {0x1F207CFC, 0x0008, 0x0008},
+    {0x1F207D00, 0x0008, 0x0008},
+    {0x1F207D04, 0x0008, 0x0008},
+    {0x1F207D08, 0x0008, 0x0008},
+    {0x1F207D0C, 0x0008, 0x0008},
+    {0x1F207D10, 0x0008, 0x0008},
+    {0x1F207D14, 0x0008, 0x0008},
+    {0x1F207D18, 0x0008, 0x0008},
+    {0x1F207D1C, 0x0008, 0x0008},
+    {0x1F207D20, 0x0008, 0x0008},
+    {0x1F207D24, 0x0008, 0x0008},
+    {0x1F207D28, 0x0008, 0x0008},
+    {0x1F207D2C, 0x0008, 0x0008},
+    {0x1F207D30, 0x0008, 0x0008},
+    {0x1F207D34, 0x0008, 0x0008},
+    {0x1F207D38, 0x0008, 0x0008},
+    {0x1F207D3C, 0x0008, 0x0008},
+    {0x1F207D40, 0x0008, 0x0008},
+    {0x1F207D44, 0x0008, 0x0008},
+    {0x1F207D48, 0x0008, 0x0008},
+    {0x1F207D4C, 0x0008, 0x0008},
+    {0x1F207D50, 0x0008, 0x0008},
+    {0x1F002844, 0x0008, 0x0000},
+    {0x1F002844, 0x0004, 0x0000},
+    {0x1F002844, 0x0002, 0x0000},
+    {0x1F002844, 0x0001, 0x0000},
+};
+
+/* Fields that would mean a mode this build had to drop is live on
+ * the pad. Not a function it can name -- just a reason not to call
+ * the pad free. */
+static const sstar_field_t IFADO_unnamed_fields[] = {
+    {IPCHW_PADMUX_ADDR_NONE, 0, 0}, /* nothing dropped here */
+};
+
+static const sstar_pad_t IFADO_pads[] = {
+    {PMX_PAD_SD1_IO1, 0, 7, 0, 1, 0, 0}, /* 0 */
+    {PMX_PAD_SD1_IO0, 7, 7, 1, 1, 0, 0}, /* 1 */
+    {PMX_PAD_SD1_IO5, 14, 5, 2, 1, 0, 0}, /* 2 */
+    {PMX_PAD_SD1_IO4, 19, 5, 3, 1, 0, 0}, /* 3 */
+    {PMX_PAD_SD1_IO3, 24, 6, 4, 1, 0, 0}, /* 4 */
+    {PMX_PAD_SD1_IO2, 30, 6, 5, 1, 0, 0}, /* 5 */
+    {PMX_PAD_SD1_IO6, 36, 5, 6, 1, 0, 0}, /* 6 */
+    {PMX_PAD_UART1_RX, 41, 4, 7, 1, 0, 0}, /* 7 */
+    {PMX_PAD_UART1_TX, 45, 4, 8, 1, 0, 0}, /* 8 */
+    {PMX_PAD_SPI0_CZ, 49, 8, 9, 1, 0, 0}, /* 9 */
+    {PMX_PAD_SPI0_CK, 57, 13, 10, 1, 0, 0}, /* 10 */
+    {PMX_PAD_SPI0_DI, 70, 13, 11, 1, 0, 0}, /* 11 */
+    {PMX_PAD_SPI0_DO, 83, 12, 12, 1, 0, 0}, /* 12 */
+    {PMX_PAD_PWM0, 95, 15, 13, 1, 0, 0}, /* 13 */
+    {PMX_PAD_PWM1, 110, 16, 14, 1, 0, 0}, /* 14 */
+    {PMX_PAD_SD_CLK, 126, 5, 15, 1, 0, 0}, /* 15 */
+    {PMX_PAD_SD_CMD, 131, 5, 16, 1, 0, 0}, /* 16 */
+    {PMX_PAD_SD_D0, 136, 5, 17, 1, 0, 0}, /* 17 */
+    {PMX_PAD_SD_D1, 141, 4, 18, 1, 0, 0}, /* 18 */
+    {PMX_PAD_SD_D2, 145, 5, 19, 1, 0, 0}, /* 19 */
+    {PMX_PAD_SD_D3, 150, 7, 20, 1, 0, 0}, /* 20 */
+    {PMX_PAD_USB_CID, 157, 0, 21, 1, 0, 0}, /* 21 */
+    {PMX_PAD_PM_SD_CDZ, 157, 6, 22, 1, 0, 0}, /* 22 */
+    {PMX_PAD_PM_IRIN, 163, 6, 23, 1, 0, 0}, /* 23 */
+    {PMX_PAD_PM_UART_RX, 169, 2, 24, 1, 0, 0}, /* 24 */
+    {PMX_PAD_PM_UART_TX, 171, 2, 25, 1, 0, 0}, /* 25 */
+    {PMX_PAD_PM_GPIO0, 173, 1, 26, 1, 0, 0}, /* 26 */
+    {PMX_PAD_PM_GPIO1, 174, 1, 27, 1, 0, 0}, /* 27 */
+    {PMX_PAD_PM_GPIO2, 175, 5, 28, 1, 0, 0}, /* 28 */
+    {PMX_PAD_PM_GPIO3, 180, 3, 29, 1, 0, 0}, /* 29 */
+    {PMX_PAD_PM_GPIO4, 183, 5, 30, 1, 0, 0}, /* 30 */
+    {PMX_PAD_PM_GPIO7, 188, 4, 31, 1, 0, 0}, /* 31 */
+    {PMX_PAD_PM_GPIO8, 192, 3, 32, 1, 0, 0}, /* 32 */
+    {PMX_PAD_PM_GPIO9, 195, 3, 33, 1, 0, 0}, /* 33 */
+    {PMX_PAD_PM_SPI_CZ, 198, 4, 34, 1, 0, 0}, /* 34 */
+    {PMX_PAD_PM_SPI_DI, 202, 4, 35, 1, 0, 0}, /* 35 */
+    {PMX_PAD_PM_SPI_WPZ, 206, 4, 36, 1, 0, 0}, /* 36 */
+    {PMX_PAD_PM_SPI_DO, 210, 2, 37, 1, 0, 0}, /* 37 */
+    {PMX_PAD_PM_SPI_CK, 212, 4, 38, 1, 0, 0}, /* 38 */
+    {PMX_PAD_PM_SPI_HLD, 216, 5, 39, 1, 0, 0}, /* 39 */
+    {PMX_PAD_PM_LED0, 221, 4, 40, 1, 0, 0}, /* 40 */
+    {PMX_PAD_PM_LED1, 225, 4, 41, 1, 0, 0}, /* 41 */
+    {PMX_PAD_FUART_RX, 229, 10, 42, 1, 0, 0}, /* 42 */
+    {PMX_PAD_FUART_TX, 239, 10, 43, 1, 0, 0}, /* 43 */
+    {PMX_PAD_FUART_CTS, 249, 9, 44, 1, 0, 0}, /* 44 */
+    {PMX_PAD_FUART_RTS, 258, 8, 45, 1, 0, 0}, /* 45 */
+    {PMX_PAD_GPIO0, 266, 10, 46, 1, 0, 0}, /* 46 */
+    {PMX_PAD_GPIO1, 276, 10, 47, 1, 0, 0}, /* 47 */
+    {PMX_PAD_GPIO2, 286, 9, 48, 1, 0, 0}, /* 48 */
+    {PMX_PAD_GPIO3, 295, 9, 49, 1, 0, 0}, /* 49 */
+    {PMX_PAD_GPIO4, 304, 7, 50, 1, 0, 0}, /* 50 */
+    {PMX_PAD_GPIO5, 311, 7, 51, 1, 0, 0}, /* 51 */
+    {PMX_PAD_GPIO6, 318, 8, 52, 1, 0, 0}, /* 52 */
+    {PMX_PAD_GPIO7, 326, 6, 53, 1, 0, 0}, /* 53 */
+    {PMX_PAD_GPIO14, 332, 6, 54, 1, 0, 0}, /* 54 */
+    {PMX_PAD_GPIO15, 338, 5, 55, 1, 0, 0}, /* 55 */
+    {PMX_PAD_I2C0_SCL, 343, 3, 56, 1, 0, 0}, /* 56 */
+    {PMX_PAD_I2C0_SDA, 346, 3, 57, 1, 0, 0}, /* 57 */
+    {PMX_PAD_I2C1_SCL, 349, 6, 58, 1, 0, 0}, /* 58 */
+    {PMX_PAD_I2C1_SDA, 355, 6, 59, 1, 0, 0}, /* 59 */
+    {PMX_PAD_SR_IO00, 361, 9, 60, 1, 0, 0}, /* 60 */
+    {PMX_PAD_SR_IO01, 370, 9, 61, 1, 0, 0}, /* 61 */
+    {PMX_PAD_SR_IO02, 379, 7, 62, 1, 0, 0}, /* 62 */
+    {PMX_PAD_SR_IO03, 386, 7, 63, 1, 0, 0}, /* 63 */
+    {PMX_PAD_SR_IO04, 393, 6, 64, 1, 0, 0}, /* 64 */
+    {PMX_PAD_SR_IO05, 399, 6, 65, 1, 0, 0}, /* 65 */
+    {PMX_PAD_SR_IO06, 405, 7, 66, 1, 0, 0}, /* 66 */
+    {PMX_PAD_SR_IO07, 412, 6, 67, 1, 0, 0}, /* 67 */
+    {PMX_PAD_SR_IO08, 418, 6, 68, 1, 0, 0}, /* 68 */
+    {PMX_PAD_SR_IO09, 424, 6, 69, 1, 0, 0}, /* 69 */
+    {PMX_PAD_SR_IO10, 430, 5, 70, 1, 0, 0}, /* 70 */
+    {PMX_PAD_SR_IO11, 435, 4, 71, 1, 0, 0}, /* 71 */
+    {PMX_PAD_SR_IO12, 439, 3, 72, 1, 0, 0}, /* 72 */
+    {PMX_PAD_SR_IO13, 442, 3, 73, 1, 0, 0}, /* 73 */
+    {PMX_PAD_SR_IO14, 445, 8, 74, 1, 0, 0}, /* 74 */
+    {PMX_PAD_SR_IO15, 453, 6, 75, 1, 0, 0}, /* 75 */
+    {PMX_PAD_SR_IO16, 459, 6, 76, 1, 0, 0}, /* 76 */
+    {PMX_PAD_SR_IO17, 465, 5, 77, 1, 0, 0}, /* 77 */
+    {PMX_PAD_SAR_GPIO3, 470, 0, 78, 1, 0, 0}, /* 78 */
+    {PMX_PAD_SAR_GPIO2, 470, 0, 79, 1, 0, 0}, /* 79 */
+    {PMX_PAD_SAR_GPIO1, 470, 1, 80, 1, 0, 0}, /* 80 */
+    {PMX_PAD_SAR_GPIO0, 471, 1, 81, 1, 0, 0}, /* 81 */
+};
+
+static const sstar_family_t IFADO_padmux = {
+    IFADO_modes, 150, IFADO_pads, 82,
+    IFADO_pool, IFADO_gpio_fields, IFADO_unnamed_fields,
 };
 
 #endif /* HAL_SSTAR_PADMUX_H */

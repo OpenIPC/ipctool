@@ -58,6 +58,7 @@ FAMILIES = {
     "infinity6b0": ("I6B", "INFINITY6 (Macaron) and INFINITY6B (Ispahan)"),
     "infinity6e": ("I6E", "INFINITY6E (Pudding)"),
     "infinity6c": ("I6C", "INFINITY6C (Maruko)"),
+    "ifado": ("IFADO", "Ifado (SSC373, SSC375)"),
 }
 
 
@@ -313,8 +314,12 @@ def misc_conflicts(misc, per_pad, tuples, gpio_tuple, pads, family):
 def parse_family(kernel, family):
     gpio_dir = os.path.join(kernel, "drivers/sstar/gpio", family)
     inc_dir = os.path.join(kernel, "drivers/sstar/include", family)
+    pinmux_c = next((p for p in (os.path.join(gpio_dir, "mhal_pinmux.c"),
+                                 os.path.join(gpio_dir, "hal_pinmux.c"))
+                     if os.path.isfile(p)),
+                    os.path.join(gpio_dir, "mhal_pinmux.c"))
     paths = {
-        "pinmux": os.path.join(gpio_dir, "mhal_pinmux.c"),
+        "pinmux": pinmux_c,
         "padmux": os.path.join(inc_dir, "padmux.h"),
         "gpio": os.path.join(inc_dir, "gpio.h"),
     }
@@ -347,7 +352,8 @@ def parse_family(kernel, family):
         mode_id[m.group(1)] = int(m.group(2), 0)
 
     mode_name = {}
-    body = table_body(pinmux, "m_stPadModeInfoTbl")
+    body = (table_body(pinmux, "m_stPadModeInfoTbl")
+            or table_body(pinmux, "m_hal_gpio_st_padmode_info_tbl"))
     if body:
         for i, entry in enumerate(split_braced(body)):
             n = re.match(r'\s*"([^"]*)"', entry)

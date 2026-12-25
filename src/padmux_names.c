@@ -1472,6 +1472,9 @@ const struct padmux_names padmux_names = {
     .FUART_2W_MODE_4 = "FUART_2W_MODE_4",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+    .FUART_2W_MODE_5 = "FUART_2W_MODE_5",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
     .FUART_MODE_1 = "FUART_MODE_1",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -7132,6 +7135,9 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_INGENIC)
     .SD0 = "SD0",
 #endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    .SD0_BOOT_MODE_1 = "SD0_BOOT_MODE_1",
+#endif
 #if defined(IPCHW_PADMUX_FH)
     .SD0_CD = "SD0_CD",
 #endif
@@ -7538,6 +7544,9 @@ const struct padmux_names padmux_names = {
     .SDIO_MODE_4 = "SDIO_MODE_4",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+    .SDIO_MODE_5 = "SDIO_MODE_5",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
     .SDIO_RST_MODE_1 = "SDIO_RST_MODE_1",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -7569,6 +7578,9 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .SD_MODE = "SD_MODE",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    .SD_MODE_1 = "SD_MODE_1",
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
     .SD_PWR_EN = "SD_PWR_EN",
@@ -7992,6 +8004,9 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .SPI0_MODE_4 = "SPI0_MODE_4",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    .SPI0_MODE_5 = "SPI0_MODE_5",
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
     .SPI0_PC = "SPI0_PC",
@@ -8570,6 +8585,12 @@ const struct padmux_names padmux_names = {
     .SR01_MIPI_MODE = "SR01_MIPI_MODE",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+    .SR01_MIPI_MODE_1 = "SR01_MIPI_MODE_1",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    .SR01_PDN_MODE_1 = "SR01_PDN_MODE_1",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
     .SR01_RST_MODE_1 = "SR01_RST_MODE_1",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -8601,6 +8622,9 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .SR0_MIPI_MODE_4 = "SR0_MIPI_MODE_4",
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    .SR0_MIPI_MODE_5 = "SR0_MIPI_MODE_5",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .SR0_MODE_1 = "SR0_MODE_1",
