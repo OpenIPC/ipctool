@@ -6,6 +6,7 @@
 
 #define CMD_PATH "/proc/cmdline"
 #define TEMP_PATH "/sys/class/mstar/msys/TEMP_R"
+#define SGS_TEMP_PATH "/sys/class/thermal/thermal_zone0/temp"
 
 #define BROM_ADDR1 0x3FE0
 #define BROM_ADDR2 0x7FE0
@@ -28,7 +29,7 @@
 #define PIONEER3   0xF5 // Ikayaki
 #define INFINITY6C 0xF9 // Maruko
 #define INFINITY6F 0xFB // Souffle
-#define IFLIEGEN   0x1F0 // Ifliegen: reads 0xF0, as Infinity2M
+#define IFLIEGEN   0xAC // Ifliegen
 
 /* Infinity2M packages by their bond strap (its low byte, as the IPL reads
  * it). 0x1F also has a DDR setting in both IPLs, but no part is known by it. */

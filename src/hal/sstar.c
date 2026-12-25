@@ -124,7 +124,7 @@ bool sstar_detect_cpu(char *chip_name) {
 bool sgs_detect_cpu(char *chip_name) {
     uint32_t val = 0;
 
-    if (!mem_reg(SSTAR_ADDR, &val, OP_READ) || (val & 0xFF) != 0xF0)
+    if (!mem_reg(SSTAR_ADDR, &val, OP_READ) || (val & 0xFF) != IFLIEGEN)
         return false;
     chip_generation = IFLIEGEN;
     strcpy(chip_name, "SSC38X");
@@ -195,6 +195,15 @@ static float sstar_get_temp() {
     return strtof(buf, NULL);
 }
 
+static float sgs_get_temp() {
+    char buf[16];
+
+    if (!line_from_file(SGS_TEMP_PATH, "(.+)", buf, sizeof(buf)))
+        return 0;
+
+    return strtof(buf, NULL) / 1000;
+}
+
 static unsigned long sstar_media_mem() {
     char buf[256];
 
@@ -241,6 +250,8 @@ void sstar_setup_hal() {
                              : sstar_possible_i2c_addrs;
     if (!access(TEMP_PATH, R_OK)) {
         hal_temperature = sstar_get_temp;
+    } else if (chip_generation == IFLIEGEN && !access(SGS_TEMP_PATH, R_OK)) {
+        hal_temperature = sgs_get_temp;
     }
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = sstar_totalmem;
