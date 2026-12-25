@@ -735,6 +735,9 @@ static int detect_smartsens_sensor(sensor_ctx_t *ctx, int fd,
     case 0xce50:
         strcpy(ctx->sensor_id, "SC5336");
         return true;
+    case 0xce78:
+        strcpy(ctx->sensor_id, "SC535HAI");
+        return true;
     case 0x8e39:
         strcpy(ctx->sensor_id, "SC530AI");
         return true;
@@ -1027,6 +1030,13 @@ static int detect_galaxycore_sensor(sensor_ctx_t *ctx, int fd,
     int prod_lsb = i2c_read_register(fd, i2c_addr, 0x3f1, 2, 1);
     if (prod_msb == -1 || prod_lsb == -1)
         return false;
+
+    if (prod_msb == 0x86 && i2c_addr == 0x62 &&
+        i2c_read_register(fd, i2c_addr, 0x3f2, 2, 1) == 0x23) {
+        strcpy(ctx->sensor_id, "GC8613");
+        ctx->reg_width = 2;
+        return true;
+    }
 
     int wide = prod_msb << 8 | prod_lsb;
     switch (wide) {

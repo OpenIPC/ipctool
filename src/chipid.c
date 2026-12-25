@@ -64,6 +64,7 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_SSTAR
     {"SStar", sstar_detect_cpu, VENDOR_SSTAR, sstar_setup_hal},
     {"MStar", mstar_detect_cpu, NULL, sstar_setup_hal},
+    {"SGS", sgs_detect_cpu, VENDOR_SSTAR, sstar_setup_hal},
 #endif
 #ifdef IPCHW_VENDOR_NOVATEK
     {"Novatek", novatek_detect_cpu, VENDOR_NOVATEK, novatek_setup_hal},
@@ -330,6 +331,8 @@ const char *getchipfamily() {
 #ifdef IPCHW_VENDOR_SSTAR
     case INFINITY6C:
         return "infinity6c";
+    case IFLIEGEN:
+        return "ifliegen";
 #endif
 #ifdef IPCHW_VENDOR_SSTAR
     case INFINITY6E:

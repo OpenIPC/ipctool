@@ -28,6 +28,7 @@
 #define PIONEER3   0xF5 // Ikayaki
 #define INFINITY6C 0xF9 // Maruko
 #define INFINITY6F 0xFB // Souffle
+#define IFLIEGEN   0x1F0 // Ifliegen: reads 0xF0, as Infinity2M
 
 /* Infinity2M packages by their bond strap (its low byte, as the IPL reads
  * it). 0x1F also has a DDR setting in both IPLs, but no part is known by it. */
@@ -37,6 +38,7 @@
 
 bool mstar_detect_cpu(char *chip_name);
 bool sstar_detect_cpu(char *chip_name);
+bool sgs_detect_cpu(char *chip_name);
 void sstar_setup_hal();
 bool sstar_get_die_id(char *buf, size_t len);
 const char *getchipfamily();

@@ -28,6 +28,19 @@ static sensor_addr_t sstar_possible_i2c_addrs[] = {
     {0, NULL},
 };
 
+static unsigned char ifliegen_gc_addrs[] = {0x42, 0x52, 0x62, 0x6E, 0};
+
+static sensor_addr_t ifliegen_possible_i2c_addrs[] = {
+    {SENSOR_SONY, sony_addrs},
+    {SENSOR_SMARTSENS, ssens_addrs},
+    {SENSOR_OMNIVISION, omni_addrs},
+    {SENSOR_GALAXYCORE, ifliegen_gc_addrs},
+    {SENSOR_SUPERPIX, superpix_addrs},
+    {SENSOR_ONSEMI, onsemi_addrs},
+    {SENSOR_SOI, soi_addrs},
+    {0, NULL},
+};
+
 bool mstar_detect_cpu(char *chip_name) {
     uint32_t val = 0;
 
@@ -108,10 +121,21 @@ bool sstar_detect_cpu(char *chip_name) {
     return false;
 }
 
+bool sgs_detect_cpu(char *chip_name) {
+    uint32_t val = 0;
+
+    if (!mem_reg(SSTAR_ADDR, &val, OP_READ) || (val & 0xFF) != 0xF0)
+        return false;
+    chip_generation = IFLIEGEN;
+    strcpy(chip_name, "SSC38X");
+    return true;
+}
+
 bool sstar_get_die_id(char *buf, size_t len) {
     uint32_t base = 0, val = 0;
 
-    if (!chip_generation || chip_generation == INFINITY6C) {
+    if (!chip_generation || chip_generation == INFINITY6C ||
+        chip_generation == IFLIEGEN) {
         return false;
     }
 
@@ -212,7 +236,9 @@ void sstar_setup_hal() {
      * prints, since the two are finally the same number. */
     i2c_adapter_nr = 1;
     open_i2c_sensor_fd = sstar_open_sensor_fd;
-    possible_i2c_addrs = sstar_possible_i2c_addrs;
+    possible_i2c_addrs = chip_generation == IFLIEGEN
+                             ? ifliegen_possible_i2c_addrs
+                             : sstar_possible_i2c_addrs;
     if (!access(TEMP_PATH, R_OK)) {
         hal_temperature = sstar_get_temp;
     }

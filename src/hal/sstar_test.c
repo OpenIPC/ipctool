@@ -104,6 +104,19 @@ int main(void) {
     CHECK(detects(INFINITY6C, "SSC37X"));
     CHECK(detects(INFINITY6F, "SSC37X"));
 
+    /* Ifliegen's register reads as Infinity2M's; its kernel says "SGS". */
+    {
+        char name[128] = "unknown";
+        generation_reg = 0xF0;
+        chip_generation = 0;
+        CHECK(sgs_detect_cpu(name) && !strcmp(name, "SSC38X"));
+        CHECK(chip_generation == IFLIEGEN);
+        generation_reg = INFINITY6C;
+        CHECK(!sgs_detect_cpu(name));
+        generation_reg = 0xF0;
+        CHECK(detects(INFINITY2M, "SSD20X"));
+    }
+
     /* A generation with no case is still SigmaStar's, just unnamed. */
     CHECK(detects(PIONEER3, "unknown"));
 
