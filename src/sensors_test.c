@@ -971,6 +971,9 @@ static int ports_read(int fd, unsigned char addr, uint32_t reg,
     return mock_read(fd, addr, reg, reg_width, data_width);
 }
 
+static bool port_clock;
+static bool port_clock_on(void) { return port_clock; }
+
 static void check_sensor_ports(void) {
     static unsigned char addrs[] = {0x60, 0};
     static sensor_addr_t table[] = {{SENSOR_OMNIVISION, addrs}, {0, NULL}};
@@ -1053,6 +1056,23 @@ static void check_sensor_ports(void) {
     CHECK(ipchw_sensor_probe(1, &s) == 0);
     /* and an ordinary probe afterwards is held to no port */
     CHECK(!port_addr.only && !port_addr.skip);
+
+    /* A port with its own addresses, not probed without its clock. */
+    static sensor_addr_t plain[] = {{SENSOR_SMARTSENS, addrs}, {0, NULL}};
+    static const sensor_port_addr_t own_addrs[] = {
+        {.skip = 0x64},
+        {.only = 0x64, .addrs = ssens, .clock_on = port_clock_on}};
+    hal_sensor_port_addrs = own_addrs;
+    possible_i2c_addrs = plain;
+    mock_addr = 0x64;
+    port_clock = false;
+    CHECK(ipchw_sensor_probe(1, &s) == 0);
+    port_clock = true;
+    CHECK(ipchw_sensor_probe(1, &s) == 1);
+    CHECK(!strcmp(s.model, "sc2336"));
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(!port_addr.addrs && !port_addr.clock_on);
+    mock_addr = 0x60;
     hal_sensor_port_addrs = NULL;
 
     hal_sensor_buses = NULL;
