@@ -183,7 +183,7 @@ static float sstar_get_temp() {
 static unsigned long sstar_media_mem() {
     char buf[256];
 
-    if (!line_from_file(CMD_PATH, "mma_heap=.+sz=(\\w+)",
+    if (!line_from_file(CMD_PATH, "mma_heap=[^ ]+sz=(\\w+)",
                 buf, sizeof(buf))) {
         return 0;
     }
