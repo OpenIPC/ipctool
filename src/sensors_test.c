@@ -345,6 +345,15 @@ static void check_sony(void) {
     mock_set(0x3057, 2, 1, 0x06); /* IMX347 fallback */
     CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
     CHECK(!strcmp(ctx.sensor_id, "IMX585"));
+    mock_clear();
+    mock_set(0x5a1d, 2, 1, 0x59);
+    mock_set(0x5a1e, 2, 1, 0x01);
+    mock_set(0x316a, 2, 1, 0x00);
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr)); /* unreadable 0x31dc */
+    mock_set(0x30a4, 2, 1, 0xa0);
+    mock_set(0x3c44, 2, 1, 0x06);
+    CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+    CHECK(!strcmp(ctx.sensor_id, "IMX664"));
     mock_addr = 0x60;
 
     /* #157: 0x3057 is host-writable, so an IMX335 that has been through a WDR

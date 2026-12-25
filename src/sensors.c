@@ -296,7 +296,8 @@ static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
     }
 
     int r31DC = READ(0x1DC);
-    if (r31DC != 0xFF) {
+    // Masking -1 would match IMX327.
+    if (r31DC >= 0 && r31DC != 0xFF) {
         switch (r31DC & 6) {
         case 4:
             sprintf(ctx->sensor_id, "IMX307");
