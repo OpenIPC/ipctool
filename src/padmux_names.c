@@ -148,6 +148,18 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A)
     .BOOTROM_SEL = "BOOTROM_SEL",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .BOOT_PARA_SEL0 = "BOOT_PARA_SEL0",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .BOOT_PARA_SEL1 = "BOOT_PARA_SEL1",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .BOOT_PARA_SEL2 = "BOOT_PARA_SEL2",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .BOOT_PARA_SEL3 = "BOOT_PARA_SEL3",
+#endif
 #if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A)
     .BOOT_SEL = "BOOT_SEL",
 #endif
@@ -1225,19 +1237,40 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_SSTAR)
     .EMMC1_4B_MODE_2 = "EMMC1_4B_MODE_2",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_CLK = "EMMC1_CLK",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_CMD = "EMMC1_CMD",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_DATA0 = "EMMC1_DATA0",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_DATA1 = "EMMC1_DATA1",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_DATA2 = "EMMC1_DATA2",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_DATA3 = "EMMC1_DATA3",
+#endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .EMMC1_RST_MODE_1 = "EMMC1_RST_MODE_1",
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .EMMC1_RST_MODE_2 = "EMMC1_RST_MODE_2",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .EMMC1_RST_N = "EMMC1_RST_N",
+#endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .EMMC_4B_MODE_1 = "EMMC_4B_MODE_1",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EMMC_CLK = "EMMC_CLK",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EMMC_CMD = "EMMC_CMD",
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
@@ -1264,31 +1297,31 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_AXERA)
     .EMMC_DAT7 = "EMMC_DAT7",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA0 = "EMMC_DATA0",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA1 = "EMMC_DATA1",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA2 = "EMMC_DATA2",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA3 = "EMMC_DATA3",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA4 = "EMMC_DATA4",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA5 = "EMMC_DATA5",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA6 = "EMMC_DATA6",
 #endif
-#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .EMMC_DATA7 = "EMMC_DATA7",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .EMMC_DS = "EMMC_DS",
 #endif
 #if defined(IPCHW_PADMUX_ANYKA)
@@ -1318,7 +1351,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536C)
     .EPHY1_RSTN = "EPHY1_RSTN",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EPHY_CLK = "EPHY_CLK",
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
@@ -1333,7 +1366,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V2)
     .EPHY_RST = "EPHY_RST",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .EPHY_RSTN = "EPHY_RSTN",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
@@ -1402,7 +1435,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V5)
     .FAST_BOOT_MODE = "FAST_BOOT_MODE",
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .FLASH_TRIG = "FLASH_TRIG",
 #endif
 #if defined(IPCHW_PADMUX_V4)
@@ -1513,10 +1546,10 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO0_3 = "GPIO0_3",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO0_4 = "GPIO0_4",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO0_5 = "GPIO0_5",
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -1642,100 +1675,100 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_ANYKA)
     .GPIO104 = "GPIO104",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_0 = "GPIO10_0",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_1 = "GPIO10_1",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_2 = "GPIO10_2",
 #endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_3 = "GPIO10_3",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_4 = "GPIO10_4",
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_5 = "GPIO10_5",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_6 = "GPIO10_6",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO10_7 = "GPIO10_7",
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     .GPIO11 = "GPIO11",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_0 = "GPIO11_0",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_1 = "GPIO11_1",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_2 = "GPIO11_2",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_3 = "GPIO11_3",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_4 = "GPIO11_4",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_5 = "GPIO11_5",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_6 = "GPIO11_6",
 #endif
-#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO11_7 = "GPIO11_7",
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     .GPIO12 = "GPIO12",
 #endif
-#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_0 = "GPIO12_0",
 #endif
-#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_1 = "GPIO12_1",
 #endif
-#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_2 = "GPIO12_2",
 #endif
-#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_3 = "GPIO12_3",
 #endif
-#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_4 = "GPIO12_4",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_5 = "GPIO12_5",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_6 = "GPIO12_6",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .GPIO12_7 = "GPIO12_7",
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     .GPIO13 = "GPIO13",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     .GPIO13_0 = "GPIO13_0",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     .GPIO13_1 = "GPIO13_1",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     .GPIO13_2 = "GPIO13_2",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     .GPIO13_3 = "GPIO13_3",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
     .GPIO13_4 = "GPIO13_4",
 #endif
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V5)
@@ -1825,7 +1858,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO1_5 = "GPIO1_5",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO1_6 = "GPIO1_6",
 #endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -2107,16 +2140,16 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
     .GPIO39 = "GPIO39",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO3_0 = "GPIO3_0",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO3_1 = "GPIO3_1",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO3_2 = "GPIO3_2",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO3_3 = "GPIO3_3",
 #endif
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
@@ -2185,16 +2218,16 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO4_3 = "GPIO4_3",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO4_4 = "GPIO4_4",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO4_5 = "GPIO4_5",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO4_6 = "GPIO4_6",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO4_7 = "GPIO4_7",
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
@@ -2395,28 +2428,28 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_ANYKA)
     .GPIO89 = "GPIO89",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_0 = "GPIO8_0",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_1 = "GPIO8_1",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_2 = "GPIO8_2",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_3 = "GPIO8_3",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_4 = "GPIO8_4",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_5 = "GPIO8_5",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_6 = "GPIO8_6",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO8_7 = "GPIO8_7",
 #endif
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_FH)
@@ -2455,7 +2488,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO9_6 = "GPIO9_6",
 #endif
-#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .GPIO9_7 = "GPIO9_7",
 #endif
 #if defined(IPCHW_PADMUX_V4A)
@@ -3196,10 +3229,10 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .LSADC_CH1 = "LSADC_CH1",
 #endif
-#if defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .LSADC_CH2 = "LSADC_CH2",
 #endif
-#if defined(IPCHW_PADMUX_V4)
+#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .LSADC_CH3 = "LSADC_CH3",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
@@ -5842,6 +5875,9 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_SSTAR)
     .PM_VID_MODE_3 = "PM_VID_MODE_3",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .POR_ENABLE = "POR_ENABLE",
+#endif
 #if defined(IPCHW_PADMUX_V4)
     .POR_SEL = "POR_SEL",
 #endif
@@ -6017,19 +6053,46 @@ const struct padmux_names padmux_names = {
     .PWM1_OUT0 = "PWM1_OUT0",
 #endif
 #if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT0_0_N = "PWM1_OUT0_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT0_0_P = "PWM1_OUT0_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
     .PWM1_OUT1 = "PWM1_OUT1",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT1_0_P = "PWM1_OUT1_0_P",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .PWM1_OUT2 = "PWM1_OUT2",
 #endif
 #if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT2_0_P = "PWM1_OUT2_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
     .PWM1_OUT3 = "PWM1_OUT3",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT3_0_N = "PWM1_OUT3_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT3_0_P = "PWM1_OUT3_0_P",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .PWM1_OUT4 = "PWM1_OUT4",
 #endif
 #if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT4_0_P = "PWM1_OUT4_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
     .PWM1_OUT5 = "PWM1_OUT5",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT5_0_N = "PWM1_OUT5_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM1_OUT5_0_P = "PWM1_OUT5_0_P",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .PWM1_OUT6 = "PWM1_OUT6",
@@ -6078,6 +6141,21 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     .PWM2_MODE_6 = "PWM2_MODE_6",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM2_OUT0_0_P = "PWM2_OUT0_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM2_OUT1_0_P = "PWM2_OUT1_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM2_OUT2_0_P = "PWM2_OUT2_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM2_OUT3_0_P = "PWM2_OUT3_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM2_OUT4_0_P = "PWM2_OUT4_0_P",
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
     .PWM2_PC = "PWM2_PC",
@@ -6388,8 +6466,50 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1)
     .PWM_OUT0 = "PWM_OUT0",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT0_0_N = "PWM_OUT0_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT0_0_P = "PWM_OUT0_0_P",
+#endif
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_V1)
     .PWM_OUT1 = "PWM_OUT1",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT1_0_P = "PWM_OUT1_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT2_0_P = "PWM_OUT2_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT3_0_N = "PWM_OUT3_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT3_0_P = "PWM_OUT3_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT3_1_N = "PWM_OUT3_1_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT3_1_P = "PWM_OUT3_1_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT3_2_N = "PWM_OUT3_2_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT3_2_P = "PWM_OUT3_2_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT4_0_N = "PWM_OUT4_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT4_0_P = "PWM_OUT4_0_P",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT5_0_N = "PWM_OUT5_0_N",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWM_OUT5_0_P = "PWM_OUT5_0_P",
 #endif
 #if defined(IPCHW_PADMUX_3536D)
     .PWM_SVB_CORE = "PWM_SVB_CORE",
@@ -6397,35 +6517,41 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536D)
     .PWM_SVB_CPU = "PWM_SVB_CPU",
 #endif
-#if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .PWR_BUTTON = "PWR_BUTTON",
 #endif
-#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .PWR_EN = "PWR_EN",
 #endif
 #if defined(IPCHW_PADMUX_V3)
     .PWR_EN_OUT = "PWR_EN_OUT",
 #endif
-#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .PWR_RSTN = "PWR_RSTN",
 #endif
 #if defined(IPCHW_PADMUX_V4)
     .PWR_SEQ = "PWR_SEQ",
 #endif
-#if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .PWR_SEQ0 = "PWR_SEQ0",
 #endif
-#if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .PWR_SEQ1 = "PWR_SEQ1",
 #endif
 #if defined(IPCHW_PADMUX_V3)
     .PWR_SEQ2 = "PWR_SEQ2",
 #endif
-#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .PWR_STARTUP = "PWR_STARTUP",
 #endif
 #if defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
     .PWR_WAKEUP = "PWR_WAKEUP",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWR_WAKEUP0 = "PWR_WAKEUP0",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .PWR_WAKEUP1 = "PWR_WAKEUP1",
 #endif
 #if defined(IPCHW_VENDOR_INGENIC) && !defined(STANDALONE_LIBRARY)
     .PZGID2LD = "PZGID2LD",
@@ -6745,22 +6871,25 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_AXERA)
     .RGMII_MDIO_M = "RGMII_MDIO_M",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .RGMII_RXCK = "RGMII_RXCK",
+#endif
 #if defined(IPCHW_PADMUX_AXERA)
     .RGMII_RXCLK = "RGMII_RXCLK",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_RXD0 = "RGMII_RXD0",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_RXD1 = "RGMII_RXD1",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_RXD2 = "RGMII_RXD2",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_RXD3 = "RGMII_RXD3",
 #endif
-#if defined(IPCHW_PADMUX_AXERA)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V5)
     .RGMII_RXDV = "RGMII_RXDV",
 #endif
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
@@ -6769,22 +6898,25 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
     .RGMII_RX_DV = "RGMII_RX_DV",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .RGMII_TXCKOUT = "RGMII_TXCKOUT",
+#endif
 #if defined(IPCHW_PADMUX_AXERA)
     .RGMII_TXCLK = "RGMII_TXCLK",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_TXD0 = "RGMII_TXD0",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_TXD1 = "RGMII_TXD1",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_TXD2 = "RGMII_TXD2",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V5)
     .RGMII_TXD3 = "RGMII_TXD3",
 #endif
-#if defined(IPCHW_PADMUX_AXERA)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V5)
     .RGMII_TXEN = "RGMII_TXEN",
 #endif
 #if defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A)
@@ -6814,7 +6946,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536C)
     .RMII1_CLK = "RMII1_CLK",
 #endif
-#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_3536D) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .RMII_CLK = "RMII_CLK",
 #endif
 #if defined(IPCHW_PADMUX_V2A)
@@ -6852,6 +6984,9 @@ const struct padmux_names padmux_names = {
 #endif
 #if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V4A)
     .RMII_TX_EN = "RMII_TX_EN",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .RSTN = "RSTN",
 #endif
 #if defined(IPCHW_PADMUX_V4)
     .RST_N = "RST_N",
@@ -7144,37 +7279,37 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CARD_POWER_EN_N = "SDIO0_CARD_POWER_EN_N",
 #endif
-#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CCLK_OUT = "SDIO0_CCLK_OUT",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .SDIO0_CCLK_OUT__EMMC_CLK_OUT = "SDIO0_CCLK_OUT/EMMC_CLK_OUT",
 #endif
-#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CCMD = "SDIO0_CCMD",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .SDIO0_CCMD__EMMC_CMD = "SDIO0_CCMD/EMMC_CMD",
 #endif
-#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA0 = "SDIO0_CDATA0",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA0__EMMC_DATA0 = "SDIO0_CDATA0/EMMC_DATA0",
 #endif
-#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA1 = "SDIO0_CDATA1",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA1__EMMC_DATA1 = "SDIO0_CDATA1/EMMC_DATA1",
 #endif
-#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA2 = "SDIO0_CDATA2",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA2__EMMC_DATA2 = "SDIO0_CDATA2/EMMC_DATA2",
 #endif
-#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SDIO0_CDATA3 = "SDIO0_CDATA3",
 #endif
 #if defined(IPCHW_PADMUX_V5)
@@ -7480,14 +7615,23 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V5)
     .SENSOR2_CLK = "SENSOR2_CLK",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .SENSOR2_HS = "SENSOR2_HS",
+#endif
 #if defined(IPCHW_PADMUX_NOVATEK)
     .SENSOR2_LVDS_VDHD = "SENSOR2_LVDS_VDHD",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
     .SENSOR2_MCLK_2ND = "SENSOR2_MCLK_2ND",
 #endif
+#if defined(IPCHW_PADMUX_V5)
+    .SENSOR2_RSTN = "SENSOR2_RSTN",
+#endif
 #if defined(IPCHW_PADMUX_NOVATEK)
     .SENSOR2_SN3_MCLK = "SENSOR2_SN3_MCLK",
+#endif
+#if defined(IPCHW_PADMUX_V5)
+    .SENSOR2_VS = "SENSOR2_VS",
 #endif
 #if defined(IPCHW_PADMUX_V5)
     .SENSOR3_CLK = "SENSOR3_CLK",
@@ -7732,7 +7876,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_3536C) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SFC_WP_IO2 = "SFC_WP_IO2",
 #endif
-#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V2) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SHUTTER_TRIG = "SHUTTER_TRIG",
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
@@ -8680,7 +8824,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V5)
     .SVB_PWM2 = "SVB_PWM2",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_V1) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .SYS_RSTN_OUT = "SYS_RSTN_OUT",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
@@ -9163,7 +9307,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC)
     .UART2_CTS = "UART2_CTS",
 #endif
-#if defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .UART2_CTSN = "UART2_CTSN",
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
@@ -9190,7 +9334,7 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_ANYKA) || defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC)
     .UART2_RTS = "UART2_RTS",
 #endif
-#if defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .UART2_RTSN = "UART2_RTSN",
 #endif
 #if defined(IPCHW_PADMUX_FH)
@@ -9274,10 +9418,10 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_V4A)
     .UART3_RTSN = "UART3_RTSN",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .UART3_RXD = "UART3_RXD",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V2A) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .UART3_TXD = "UART3_TXD",
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
@@ -9286,10 +9430,10 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_AXERA)
     .UART4_RTS = "UART4_RTS",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .UART4_RXD = "UART4_RXD",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V3A) || defined(IPCHW_PADMUX_V4A) || defined(IPCHW_PADMUX_V5)
     .UART4_TXD = "UART4_TXD",
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
@@ -9298,10 +9442,10 @@ const struct padmux_names padmux_names = {
 #if defined(IPCHW_PADMUX_AXERA)
     .UART5_RTS = "UART5_RTS",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V5)
     .UART5_RXD = "UART5_RXD",
 #endif
-#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC)
+#if defined(IPCHW_PADMUX_AXERA) || defined(IPCHW_PADMUX_INGENIC) || defined(IPCHW_PADMUX_V5)
     .UART5_TXD = "UART5_TXD",
 #endif
 #if defined(IPCHW_PADMUX_NOVATEK)
