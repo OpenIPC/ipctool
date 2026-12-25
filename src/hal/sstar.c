@@ -56,6 +56,9 @@ bool sstar_detect_cpu(char *chip_name) {
         chip_generation = val;
 
         switch (val) {
+        case IFADO:
+            strcpy(chip_name, "SSC37X");
+            break;
         case INFINITY2M:
             /* SSD201/SSD202 and the SSR62x NVR parts are one generation;
              * the bond strap tells the package. The IPL reads its low byte
@@ -117,6 +120,8 @@ bool sstar_get_die_id(char *buf, size_t len) {
 
     if (chip_generation == INFINITY6E) {
         base = CHIP_ADDR1;
+    } else if (chip_generation == IFADO) {
+        base = CHIP_ADDR3;
     } else {
         base = CHIP_ADDR2;
     }
@@ -160,10 +165,14 @@ static int sstar_open_sensor_fd(int adapter_nr) {
     return universal_open_sensor_fd(adapter_name);
 }
 
+static const char *sstar_temp_path(void) {
+    return access(TEMP_PATH, R_OK) ? TEMP_PATH_SSTAR : TEMP_PATH;
+}
+
 static float sstar_get_temp() {
     char buf[16];
 
-    if (!line_from_file(TEMP_PATH, "Temperature.(.+)",
+    if (!line_from_file(sstar_temp_path(), "Temperature.(.+)",
                 buf, sizeof(buf))) {
         return 0;
     }
@@ -174,7 +183,7 @@ static float sstar_get_temp() {
 static unsigned long sstar_media_mem() {
     char buf[256];
 
-    if (!line_from_file(CMD_PATH, "mma_heap=.+sz=(\\w+)",
+    if (!line_from_file(CMD_PATH, "mma_heap=[^ ]+sz=(\\w+)",
                 buf, sizeof(buf))) {
         return 0;
     }
@@ -213,7 +222,7 @@ void sstar_setup_hal() {
     i2c_adapter_nr = 1;
     open_i2c_sensor_fd = sstar_open_sensor_fd;
     possible_i2c_addrs = sstar_possible_i2c_addrs;
-    if (!access(TEMP_PATH, R_OK)) {
+    if (!access(sstar_temp_path(), R_OK)) {
         hal_temperature = sstar_get_temp;
     }
 #ifndef STANDALONE_LIBRARY

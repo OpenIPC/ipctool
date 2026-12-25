@@ -554,6 +554,7 @@ same register, mask and value.
 tools/gen_sstar_padmux.py \
     --kernel /path/to/sstar/kernel --kernel /path/to/other/kernel \
     --family infinity6b0 --family infinity6e --family infinity6c \
+    --family ifado \
     > src/hal/sstar_padmux.h
 
 # Ingenic: one --spec per --soc, and each SoC says which KIND of source it

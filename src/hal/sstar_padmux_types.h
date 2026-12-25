@@ -56,6 +56,7 @@ typedef const struct {
      * pad. Not functions this build can name, just reasons not to call a pad
      * free -- see the comment on them in sstar_padmux.h. */
     const sstar_field_t *unnamed_fields;
+    uint16_t above_gpio; /* modes before this one win over the GPIO field */
 } sstar_family_t;
 
 /* The idle value of a field: what the vendor writes to take a claim off a

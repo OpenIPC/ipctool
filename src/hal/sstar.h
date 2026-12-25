@@ -6,11 +6,13 @@
 
 #define CMD_PATH "/proc/cmdline"
 #define TEMP_PATH "/sys/class/mstar/msys/TEMP_R"
+#define TEMP_PATH_SSTAR "/sys/class/sstar/msys/TEMP_R"
 
 #define BROM_ADDR1 0x3FE0
 #define BROM_ADDR2 0x7FE0
 #define CHIP_ADDR1 0x1F203150
 #define CHIP_ADDR2 0x1F004058
+#define CHIP_ADDR3 0x1F0045F4
 #define MSTAR_ADDR 0x1F2025A4
 #define SSTAR_ADDR 0x1F003C00
 /* CHIPTOP's bond strap (bank 0x101E, reg 0x48): the package, from which the
@@ -28,6 +30,7 @@
 #define PIONEER3   0xF5 // Ikayaki
 #define INFINITY6C 0xF9 // Maruko
 #define INFINITY6F 0xFB // Souffle
+#define IFADO      0xFF // Ifado
 
 /* Infinity2M packages by their bond strap (its low byte, as the IPL reads
  * it). 0x1F also has a DDR setting in both IPLs, but no part is known by it. */

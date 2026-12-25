@@ -58,6 +58,7 @@ const padmux_ops_t *padmux_ops(void) {
     case INFINITY6B:
     case INFINITY6C:
     case INFINITY6E:
+    case IFADO:
         return &PADMUX_OPS_SSTAR;
 #endif
 #ifdef IPCHW_PADMUX_INGENIC

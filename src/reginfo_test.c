@@ -745,6 +745,27 @@ static void test_sstar(void) {
     CHECK((r.flags & IPCHW_PADMUX_F_GPIO) != 0);
     CHECK(r.gpio_name && !strcmp(r.gpio_name, "PAD_UART1_RX"));
 
+    puts("SigmaStar: the GPIO field wins over a group's mode");
+    for (int i = 0; i < 2; i++) {
+        as_chip(i ? IFADO : INFINITY6C, "SSC37X");
+        regs_reset();
+        CHECK(ipchw_padmux_set(5, "SDIO_MODE_1") == 0);
+        CHECK(ipchw_padmux_get(5, &r) == 1);
+        CHECK(r.func_name && !strcmp(r.func_name, "SDIO_MODE_1"));
+        fake_write(0x1F207C14, 0x0008, 16);
+        CHECK(ipchw_padmux_get(5, &r) == 1);
+        CHECK((r.flags & IPCHW_PADMUX_F_GPIO) != 0);
+        CHECK(ipchw_padmux_get(4, &r) == 1);
+        CHECK(r.func_name && !strcmp(r.func_name, "SDIO_MODE_1"));
+
+        regs_reset();
+        CHECK(ipchw_padmux_set(10, IPCHW_PADMUX_GPIO) == 0);
+        CHECK(ipchw_padmux_set(10, "EJ_MODE_2") == 0);
+        fake_write(0x1F207C28, 0x0008, 16);
+        CHECK(ipchw_padmux_get(10, &r) == 1);
+        CHECK(r.func_name && !strcmp(r.func_name, "EJ_MODE_2"));
+    }
+
     puts("SigmaStar: a pad the vendor muxes from a bank this table cannot "
          "reach");
     /* Measured on an SSC30KQ. m_stPadMuxTbl gives PAD_ETH_RN..PAD_USB2_DP a
@@ -1454,6 +1475,7 @@ static void test_table_integrity(void) {
         {INFINITY6B, "SSC33X"},
         {INFINITY6E, "SSC33X"},
         {INFINITY6C, "SSC37X"},
+        {IFADO, "SSC37X"},
 #endif
 #ifdef IPCHW_PADMUX_INGENIC
         {T21, "T21N"},
@@ -1551,6 +1573,17 @@ static void test_sstar_gpio_regs(void) {
     CHECK(gpio_windows_in_mapping(0x1F207000, 0x1000, base, len, 1) == 0x1);
     CHECK(gpio_windows_in_mapping(0x1F206000, 0x1000, base, len, 1) == 0x0);
     CHECK(gpio_windows_in_mapping(0x1F208000, 0x1000, base, len, 1) == 0x0);
+
+    as_chip(IFADO, "SSC37X");
+    CHECK(sstar_gpio_num_pads() == 82);
+    CHECK(sstar_gpio_pad_addr(0) == 0x1F207C00);
+    CHECK(sstar_gpio_pad_addr(24) == 0x1F207C64);
+    CHECK(sstar_gpio_pad_addr(77) == 0x1F207D50);
+    CHECK(sstar_gpio_pad_addr(78) == 0x1F002848);
+    CHECK(sstar_gpio_pad_addr(81) == 0x1F002848);
+    CHECK(sstar_gpio_pad_addr(82) == 0);
+    CHECK(sstar_gpio_window(&base, &len));
+    CHECK(base == 0x1F207000 && len == 0xD54);
 
     as_chip(0, "none");
     CHECK(!sstar_gpio_supported());
@@ -2324,7 +2357,7 @@ static void test_sstar_families(void) {
         {INFINITY2M, "infinity2m"}, {INFINITY3, "infinity3"},
         {INFINITY5, "infinity5"},   {INFINITY6, "infinity6"},
         {INFINITY6B, "infinity6b0"}, {INFINITY6C, "infinity6c"},
-        {INFINITY6E, "infinity6e"},
+        {INFINITY6E, "infinity6e"}, {IFADO, "ifado"},
     };
 
     puts("SigmaStar: family names");

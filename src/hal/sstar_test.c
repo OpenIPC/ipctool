@@ -10,6 +10,7 @@
  *
  * sstar.c is included rather than linked, for the same reason novatek_test.c
  * includes novatek.c: the register read is mem_reg(), answered here. */
+#include <regex.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,12 +32,17 @@ static uint32_t generation_reg; /* what SSTAR_ADDR reads */
 static uint32_t bond_reg;       /* what SSTAR_BOND_ADDR reads */
 static bool bond_fails;         /* the strap alone unreadable */
 static bool mmio_fails;         /* /dev/mem withheld */
+static uint32_t die_words[3];
 
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     if (mmio_fails || op != OP_READ)
         return false;
     if (addr == SSTAR_ADDR) {
         *data = generation_reg;
+        return true;
+    }
+    if (addr >= CHIP_ADDR3 && addr <= CHIP_ADDR3 + 8) {
+        *data = die_words[(addr - CHIP_ADDR3) / 4];
         return true;
     }
     if (addr == SSTAR_BOND_ADDR && !bond_fails) {
@@ -46,10 +52,21 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     return false;
 }
 
-/* The rest of sstar.c's externals; nothing below reads a file. */
+/* The rest of sstar.c's externals. The kernel's command line is the only file
+ * read below, matched as tools.c does it. */
+static const char *cmdline;
 bool line_from_file(const char *filename, const char *re, char *buf, size_t n) {
-    (void)filename, (void)re, (void)buf, (void)n;
-    return false;
+    regex_t regex;
+    regmatch_t m[2];
+
+    if (strcmp(filename, CMD_PATH) || regcomp(&regex, re, REG_EXTENDED))
+        return false;
+    bool res = !regexec(&regex, cmdline, 2, m, 0);
+    if (res)
+        snprintf(buf, n, "%.*s", (int)(m[1].rm_eo - m[1].rm_so),
+                 cmdline + m[1].rm_so);
+    regfree(&regex);
+    return res;
 }
 void disable_printk(void) {}
 void restore_printk(void) {}
@@ -79,7 +96,39 @@ static bool i2m_detects(uint32_t bond, const char *want) {
     return ok;
 }
 
+static unsigned long media_kb(const char *args) {
+    cmdline = args;
+    return sstar_media_mem();
+}
+
+static void check_media_mem(void) {
+    /* OpenIPC on Ifado: another sz= comes after the heap's, or before it. */
+    CHECK(media_kb("console=ttyS0,115200 LX_MEM=0x4000000 "
+                   "mma_heap=mma_heap_name0,miu=0,sz=0x2000000 "
+                   "mma_memblock_remove=1 cma=2M "
+                   "mmap_reserved=bootcount,miu=0,sz=0xa000,"
+                   "max_start_off=0x3ff6000,max_end_off=0x4000000") == 32768);
+    CHECK(media_kb("console=ttyS0,115200 LX_MEM=0x4000000 "
+                   "mmap_reserved=bootcount,miu=0,sz=0xa000,"
+                   "max_start_off=0x3ff6000,max_end_off=0x4000000 "
+                   "mma_heap=mma_heap_name0,miu=0,sz=0x2000000 "
+                   "mma_memblock_remove=1 cma=2M") == 32768);
+    /* A vendor's. */
+    CHECK(media_kb("console=ttyS0,115200 root=/dev/mtdblock3 "
+                   "LX_MEM=0x4000000 "
+                   "mma_heap=mma_heap_name0,miu=0,sz=0x1600000 "
+                   "mma_memblock_remove=1 cma=2M "
+                   "mtdparts=nor0:256K(boot),-(rest)") == 22528);
+    /* No heap: another argument's sz= is not one. */
+    CHECK(media_kb("LX_MEM=0x4000000 "
+                   "mmap_reserved=bootcount,miu=0,sz=0xa000") == 0);
+    CHECK(media_kb("mma_heap=mma_heap_name0,miu=0 "
+                   "mmap_reserved=bootcount,miu=0,sz=0xa000") == 0);
+}
+
 int main(void) {
+    check_media_mem();
+
     /* The packages the IPLs name a DDR setting for, by the low byte the
      * IPL reads; the rest of the register is ignored, as there. */
     CHECK(i2m_detects(0x1B, "SSR621Q"));
@@ -103,6 +152,18 @@ int main(void) {
     CHECK(detects(MERCURY6, "SSC35X"));
     CHECK(detects(INFINITY6C, "SSC37X"));
     CHECK(detects(INFINITY6F, "SSC37X"));
+    CHECK(detects(IFADO, "SSC37X"));
+    CHECK(detects(0xFFFF, "unknown"));
+    CHECK(detects(0xFFFFFFFF, "unknown"));
+
+    die_words[0] = 0x7D7D;
+    die_words[1] = 0x7E7E;
+    die_words[2] = 0x0F7F;
+    char die[32];
+    chip_generation = IFADO;
+    CHECK(sstar_get_die_id(die, sizeof(die)) && !strcmp(die, "0F7F7E7E7D7D"));
+    chip_generation = INFINITY6C;
+    CHECK(!sstar_get_die_id(die, sizeof(die)));
 
     /* A generation with no case is still SigmaStar's, just unnamed. */
     CHECK(detects(PIONEER3, "unknown"));
