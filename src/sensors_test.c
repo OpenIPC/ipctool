@@ -824,6 +824,12 @@ static int sweep_reads[5];
 static int sweep_err[5];   /* errno of every read there, 0: an IMX415 answers */
 static int sweep_flaky;    /* bus 2: a NACK between two timeouts, repeating */
 static int sweep_anonymous;
+static long long sweep_now;
+static int sweep_took[5];  /* ms every read there takes */
+
+static long long sweep_clock_mock(void) {
+    return sweep_now;
+}
 
 static int sweep_open(int nr) {
     int fd = universal_open_sensor_fd("/dev/null");
@@ -844,6 +850,7 @@ static int sweep_bus_read_mock(int fd, unsigned char addr, uint32_t reg,
     int bus = sweep_fd_bus[fd];
     int n = sweep_reads[bus]++;
 
+    sweep_now += sweep_took[bus];
     errno = sweep_err[bus];
     if (bus == 2 && sweep_flaky)
         errno = n % 2 ? EREMOTEIO : ETIMEDOUT;
@@ -873,6 +880,7 @@ static void check_bus_sweep(void) {
     i2c_read_register = sweep_bus_read_mock;
     i2c_change_addr = mock_change_addr;
     i2c_fd_adapter = sweep_adapter;
+    sweep_clock_ms = sweep_clock_mock;
     possible_i2c_addrs = table;
 
     /* Nothing anywhere, every bus says so at once: all probed alike, and bus 0
@@ -907,6 +915,29 @@ static void check_bus_sweep(void) {
     CHECK(sweep_reads[2] == full);
     sweep_flaky = 0;
 
+    /* SigmaStar: EPERM for a NACK and for a timeout, 10 s apart. */
+    sweep_err[1] = sweep_err[2] = EPERM;
+    sweep_took[1] = 1;
+    sweep_took[2] = 10240;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[1] == full);
+    CHECK(sweep_reads[2] == 1);
+    CHECK(sweep_reads[3] == SWEEP_BUS_TIMEOUTS && sweep_reads[4] == full);
+
+    /* A slow NACK, 20 ms of bus recovery before it, is still a NACK. */
+    sweep_took[2] = 21;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[2] == full);
+
+    /* A slow bus that answers is not left. */
+    sweep_took[2] = 600;
+    sweep_err[2] = 0;
+    CHECK(sweep_run(&ctx));
+    CHECK(!strcmp(ctx.sensor_id, "IMX415") && i2c_adapter_nr == 2);
+    i2c_adapter_nr = 0;
+    memset(sweep_took, 0, sizeof(sweep_took));
+    sweep_err[1] = sweep_err[2] = EREMOTEIO;
+
     /* The bus the HAL nominated is probed in full whatever it does. */
     sweep_err[0] = ETIMEDOUT;
     CHECK(!sweep_run(&ctx));
@@ -936,6 +967,7 @@ static void check_bus_sweep(void) {
 
     i2c_adapter_nr = 0;
     i2c_fd_adapter = i2c_adapter_of_fd;
+    sweep_clock_ms = monotonic_ms;
     possible_i2c_addrs = NULL;
     i2c_read_register = mock_read;
 }
