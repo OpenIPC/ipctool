@@ -2803,254 +2803,337 @@ static const muxctrl_reg_t *CV610regs[] = {
 /*
  * Hi3519DV500 / Hi3516DV500 (V5, aarch64) pinmux. Three IOCFG controllers:
  *   IOCFG0 0x10260000, IOCFG2 0x179F0000, IOCFG3 0x0EFF0000.
- * Function lists are derived from the vendor SDK pin_mux.c (every function the
- * SDK configures across its modes, indexed by the mux value); mux values the
- * SDK never selects are left "reserved".
+ * All 131 registers of Hi3519DV500_PINOUT_CN.xlsx. Hi3516DV500 has the same
+ * selectors; it spells the MIPI_RX0 lanes MIPI_RX and has no MIPI_RX1.
  */
-MUXCTRL(DV500_io0_cfg_reg0, 0x10260000, PMX_GPIO2_0, PMX_reserved, PMX_reserved,
-        PMX_SPI2_CSN, PMX_I2S0_WS, PMX_I2C1_SDA);
-MUXCTRL(DV500_io0_cfg_reg1, 0x10260004, PMX_GPIO2_1, PMX_reserved, PMX_reserved,
-        PMX_SPI2_SCLK, PMX_I2S0_MCLK, PMX_I2C1_SCL);
-MUXCTRL(DV500_io0_cfg_reg2, 0x10260008, PMX_GPIO2_2, PMX_reserved, PMX_reserved,
-        PMX_SPI2_SDI, PMX_I2S0_SD_TX, PMX_I2C2_SDA);
-MUXCTRL(DV500_io0_cfg_reg3, 0x1026000C, PMX_GPIO2_3, PMX_reserved, PMX_reserved,
-        PMX_SPI2_SDO, PMX_I2S0_BCLK, PMX_I2C2_SCL);
-MUXCTRL(DV500_io0_cfg_reg4, 0x10260010, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA15);
-MUXCTRL(DV500_io0_cfg_reg5, 0x10260014, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA16);
-MUXCTRL(DV500_io0_cfg_reg7, 0x1026001C, PMX_GPIO2_6, PMX_MDCK, PMX_reserved,
-        PMX_reserved, PMX_RGB_DATA17);
-MUXCTRL(DV500_io0_cfg_reg8, 0x10260020, PMX_GPIO2_7, PMX_MDIO, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg0, 0x10260000, PMX_GPIO2_0, PMX_UART2_RXD,
+        PMX_reserved, PMX_SPI2_CSN, PMX_I2S0_WS, PMX_I2C1_SDA);
+MUXCTRL(DV500_io0_cfg_reg1, 0x10260004, PMX_GPIO2_1, PMX_UART2_TXD,
+        PMX_reserved, PMX_SPI2_SCLK, PMX_I2S0_MCLK, PMX_I2C1_SCL);
+MUXCTRL(DV500_io0_cfg_reg2, 0x10260008, PMX_GPIO2_2, PMX_UART2_RTSN,
+        PMX_UART4_RXD, PMX_SPI2_SDI, PMX_I2S0_SD_TX, PMX_I2C2_SDA);
+MUXCTRL(DV500_io0_cfg_reg3, 0x1026000C, PMX_GPIO2_3, PMX_UART2_CTSN,
+        PMX_UART4_TXD, PMX_SPI2_SDO, PMX_I2S0_BCLK, PMX_I2C2_SCL);
+MUXCTRL(DV500_io0_cfg_reg4, 0x10260010, PMX_GPIO2_4, PMX_EPHY_CLK,
+        PMX_BOOT_PARA_SEL1, PMX_reserved, PMX_RGB_DATA15);
+MUXCTRL(DV500_io0_cfg_reg5, 0x10260014, PMX_GPIO2_5, PMX_EPHY_RSTN,
+        PMX_I2C2_SDA, PMX_reserved, PMX_RGB_DATA16);
+MUXCTRL(DV500_io0_cfg_reg6, 0x10260018, PMX_POR_ENABLE);
+MUXCTRL(DV500_io0_cfg_reg7, 0x1026001C, PMX_GPIO2_6, PMX_MDCK,
+        PMX_BOOT_PARA_SEL2, PMX_reserved, PMX_RGB_DATA17);
+MUXCTRL(DV500_io0_cfg_reg8, 0x10260020, PMX_GPIO2_7, PMX_MDIO, PMX_I2C2_SCL,
         PMX_I2S0_SD_RX, PMX_RGB_DATA18);
-MUXCTRL(DV500_io0_cfg_reg10, 0x10260028, PMX_reserved, PMX_reserved,
-        PMX_SPI3_SDO, PMX_reserved, PMX_RGB_DATA4);
-MUXCTRL(DV500_io0_cfg_reg11, 0x1026002C, PMX_reserved, PMX_reserved,
-        PMX_SPI3_SDI, PMX_reserved, PMX_RGB_DATA3);
-MUXCTRL(DV500_io0_cfg_reg12, 0x10260030, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA12);
-MUXCTRL(DV500_io0_cfg_reg13, 0x10260034, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA13);
-MUXCTRL(DV500_io0_cfg_reg14, 0x10260038, PMX_reserved, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg9, 0x10260024, PMX_RSTN);
+MUXCTRL(DV500_io0_cfg_reg10, 0x10260028, PMX_GPIO3_0, PMX_RGMII_RXD3,
+        PMX_SPI3_SDO, PMX_I2S0_WS, PMX_RGB_DATA4, PMX_DMIC_SD2);
+MUXCTRL(DV500_io0_cfg_reg11, 0x1026002C, PMX_GPIO3_1, PMX_RGMII_RXD2,
+        PMX_SPI3_SDI, PMX_I2S0_SD_RX, PMX_RGB_DATA3, PMX_DMIC_SD3);
+MUXCTRL(DV500_io0_cfg_reg12, 0x10260030, PMX_GPIO3_2, PMX_RGMII_RXD1,
+        PMX_I2C1_SDA, PMX_reserved, PMX_RGB_DATA12);
+MUXCTRL(DV500_io0_cfg_reg13, 0x10260034, PMX_GPIO3_3, PMX_RGMII_RXD0,
+        PMX_I2C1_SCL, PMX_reserved, PMX_RGB_DATA13);
+MUXCTRL(DV500_io0_cfg_reg14, 0x10260038, PMX_GPIO3_4, PMX_RGMII_RXDV,
         PMX_reserved, PMX_reserved, PMX_RGB_DATA14);
-MUXCTRL(DV500_io0_cfg_reg15, 0x1026003C, PMX_reserved, PMX_reserved,
-        PMX_SPI3_SCLK, PMX_reserved, PMX_RGB_DATA6, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg15, 0x1026003C, PMX_GPIO3_5, PMX_RGMII_RXCK,
+        PMX_SPI3_SCLK, PMX_I2S0_MCLK, PMX_RGB_DATA6, PMX_DMIC_MCLK,
         PMX_SPI_TFT_CLK);
-MUXCTRL(DV500_io0_cfg_reg16, 0x10260040, PMX_reserved, PMX_reserved,
-        PMX_SPI3_CSN0, PMX_reserved, PMX_RGB_DATA5, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg16, 0x10260040, PMX_GPIO3_6, PMX_RGMII_TXD3,
+        PMX_SPI3_CSN0, PMX_I2S0_BCLK, PMX_RGB_DATA5, PMX_DMIC_SD0,
         PMX_SPI_TFT_CSN);
-MUXCTRL(DV500_io0_cfg_reg17, 0x10260044, PMX_reserved, PMX_reserved,
-        PMX_SPI3_CSN1, PMX_reserved, PMX_RGB_DATA7, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg17, 0x10260044, PMX_GPIO3_7, PMX_RGMII_TXD2,
+        PMX_SPI3_CSN1, PMX_I2S0_SD_TX, PMX_RGB_DATA7, PMX_DMIC_SD1,
         PMX_SPI_TFT_DATA);
-MUXCTRL(DV500_io0_cfg_reg18, 0x10260048, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA8);
-MUXCTRL(DV500_io0_cfg_reg19, 0x1026004C, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA9);
-MUXCTRL(DV500_io0_cfg_reg20, 0x10260050, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA11);
-MUXCTRL(DV500_io0_cfg_reg21, 0x10260054, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_RGB_DATA10);
-MUXCTRL(DV500_io0_cfg_reg22, 0x10260058, PMX_reserved, PMX_reserved,
-        PMX_I2S0_SD_RX, PMX_SPI3_CSN0, PMX_RGB_HS, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg18, 0x10260048, PMX_GPIO4_0, PMX_RGMII_TXD1,
+        PMX_reserved, PMX_reserved, PMX_RGB_DATA8, PMX_reserved,
+        PMX_SFC_EMMC_BOOT_MODE);
+MUXCTRL(DV500_io0_cfg_reg19, 0x1026004C, PMX_GPIO4_1, PMX_RGMII_TXD0,
+        PMX_reserved, PMX_reserved, PMX_RGB_DATA9, PMX_reserved, PMX_BOOT_SEL1);
+MUXCTRL(DV500_io0_cfg_reg20, 0x10260050, PMX_GPIO4_2, PMX_RGMII_TXEN,
+        PMX_BOOT_PARA_SEL3, PMX_reserved, PMX_RGB_DATA11);
+MUXCTRL(DV500_io0_cfg_reg21, 0x10260054, PMX_TEST_CLK, PMX_RGMII_TXCKOUT,
+        PMX_RMII_CLK, PMX_GPIO4_3, PMX_RGB_DATA10);
+MUXCTRL(DV500_io0_cfg_reg22, 0x10260058, PMX_JTAG_TRSTN, PMX_GPIO4_4,
+        PMX_I2S0_SD_RX, PMX_SPI3_CSN0, PMX_RGB_HS, PMX_PWM2_OUT0_0_P,
         PMX_SPI_TFT_CSN, PMX_DMIC_SD0);
-MUXCTRL(DV500_io0_cfg_reg23, 0x1026005C, PMX_reserved, PMX_reserved,
-        PMX_I2S0_MCLK, PMX_SPI3_SCLK, PMX_RGB_CLK, PMX_reserved,
+MUXCTRL(DV500_io0_cfg_reg23, 0x1026005C, PMX_JTAG_TCK, PMX_GPIO4_5,
+        PMX_I2S0_MCLK, PMX_SPI3_SCLK, PMX_RGB_CLK, PMX_PWM2_OUT3_0_P,
         PMX_SPI_TFT_CLK, PMX_DMIC_MCLK);
-MUXCTRL(DV500_io0_cfg_reg24, 0x10260060, PMX_reserved, PMX_reserved,
-        PMX_I2S0_WS, PMX_SPI3_SDI, PMX_RGB_DATA0, PMX_reserved,
-        PMX_SPI_TFT_DATA, PMX_DMIC_SD1);
-MUXCTRL(DV500_io0_cfg_reg25, 0x10260064, PMX_reserved, PMX_reserved,
-        PMX_I2S0_SD_TX, PMX_SPI3_SDO, PMX_RGB_VS, PMX_reserved, PMX_reserved,
-        PMX_DMIC_SD2);
-MUXCTRL(DV500_io0_cfg_reg26, 0x10260068, PMX_reserved, PMX_reserved,
-        PMX_I2S0_BCLK, PMX_SPI3_CSN1, PMX_RGB_DATA1, PMX_reserved, PMX_reserved,
-        PMX_DMIC_SD3);
+MUXCTRL(DV500_io0_cfg_reg24, 0x10260060, PMX_JTAG_TMS, PMX_GPIO4_6, PMX_I2S0_WS,
+        PMX_SPI3_SDI, PMX_RGB_DATA0, PMX_PWM2_OUT2_0_P, PMX_SPI_TFT_DATA,
+        PMX_DMIC_SD1);
+MUXCTRL(DV500_io0_cfg_reg25, 0x10260064, PMX_JTAG_TDO, PMX_GPIO4_7,
+        PMX_I2S0_SD_TX, PMX_SPI3_SDO, PMX_RGB_VS, PMX_PWM2_OUT1_0_P,
+        PMX_reserved, PMX_DMIC_SD2);
+MUXCTRL(DV500_io0_cfg_reg26, 0x10260068, PMX_JTAG_TDI, PMX_GPIO5_0,
+        PMX_I2S0_BCLK, PMX_SPI3_CSN1, PMX_RGB_DATA1, PMX_PWM2_OUT4_0_P,
+        PMX_reserved, PMX_DMIC_SD3);
 MUXCTRL(DV500_io0_cfg_reg27, 0x1026006C, PMX_GPIO5_1, PMX_I2C0_SDA,
         PMX_reserved, PMX_reserved, PMX_RGB_DE);
-MUXCTRL(DV500_io0_cfg_reg28, 0x10260070, PMX_reserved, PMX_I2C0_SCL,
+MUXCTRL(DV500_io0_cfg_reg28, 0x10260070, PMX_GPIO5_2, PMX_I2C0_SCL,
         PMX_VO_BT1120_DATA15, PMX_reserved, PMX_RGB_DATA2);
-MUXCTRL(DV500_io0_cfg_reg29, 0x10260074, PMX_reserved, PMX_SVB_PWM1);
-MUXCTRL(DV500_io0_cfg_reg30, 0x10260078, PMX_DSI_D3N, PMX_reserved,
-        PMX_VO_BT656_CLK, PMX_SPI3_CSN0, PMX_VO_BT1120_DATA13, PMX_reserved,
-        PMX_SPI_TFT_CSN);
-MUXCTRL(DV500_io0_cfg_reg31, 0x1026007C, PMX_DSI_D3P, PMX_reserved,
-        PMX_VO_BT1120_DATA7, PMX_SPI3_SDI, PMX_reserved, PMX_reserved,
-        PMX_SPI_TFT_DATA);
-MUXCTRL(DV500_io0_cfg_reg32, 0x10260080, PMX_DSI_D1N, PMX_reserved,
-        PMX_VO_BT1120_DATA3, PMX_reserved, PMX_RGB_DATA20);
-MUXCTRL(DV500_io0_cfg_reg33, 0x10260084, PMX_DSI_D1P, PMX_reserved,
-        PMX_VO_BT1120_DATA2, PMX_reserved, PMX_RGB_DATA21);
-MUXCTRL(DV500_io0_cfg_reg34, 0x10260088, PMX_DSI_CKN, PMX_reserved,
-        PMX_VO_BT1120_DATA5, PMX_SPI3_SCLK, PMX_reserved, PMX_reserved,
-        PMX_SPI_TFT_CLK);
-MUXCTRL(DV500_io0_cfg_reg35, 0x1026008C, PMX_DSI_CKP, PMX_reserved,
-        PMX_VO_BT1120_DATA4, PMX_reserved, PMX_RGB_DATA19);
-MUXCTRL(DV500_io0_cfg_reg36, 0x10260090, PMX_DSI_D0N, PMX_reserved,
-        PMX_VO_BT1120_DATA1, PMX_reserved, PMX_RGB_DATA22);
-MUXCTRL(DV500_io0_cfg_reg37, 0x10260094, PMX_DSI_D0P, PMX_reserved,
-        PMX_VO_BT1120_DATA0, PMX_reserved, PMX_RGB_DATA23);
-MUXCTRL(DV500_io0_cfg_reg38, 0x10260098, PMX_DSI_D2N, PMX_reserved,
-        PMX_VO_BT1120_DATA6, PMX_SPI3_SDO);
-MUXCTRL(DV500_io0_cfg_reg39, 0x1026009C, PMX_DSI_D2P, PMX_reserved,
-        PMX_VO_BT1120_DATA14, PMX_SPI3_CSN1);
-MUXCTRL(DV500_io0_cfg_reg40, 0x102600A0, PMX_reserved, PMX_reserved,
-        PMX_VO_BT1120_DATA11);
-MUXCTRL(DV500_io0_cfg_reg41, 0x102600A4, PMX_reserved, PMX_reserved,
-        PMX_VO_BT1120_DATA10);
-MUXCTRL(DV500_io0_cfg_reg42, 0x102600A8, PMX_reserved, PMX_reserved,
-        PMX_VO_BT1120_DATA12);
-MUXCTRL(DV500_io0_cfg_reg43, 0x102600AC, PMX_reserved, PMX_reserved,
-        PMX_VO_BT1120_DATA9);
-MUXCTRL(DV500_io0_cfg_reg44, 0x102600B0, PMX_reserved, PMX_reserved,
-        PMX_VO_BT1120_CLK);
-MUXCTRL(DV500_io0_cfg_reg45, 0x102600B4, PMX_reserved, PMX_reserved,
-        PMX_VO_BT1120_DATA8);
+MUXCTRL(DV500_io0_cfg_reg29, 0x10260074, PMX_GPIO0_6, PMX_SVB_PWM1);
+MUXCTRL(DV500_io0_cfg_reg30, 0x10260078, PMX_DSI_D3N, PMX_GPIO5_3,
+        PMX_VO_BT656_CLK, PMX_SPI3_CSN0, PMX_VO_BT1120_DATA13, PMX_RGB_DATA3,
+        PMX_SPI_TFT_CSN, PMX_PWM2_OUT0_0_P);
+MUXCTRL(DV500_io0_cfg_reg31, 0x1026007C, PMX_DSI_D3P, PMX_GPIO5_4,
+        PMX_VO_BT1120_DATA7, PMX_SPI3_SDI, PMX_reserved, PMX_RGB_DATA4,
+        PMX_SPI_TFT_DATA, PMX_PWM2_OUT2_0_P);
+MUXCTRL(DV500_io0_cfg_reg32, 0x10260080, PMX_DSI_D1N, PMX_GPIO5_5,
+        PMX_VO_BT1120_DATA3, PMX_I2C2_SDA, PMX_RGB_DATA20, PMX_RGB_DATA5,
+        PMX_UART5_RXD, PMX_PWM2_OUT1_0_P);
+MUXCTRL(DV500_io0_cfg_reg33, 0x10260084, PMX_DSI_D1P, PMX_GPIO5_6,
+        PMX_VO_BT1120_DATA2, PMX_I2C2_SCL, PMX_RGB_DATA21, PMX_RGB_DATA6,
+        PMX_UART5_TXD, PMX_PWM2_OUT3_0_P);
+MUXCTRL(DV500_io0_cfg_reg34, 0x10260088, PMX_DSI_CKN, PMX_GPIO5_7,
+        PMX_VO_BT1120_DATA5, PMX_SPI3_SCLK, PMX_reserved, PMX_RGB_DATA7,
+        PMX_SPI_TFT_CLK, PMX_PWM2_OUT4_0_P);
+MUXCTRL(DV500_io0_cfg_reg35, 0x1026008C, PMX_DSI_CKP, PMX_GPIO6_0,
+        PMX_VO_BT1120_DATA4, PMX_reserved, PMX_RGB_DATA19, PMX_RGB_DATA8,
+        PMX_reserved, PMX_PWM2_OUT0_0_P);
+MUXCTRL(DV500_io0_cfg_reg36, 0x10260090, PMX_DSI_D0N, PMX_GPIO6_1,
+        PMX_VO_BT1120_DATA1, PMX_I2C1_SCL, PMX_RGB_DATA22, PMX_RGB_DATA9,
+        PMX_reserved, PMX_PWM2_OUT1_0_P);
+MUXCTRL(DV500_io0_cfg_reg37, 0x10260094, PMX_DSI_D0P, PMX_GPIO6_2,
+        PMX_VO_BT1120_DATA0, PMX_I2C1_SDA, PMX_RGB_DATA23, PMX_RGB_DATA10,
+        PMX_reserved, PMX_PWM2_OUT4_0_P);
+MUXCTRL(DV500_io0_cfg_reg38, 0x10260098, PMX_DSI_D2N, PMX_GPIO6_3,
+        PMX_VO_BT1120_DATA6, PMX_SPI3_SDO, PMX_reserved, PMX_RGB_DATA11,
+        PMX_reserved, PMX_PWM2_OUT3_0_P);
+MUXCTRL(DV500_io0_cfg_reg39, 0x1026009C, PMX_DSI_D2P, PMX_GPIO6_4,
+        PMX_VO_BT1120_DATA14, PMX_SPI3_CSN1, PMX_EMMC1_RST_N, PMX_RGB_DATA12,
+        PMX_reserved, PMX_PWM2_OUT2_0_P);
+MUXCTRL(DV500_io0_cfg_reg40, 0x102600A0, PMX_GPIO6_5, PMX_SDIO1_CDATA0,
+        PMX_VO_BT1120_DATA11, PMX_EMMC1_DATA0, PMX_reserved, PMX_RGB_DATA13);
+MUXCTRL(DV500_io0_cfg_reg41, 0x102600A4, PMX_GPIO6_6, PMX_SDIO1_CDATA1,
+        PMX_VO_BT1120_DATA10, PMX_EMMC1_DATA1, PMX_reserved, PMX_RGB_DATA14);
+MUXCTRL(DV500_io0_cfg_reg42, 0x102600A8, PMX_GPIO6_7, PMX_SDIO1_CDATA2,
+        PMX_VO_BT1120_DATA12, PMX_EMMC1_DATA2, PMX_reserved, PMX_RGB_DATA15);
+MUXCTRL(DV500_io0_cfg_reg43, 0x102600AC, PMX_GPIO7_0, PMX_SDIO1_CDATA3,
+        PMX_VO_BT1120_DATA9, PMX_EMMC1_DATA3, PMX_reserved, PMX_RGB_DATA16);
+MUXCTRL(DV500_io0_cfg_reg44, 0x102600B0, PMX_GPIO7_1, PMX_SDIO1_CCLK_OUT,
+        PMX_VO_BT1120_CLK, PMX_EMMC1_CLK, PMX_reserved, PMX_RGB_DATA17);
+MUXCTRL(DV500_io0_cfg_reg45, 0x102600B4, PMX_GPIO7_2, PMX_SDIO1_CCMD,
+        PMX_VO_BT1120_DATA8, PMX_EMMC1_CMD);
+MUXCTRL(DV500_io0_cfg_reg46, 0x102600B8, PMX_GPIO7_3, PMX_SDIO0_CCMD);
+MUXCTRL(DV500_io0_cfg_reg47, 0x102600BC, PMX_GPIO7_4, PMX_SDIO0_CDATA0);
+MUXCTRL(DV500_io0_cfg_reg48, 0x102600C0, PMX_GPIO7_5, PMX_SDIO0_CDATA1);
+MUXCTRL(DV500_io0_cfg_reg49, 0x102600C4, PMX_GPIO7_6, PMX_SDIO0_CDATA2);
+MUXCTRL(DV500_io0_cfg_reg50, 0x102600C8, PMX_GPIO7_7, PMX_SDIO0_CDATA3);
+MUXCTRL(DV500_io0_cfg_reg51, 0x102600CC, PMX_GPIO8_0, PMX_SDIO0_CCLK_OUT);
+MUXCTRL(DV500_io0_cfg_reg52, 0x102600D0, PMX_GPIO8_1, PMX_SDIO0_CARD_DETECT);
+MUXCTRL(DV500_io0_cfg_reg53, 0x102600D4, PMX_GPIO8_2,
+        PMX_SDIO0_CARD_POWER_EN_N);
+MUXCTRL(DV500_io0_cfg_reg54, 0x102600D8, PMX_GPIO8_3, PMX_UART1_RXD);
+MUXCTRL(DV500_io0_cfg_reg55, 0x102600DC, PMX_GPIO8_4, PMX_UART1_TXD);
+MUXCTRL(DV500_io0_cfg_reg56, 0x102600E0, PMX_GPIO8_5, PMX_UART1_RTSN,
+        PMX_UART3_TXD);
+MUXCTRL(DV500_io0_cfg_reg57, 0x102600E4, PMX_GPIO8_6, PMX_UART1_CTSN,
+        PMX_UART3_RXD);
 
-MUXCTRL(DV500_io2_cfg_reg0, 0x179F0000, PMX_reserved, PMX_reserved,
+MUXCTRL(DV500_io2_cfg_reg0, 0x179F0000, PMX_LSADC_CH0, PMX_GPIO8_7,
         PMX_I2C7_SDA);
-MUXCTRL(DV500_io2_cfg_reg1, 0x179F0004, PMX_reserved, PMX_reserved,
+MUXCTRL(DV500_io2_cfg_reg1, 0x179F0004, PMX_LSADC_CH1, PMX_GPIO10_0,
         PMX_I2C7_SCL);
-MUXCTRL(DV500_io2_cfg_reg2, 0x179F0008, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_VSYNC_TE_MIPITX);
+MUXCTRL(DV500_io2_cfg_reg2, 0x179F0008, PMX_LSADC_CH2, PMX_GPIO10_1,
+        PMX_FLASH_TRIG, PMX_VSYNC_TE_MIPITX, PMX_reserved, PMX_reserved,
+        PMX_SDIO1_CARD_POWER_EN_N);
+MUXCTRL(DV500_io2_cfg_reg3, 0x179F000C, PMX_LSADC_CH3, PMX_GPIO10_2,
+        PMX_SHUTTER_TRIG);
 MUXCTRL(DV500_io2_cfg_reg4, 0x179F0010, PMX_GPIO10_3, PMX_USB_VBUS);
-MUXCTRL(DV500_io2_cfg_reg5, 0x179F0014, PMX_reserved, PMX_USB_PWREN);
-MUXCTRL(DV500_io2_cfg_reg7, 0x179F001C, PMX_reserved, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_SENSOR2_CLK);
-MUXCTRL(DV500_io2_cfg_reg9, 0x179F0024, PMX_reserved, PMX_SPI0_CSN1,
-        PMX_SENSOR3_CLK, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA3,
-        PMX_THERMO_PS);
-MUXCTRL(DV500_io2_cfg_reg10, 0x179F0028, PMX_reserved, PMX_SPI0_CSN0,
-        PMX_I2C3_SDA, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA1,
-        PMX_THERMO_DO6);
-MUXCTRL(DV500_io2_cfg_reg11, 0x179F002C, PMX_reserved, PMX_SPI0_SDI,
-        PMX_I2C3_SCL, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA0,
-        PMX_THERMO_DO7);
-MUXCTRL(DV500_io2_cfg_reg12, 0x179F0030, PMX_reserved, PMX_SPI0_SDO,
-        PMX_I2C4_SDA, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA2,
-        PMX_THERMO_HS);
-MUXCTRL(DV500_io2_cfg_reg13, 0x179F0034, PMX_reserved, PMX_SPI0_SCLK,
-        PMX_I2C4_SCL, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_CLK,
-        PMX_THERMO_CLK);
-MUXCTRL(DV500_io2_cfg_reg14, 0x179F0038, PMX_reserved, PMX_SENSOR0_HS,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA7,
-        PMX_THERMO_VS);
-MUXCTRL(DV500_io2_cfg_reg15, 0x179F003C, PMX_reserved, PMX_SENSOR0_VS,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA6,
-        PMX_THERMO_SD1);
-MUXCTRL(DV500_io2_cfg_reg16, 0x179F0040, PMX_reserved, PMX_SENSOR0_RSTN,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA8, PMX_VI_DATA4,
-        PMX_THERMO_SD0);
-MUXCTRL(DV500_io2_cfg_reg17, 0x179F0044, PMX_reserved, PMX_SENSOR0_CLK,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA9, PMX_VI_DATA5,
-        PMX_THERMO_MCK);
-MUXCTRL(DV500_io2_cfg_reg18, 0x179F0048, PMX_MIPI_RX0_D0N, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA10);
-MUXCTRL(DV500_io2_cfg_reg19, 0x179F004C, PMX_MIPI_RX0_D0P, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA11);
-MUXCTRL(DV500_io2_cfg_reg20, 0x179F0050, PMX_MIPI_RX0_D2N, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA14);
-MUXCTRL(DV500_io2_cfg_reg21, 0x179F0054, PMX_MIPI_RX0_D2P, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA15);
-MUXCTRL(DV500_io2_cfg_reg22, 0x179F0058, PMX_MIPI_RX0_CK0N, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA12);
-MUXCTRL(DV500_io2_cfg_reg23, 0x179F005C, PMX_MIPI_RX0_CK0P, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA13);
-MUXCTRL(DV500_io2_cfg_reg24, 0x179F0060, PMX_MIPI_RX0_CK1N, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA4,
-        PMX_THERMO_DO3);
-MUXCTRL(DV500_io2_cfg_reg25, 0x179F0064, PMX_MIPI_RX0_CK1P, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA5,
-        PMX_THERMO_DO0);
-MUXCTRL(DV500_io2_cfg_reg26, 0x179F0068, PMX_MIPI_RX0_D1N, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA0,
-        PMX_THERMO_DO5);
-MUXCTRL(DV500_io2_cfg_reg27, 0x179F006C, PMX_MIPI_RX0_D1P, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA1,
-        PMX_THERMO_DO4);
-MUXCTRL(DV500_io2_cfg_reg28, 0x179F0070, PMX_MIPI_RX0_D3N, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA2,
-        PMX_THERMO_DO2);
-MUXCTRL(DV500_io2_cfg_reg29, 0x179F0074, PMX_MIPI_RX0_D3P, PMX_reserved,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_VI_DATA3,
-        PMX_THERMO_DO1);
-MUXCTRL(DV500_io2_cfg_reg30, 0x179F0078, PMX_MIPI_RX1_D0N, PMX_GPIO13_5);
-MUXCTRL(DV500_io2_cfg_reg31, 0x179F007C, PMX_MIPI_RX1_D0P, PMX_GPIO13_6);
-MUXCTRL(DV500_io2_cfg_reg32, 0x179F0080, PMX_MIPI_RX1_D2N, PMX_GPIO13_7);
-MUXCTRL(DV500_io2_cfg_reg33, 0x179F0084, PMX_MIPI_RX1_D2P, PMX_GPIO14_0);
-MUXCTRL(DV500_io2_cfg_reg34, 0x179F0088, PMX_MIPI_RX1_CK0N, PMX_GPIO14_1);
-MUXCTRL(DV500_io2_cfg_reg35, 0x179F008C, PMX_MIPI_RX1_CK0P, PMX_GPIO14_2);
+MUXCTRL(DV500_io2_cfg_reg5, 0x179F0014, PMX_GPIO10_4, PMX_USB_PWREN,
+        PMX_SDIO1_CARD_DETECT);
+MUXCTRL(DV500_io2_cfg_reg6, 0x179F0018, PMX_WDG_RSTN, PMX_SYS_RSTN_OUT);
+MUXCTRL(DV500_io2_cfg_reg7, 0x179F001C, PMX_GPIO10_6, PMX_PWM_OUT0_0_P,
+        PMX_SENSOR0_CLK, PMX_SENSOR1_CLK, PMX_SENSOR2_CLK);
+MUXCTRL(DV500_io2_cfg_reg8, 0x179F0020, PMX_GPIO10_7, PMX_PWM_OUT1_0_P,
+        PMX_PWM_OUT0_0_N);
+MUXCTRL(DV500_io2_cfg_reg9, 0x179F0024, PMX_GPIO11_0, PMX_SPI0_CSN1,
+        PMX_SENSOR3_CLK, PMX_SENSOR1_RSTN, PMX_PWM_OUT5_0_P, PMX_reserved,
+        PMX_VI_DATA3, PMX_THERMO_PS);
+MUXCTRL(DV500_io2_cfg_reg10, 0x179F0028, PMX_GPIO11_1, PMX_SPI0_CSN0,
+        PMX_I2C3_SDA, PMX_SENSOR1_HS, PMX_SENSOR0_HS, PMX_SENSOR2_HS,
+        PMX_VI_DATA1, PMX_THERMO_DO6);
+MUXCTRL(DV500_io2_cfg_reg11, 0x179F002C, PMX_GPIO11_2, PMX_SPI0_SDI,
+        PMX_I2C3_SCL, PMX_SENSOR1_VS, PMX_SENSOR0_VS, PMX_SENSOR2_VS,
+        PMX_VI_DATA0, PMX_THERMO_DO7);
+MUXCTRL(DV500_io2_cfg_reg12, 0x179F0030, PMX_GPIO11_3, PMX_SPI0_SDO,
+        PMX_I2C4_SDA, PMX_SENSOR1_RSTN, PMX_SENSOR0_RSTN, PMX_SENSOR2_RSTN,
+        PMX_VI_DATA2, PMX_THERMO_HS);
+MUXCTRL(DV500_io2_cfg_reg13, 0x179F0034, PMX_GPIO11_4, PMX_SPI0_SCLK,
+        PMX_I2C4_SCL, PMX_SENSOR1_CLK, PMX_SENSOR0_CLK, PMX_SENSOR2_CLK,
+        PMX_VI_CLK, PMX_THERMO_CLK);
+MUXCTRL(DV500_io2_cfg_reg14, 0x179F0038, PMX_GPIO11_5, PMX_SENSOR0_HS,
+        PMX_SENSOR1_HS, PMX_SENSOR2_HS, PMX_PWM1_OUT0_0_P, PMX_reserved,
+        PMX_VI_DATA7, PMX_THERMO_VS);
+MUXCTRL(DV500_io2_cfg_reg15, 0x179F003C, PMX_GPIO11_6, PMX_SENSOR0_VS,
+        PMX_SENSOR1_VS, PMX_SENSOR2_VS, PMX_PWM1_OUT1_0_P, PMX_reserved,
+        PMX_VI_DATA6, PMX_THERMO_SD1);
+MUXCTRL(DV500_io2_cfg_reg16, 0x179F0040, PMX_GPIO11_7, PMX_SENSOR0_RSTN,
+        PMX_SENSOR1_RSTN, PMX_SENSOR2_RSTN, PMX_PWM1_OUT2_0_P, PMX_VI_DATA8,
+        PMX_VI_DATA4, PMX_THERMO_SD0);
+MUXCTRL(DV500_io2_cfg_reg17, 0x179F0044, PMX_GPIO12_0, PMX_SENSOR0_CLK,
+        PMX_SENSOR1_CLK, PMX_SENSOR2_CLK, PMX_PWM1_OUT3_0_P, PMX_VI_DATA9,
+        PMX_VI_DATA5, PMX_THERMO_MCK);
+MUXCTRL(DV500_io2_cfg_reg18, 0x179F0048, PMX_MIPI_RX0_D0N, PMX_GPIO12_1,
+        PMX_PWM1_OUT0_0_N, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA10);
+MUXCTRL(DV500_io2_cfg_reg19, 0x179F004C, PMX_MIPI_RX0_D0P, PMX_GPIO12_2,
+        PMX_PWM1_OUT0_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA11);
+MUXCTRL(DV500_io2_cfg_reg20, 0x179F0050, PMX_MIPI_RX0_D2N, PMX_GPIO12_3,
+        PMX_PWM_OUT4_0_N, PMX_reserved, PMX_reserved, PMX_VI_VS, PMX_VI_DATA14);
+MUXCTRL(DV500_io2_cfg_reg21, 0x179F0054, PMX_MIPI_RX0_D2P, PMX_GPIO12_4,
+        PMX_PWM_OUT4_0_P, PMX_reserved, PMX_reserved, PMX_VI_HS, PMX_VI_DATA15);
+MUXCTRL(DV500_io2_cfg_reg22, 0x179F0058, PMX_MIPI_RX0_CK0N, PMX_GPIO12_5,
+        PMX_PWM1_OUT4_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA12);
+MUXCTRL(DV500_io2_cfg_reg23, 0x179F005C, PMX_MIPI_RX0_CK0P, PMX_GPIO12_6,
+        PMX_PWM1_OUT2_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA13);
+MUXCTRL(DV500_io2_cfg_reg24, 0x179F0060, PMX_MIPI_RX0_CK1N, PMX_GPIO12_7,
+        PMX_PWM_OUT5_0_N, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA4, PMX_THERMO_DO3);
+MUXCTRL(DV500_io2_cfg_reg25, 0x179F0064, PMX_MIPI_RX0_CK1P, PMX_GPIO13_0,
+        PMX_PWM_OUT5_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA5, PMX_THERMO_DO0);
+MUXCTRL(DV500_io2_cfg_reg26, 0x179F0068, PMX_MIPI_RX0_D1N, PMX_GPIO13_1,
+        PMX_PWM_OUT0_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA0, PMX_THERMO_DO5);
+MUXCTRL(DV500_io2_cfg_reg27, 0x179F006C, PMX_MIPI_RX0_D1P, PMX_GPIO13_2,
+        PMX_PWM_OUT1_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA1, PMX_THERMO_DO4);
+MUXCTRL(DV500_io2_cfg_reg28, 0x179F0070, PMX_MIPI_RX0_D3N, PMX_GPIO13_3,
+        PMX_PWM_OUT2_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA2, PMX_THERMO_DO2);
+MUXCTRL(DV500_io2_cfg_reg29, 0x179F0074, PMX_MIPI_RX0_D3P, PMX_GPIO13_4,
+        PMX_PWM1_OUT1_0_P, PMX_reserved, PMX_reserved, PMX_reserved,
+        PMX_VI_DATA3, PMX_THERMO_DO1);
+MUXCTRL(DV500_io2_cfg_reg30, 0x179F0078, PMX_MIPI_RX1_D0N, PMX_GPIO13_5,
+        PMX_PWM_OUT4_0_N);
+MUXCTRL(DV500_io2_cfg_reg31, 0x179F007C, PMX_MIPI_RX1_D0P, PMX_GPIO13_6,
+        PMX_PWM_OUT4_0_P);
+MUXCTRL(DV500_io2_cfg_reg32, 0x179F0080, PMX_MIPI_RX1_D2N, PMX_GPIO13_7,
+        PMX_PWM1_OUT3_0_N);
+MUXCTRL(DV500_io2_cfg_reg33, 0x179F0084, PMX_MIPI_RX1_D2P, PMX_GPIO14_0,
+        PMX_PWM1_OUT3_0_P);
+MUXCTRL(DV500_io2_cfg_reg34, 0x179F0088, PMX_MIPI_RX1_CK0N, PMX_GPIO14_1,
+        PMX_PWM_OUT0_0_P);
+MUXCTRL(DV500_io2_cfg_reg35, 0x179F008C, PMX_MIPI_RX1_CK0P, PMX_GPIO14_2,
+        PMX_PWM_OUT1_0_P);
 MUXCTRL(DV500_io2_cfg_reg36, 0x179F0090, PMX_MIPI_RX1_CK1N, PMX_GPIO14_3);
 MUXCTRL(DV500_io2_cfg_reg37, 0x179F0094, PMX_MIPI_RX1_CK1P, PMX_GPIO14_4);
 MUXCTRL(DV500_io2_cfg_reg38, 0x179F0098, PMX_MIPI_RX1_D1N, PMX_GPIO14_5);
 MUXCTRL(DV500_io2_cfg_reg39, 0x179F009C, PMX_MIPI_RX1_D1P, PMX_GPIO14_6);
-MUXCTRL(DV500_io2_cfg_reg40, 0x179F00A0, PMX_MIPI_RX1_D3N, PMX_GPIO14_7);
-MUXCTRL(DV500_io2_cfg_reg41, 0x179F00A4, PMX_MIPI_RX1_D3P, PMX_GPIO1_7);
+MUXCTRL(DV500_io2_cfg_reg40, 0x179F00A0, PMX_MIPI_RX1_D3N, PMX_GPIO14_7,
+        PMX_PWM1_OUT5_0_N);
+MUXCTRL(DV500_io2_cfg_reg41, 0x179F00A4, PMX_MIPI_RX1_D3P, PMX_GPIO1_7,
+        PMX_PWM1_OUT5_0_P);
 
-MUXCTRL(DV500_io3_cfg_reg0, 0x0EFF0000, PMX_reserved, PMX_reserved,
+MUXCTRL(DV500_io3_cfg_reg0, 0x0EFF0000, PMX_GPIO0_0, PMX_PWM_OUT3_0_P,
         PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved,
         PMX_THERMO_RSTN);
-MUXCTRL(DV500_io3_cfg_reg1, 0x0EFF0004, PMX_reserved, PMX_SENSOR1_CLK);
-MUXCTRL(DV500_io3_cfg_reg2, 0x0EFF0008, PMX_reserved, PMX_SENSOR1_RSTN);
-MUXCTRL(DV500_io3_cfg_reg3, 0x0EFF000C, PMX_reserved, PMX_SENSOR1_HS,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved,
-        PMX_THERMO_SD2);
-MUXCTRL(DV500_io3_cfg_reg4, 0x0EFF0010, PMX_reserved, PMX_SENSOR1_VS,
-        PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved, PMX_reserved,
-        PMX_THERMO_SD3);
-MUXCTRL(DV500_io3_cfg_reg5, 0x0EFF0014, PMX_reserved, PMX_SVB_PWM2);
-MUXCTRL(DV500_io3_cfg_reg6, 0x0EFF0018, PMX_reserved, PMX_USB_OVRCUR);
-MUXCTRL(DV500_io3_cfg_reg8, 0x0EFF0020, PMX_reserved, PMX_SVB_PWM0);
-MUXCTRL(DV500_io3_cfg_reg9, 0x0EFF0024, PMX_reserved, PMX_SPI1_SCLK,
-        PMX_I2C5_SCL, PMX_reserved, PMX_reserved, PMX_SPI_3WIRE_CLK);
-MUXCTRL(DV500_io3_cfg_reg10, 0x0EFF0028, PMX_reserved, PMX_SPI1_SDO,
-        PMX_I2C5_SDA, PMX_reserved, PMX_reserved, PMX_SPI_3WIRE_DATA);
-MUXCTRL(DV500_io3_cfg_reg11, 0x0EFF002C, PMX_reserved, PMX_SPI1_SDI,
-        PMX_I2C6_SCL);
-MUXCTRL(DV500_io3_cfg_reg12, 0x0EFF0030, PMX_reserved, PMX_SPI1_CSN,
-        PMX_I2C6_SDA, PMX_reserved, PMX_reserved, PMX_SPI_3WIRE_CSN);
+MUXCTRL(DV500_io3_cfg_reg1, 0x0EFF0004, PMX_GPIO0_1, PMX_SENSOR1_CLK,
+        PMX_SENSOR0_CLK, PMX_SENSOR2_CLK, PMX_reserved, PMX_FAST_BOOT_MODE);
+MUXCTRL(DV500_io3_cfg_reg2, 0x0EFF0008, PMX_GPIO0_2, PMX_SENSOR1_RSTN,
+        PMX_SENSOR0_RSTN, PMX_SENSOR2_RSTN);
+MUXCTRL(DV500_io3_cfg_reg3, 0x0EFF000C, PMX_GPIO0_3, PMX_SENSOR1_HS,
+        PMX_SENSOR0_HS, PMX_SENSOR2_HS, PMX_PWM_OUT2_0_P, PMX_BOOT_PARA_SEL0,
+        PMX_SENSOR1_CLK, PMX_THERMO_SD2);
+MUXCTRL(DV500_io3_cfg_reg4, 0x0EFF0010, PMX_GPIO0_4, PMX_SENSOR1_VS,
+        PMX_SENSOR0_VS, PMX_SENSOR2_VS, PMX_PWM1_OUT4_0_P, PMX_BOOT_SEL0,
+        PMX_reserved, PMX_THERMO_SD3);
+MUXCTRL(DV500_io3_cfg_reg5, 0x0EFF0014, PMX_GPIO0_5, PMX_SVB_PWM2);
+MUXCTRL(DV500_io3_cfg_reg6, 0x0EFF0018, PMX_GPIO10_5, PMX_USB_OVRCUR);
+MUXCTRL(DV500_io3_cfg_reg7, 0x0EFF001C, PMX_TEST_MODE);
+MUXCTRL(DV500_io3_cfg_reg8, 0x0EFF0020, PMX_GPIO0_7, PMX_SVB_PWM0);
+MUXCTRL(DV500_io3_cfg_reg9, 0x0EFF0024, PMX_GPIO1_0, PMX_SPI1_SCLK,
+        PMX_I2C5_SCL, PMX_EMMC_DATA4, PMX_PWM_OUT3_0_P, PMX_SPI_3WIRE_CLK,
+        PMX_reserved, PMX_THERMO_SD2);
+MUXCTRL(DV500_io3_cfg_reg10, 0x0EFF0028, PMX_GPIO1_1, PMX_SPI1_SDO,
+        PMX_I2C5_SDA, PMX_EMMC_DATA5, PMX_PWM_OUT3_1_P, PMX_SPI_3WIRE_DATA,
+        PMX_reserved, PMX_THERMO_SD3);
+MUXCTRL(DV500_io3_cfg_reg11, 0x0EFF002C, PMX_GPIO1_2, PMX_SPI1_SDI,
+        PMX_I2C6_SCL, PMX_EMMC_DATA6, PMX_PWM_OUT3_2_P, PMX_reserved,
+        PMX_reserved, PMX_VI_VS);
+MUXCTRL(DV500_io3_cfg_reg12, 0x0EFF0030, PMX_GPIO1_3, PMX_SPI1_CSN,
+        PMX_I2C6_SDA, PMX_EMMC_DATA7, PMX_PWM1_OUT3_0_P, PMX_SPI_3WIRE_CSN,
+        PMX_reserved, PMX_VI_HS);
+MUXCTRL(DV500_io3_cfg_reg13, 0x0EFF0034, PMX_SFC_CLK, PMX_EMMC_CLK);
+MUXCTRL(DV500_io3_cfg_reg14, 0x0EFF0038, PMX_SFC_CSN0, PMX_EMMC_CMD);
+MUXCTRL(DV500_io3_cfg_reg15, 0x0EFF003C, PMX_SFC_MOSI_IO0, PMX_EMMC_DATA0);
+MUXCTRL(DV500_io3_cfg_reg16, 0x0EFF0040, PMX_SFC_MISO_IO1, PMX_EMMC_DATA1);
+MUXCTRL(DV500_io3_cfg_reg17, 0x0EFF0044, PMX_SFC_WP_IO2, PMX_EMMC_DATA2);
+MUXCTRL(DV500_io3_cfg_reg18, 0x0EFF0048, PMX_SFC_HOLD_IO3, PMX_EMMC_DATA3);
+MUXCTRL(DV500_io3_cfg_reg19, 0x0EFF004C, PMX_GPIO1_4, PMX_EMMC_RST_N,
+        PMX_SFC_CSN1);
+MUXCTRL(DV500_io3_cfg_reg20, 0x0EFF0050, PMX_GPIO1_5, PMX_EMMC_DS);
+MUXCTRL(DV500_io3_cfg_reg21, 0x0EFF0054, PMX_GPIO1_6, PMX_UART0_RXD);
+MUXCTRL(DV500_io3_cfg_reg22, 0x0EFF0058, PMX_GPIO9_7, PMX_UART0_TXD);
 
 /*
  * AON pad-mux in the PMC (PMC_REG_BASE 0x11120000, pad block from +0x200).
- * Only the GPIO9 pads the vendor U-Boot configures are known; the rest of the
- * AON IOMUX is absent from the SDK sources, so index 0 is left "reserved".
  */
-MUXCTRL(DV500_aon_cfg_reg129, 0x11120204, PMX_reserved, PMX_GPIO9_0);
-MUXCTRL(DV500_aon_cfg_reg130, 0x11120208, PMX_reserved, PMX_GPIO9_1);
-MUXCTRL(DV500_aon_cfg_reg131, 0x1112020C, PMX_reserved, PMX_GPIO9_2);
-MUXCTRL(DV500_aon_cfg_reg132, 0x11120210, PMX_reserved, PMX_GPIO9_3);
-MUXCTRL(DV500_aon_cfg_reg133, 0x11120214, PMX_reserved, PMX_GPIO9_4);
-MUXCTRL(DV500_aon_cfg_reg134, 0x11120218, PMX_reserved, PMX_GPIO9_5);
-MUXCTRL(DV500_aon_cfg_reg135, 0x1112021C, PMX_reserved, PMX_GPIO9_6);
+MUXCTRL(DV500_aon_cfg_reg128, 0x11120200, PMX_PWR_RSTN);
+MUXCTRL(DV500_aon_cfg_reg129, 0x11120204, PMX_PWR_SEQ0, PMX_GPIO9_0,
+        PMX_reserved, PMX_PWM_OUT3_0_N, PMX_PWM1_OUT5_0_P);
+MUXCTRL(DV500_aon_cfg_reg130, 0x11120208, PMX_PWR_SEQ1, PMX_GPIO9_1,
+        PMX_UART5_TXD, PMX_PWM_OUT3_1_N, PMX_PWM1_OUT5_0_N);
+MUXCTRL(DV500_aon_cfg_reg131, 0x1112020C, PMX_PWR_BUTTON, PMX_GPIO9_2,
+        PMX_UART5_RXD, PMX_PWM_OUT3_2_N);
+MUXCTRL(DV500_aon_cfg_reg132, 0x11120210, PMX_PWR_STARTUP, PMX_GPIO9_3,
+        PMX_I2C1_SDA, PMX_PWM1_OUT3_0_N);
+MUXCTRL(DV500_aon_cfg_reg133, 0x11120214, PMX_PWR_WAKEUP0, PMX_GPIO9_4,
+        PMX_I2C2_SDA, PMX_PWM_OUT5_0_N);
+MUXCTRL(DV500_aon_cfg_reg134, 0x11120218, PMX_PWR_WAKEUP1, PMX_GPIO9_5,
+        PMX_I2C1_SCL, PMX_PWM1_OUT5_0_P);
+MUXCTRL(DV500_aon_cfg_reg135, 0x1112021C, PMX_PWR_EN, PMX_GPIO9_6, PMX_I2C2_SCL,
+        PMX_PWM1_OUT5_0_N);
 
 static const muxctrl_reg_t *DV500regs[] = {
-    &DV500_io0_cfg_reg0, &DV500_io0_cfg_reg1, &DV500_io0_cfg_reg2, &DV500_io0_cfg_reg3,
-    &DV500_io0_cfg_reg4, &DV500_io0_cfg_reg5, &DV500_io0_cfg_reg7, &DV500_io0_cfg_reg8,
-    &DV500_io0_cfg_reg10, &DV500_io0_cfg_reg11, &DV500_io0_cfg_reg12, &DV500_io0_cfg_reg13,
-    &DV500_io0_cfg_reg14, &DV500_io0_cfg_reg15, &DV500_io0_cfg_reg16, &DV500_io0_cfg_reg17,
-    &DV500_io0_cfg_reg18, &DV500_io0_cfg_reg19, &DV500_io0_cfg_reg20, &DV500_io0_cfg_reg21,
-    &DV500_io0_cfg_reg22, &DV500_io0_cfg_reg23, &DV500_io0_cfg_reg24, &DV500_io0_cfg_reg25,
-    &DV500_io0_cfg_reg26, &DV500_io0_cfg_reg27, &DV500_io0_cfg_reg28, &DV500_io0_cfg_reg29,
-    &DV500_io0_cfg_reg30,
-    &DV500_io0_cfg_reg31, &DV500_io0_cfg_reg32, &DV500_io0_cfg_reg33, &DV500_io0_cfg_reg34,
-    &DV500_io0_cfg_reg35, &DV500_io0_cfg_reg36, &DV500_io0_cfg_reg37, &DV500_io0_cfg_reg38,
-    &DV500_io0_cfg_reg39, &DV500_io0_cfg_reg40, &DV500_io0_cfg_reg41, &DV500_io0_cfg_reg42,
-    &DV500_io0_cfg_reg43, &DV500_io0_cfg_reg44, &DV500_io0_cfg_reg45, &DV500_io2_cfg_reg0,
-    &DV500_io2_cfg_reg1, &DV500_io2_cfg_reg2, &DV500_io2_cfg_reg4, &DV500_io2_cfg_reg5,
-    &DV500_io2_cfg_reg7,
-    &DV500_io2_cfg_reg9, &DV500_io2_cfg_reg10, &DV500_io2_cfg_reg11, &DV500_io2_cfg_reg12,
-    &DV500_io2_cfg_reg13, &DV500_io2_cfg_reg14, &DV500_io2_cfg_reg15, &DV500_io2_cfg_reg16,
-    &DV500_io2_cfg_reg17, &DV500_io2_cfg_reg18, &DV500_io2_cfg_reg19, &DV500_io2_cfg_reg20,
-    &DV500_io2_cfg_reg21, &DV500_io2_cfg_reg22, &DV500_io2_cfg_reg23, &DV500_io2_cfg_reg24,
-    &DV500_io2_cfg_reg25, &DV500_io2_cfg_reg26, &DV500_io2_cfg_reg27, &DV500_io2_cfg_reg28,
-    &DV500_io2_cfg_reg29, &DV500_io2_cfg_reg30, &DV500_io2_cfg_reg31, &DV500_io2_cfg_reg32,
-    &DV500_io2_cfg_reg33, &DV500_io2_cfg_reg34, &DV500_io2_cfg_reg35, &DV500_io2_cfg_reg36,
-    &DV500_io2_cfg_reg37, &DV500_io2_cfg_reg38, &DV500_io2_cfg_reg39, &DV500_io2_cfg_reg40,
-    &DV500_io2_cfg_reg41, &DV500_io3_cfg_reg0, &DV500_io3_cfg_reg1, &DV500_io3_cfg_reg2,
-    &DV500_io3_cfg_reg3, &DV500_io3_cfg_reg4, &DV500_io3_cfg_reg5, &DV500_io3_cfg_reg6,
+    &DV500_io0_cfg_reg0, &DV500_io0_cfg_reg1, &DV500_io0_cfg_reg2,
+    &DV500_io0_cfg_reg3, &DV500_io0_cfg_reg4, &DV500_io0_cfg_reg5,
+    &DV500_io0_cfg_reg6, &DV500_io0_cfg_reg7, &DV500_io0_cfg_reg8,
+    &DV500_io0_cfg_reg9, &DV500_io0_cfg_reg10, &DV500_io0_cfg_reg11,
+    &DV500_io0_cfg_reg12, &DV500_io0_cfg_reg13, &DV500_io0_cfg_reg14,
+    &DV500_io0_cfg_reg15, &DV500_io0_cfg_reg16, &DV500_io0_cfg_reg17,
+    &DV500_io0_cfg_reg18, &DV500_io0_cfg_reg19, &DV500_io0_cfg_reg20,
+    &DV500_io0_cfg_reg21, &DV500_io0_cfg_reg22, &DV500_io0_cfg_reg23,
+    &DV500_io0_cfg_reg24, &DV500_io0_cfg_reg25, &DV500_io0_cfg_reg26,
+    &DV500_io0_cfg_reg27, &DV500_io0_cfg_reg28, &DV500_io0_cfg_reg29,
+    &DV500_io0_cfg_reg30, &DV500_io0_cfg_reg31, &DV500_io0_cfg_reg32,
+    &DV500_io0_cfg_reg33, &DV500_io0_cfg_reg34, &DV500_io0_cfg_reg35,
+    &DV500_io0_cfg_reg36, &DV500_io0_cfg_reg37, &DV500_io0_cfg_reg38,
+    &DV500_io0_cfg_reg39, &DV500_io0_cfg_reg40, &DV500_io0_cfg_reg41,
+    &DV500_io0_cfg_reg42, &DV500_io0_cfg_reg43, &DV500_io0_cfg_reg44,
+    &DV500_io0_cfg_reg45, &DV500_io0_cfg_reg46, &DV500_io0_cfg_reg47,
+    &DV500_io0_cfg_reg48, &DV500_io0_cfg_reg49, &DV500_io0_cfg_reg50,
+    &DV500_io0_cfg_reg51, &DV500_io0_cfg_reg52, &DV500_io0_cfg_reg53,
+    &DV500_io0_cfg_reg54, &DV500_io0_cfg_reg55, &DV500_io0_cfg_reg56,
+    &DV500_io0_cfg_reg57, &DV500_io2_cfg_reg0, &DV500_io2_cfg_reg1,
+    &DV500_io2_cfg_reg2, &DV500_io2_cfg_reg3, &DV500_io2_cfg_reg4,
+    &DV500_io2_cfg_reg5, &DV500_io2_cfg_reg6, &DV500_io2_cfg_reg7,
+    &DV500_io2_cfg_reg8, &DV500_io2_cfg_reg9, &DV500_io2_cfg_reg10,
+    &DV500_io2_cfg_reg11, &DV500_io2_cfg_reg12, &DV500_io2_cfg_reg13,
+    &DV500_io2_cfg_reg14, &DV500_io2_cfg_reg15, &DV500_io2_cfg_reg16,
+    &DV500_io2_cfg_reg17, &DV500_io2_cfg_reg18, &DV500_io2_cfg_reg19,
+    &DV500_io2_cfg_reg20, &DV500_io2_cfg_reg21, &DV500_io2_cfg_reg22,
+    &DV500_io2_cfg_reg23, &DV500_io2_cfg_reg24, &DV500_io2_cfg_reg25,
+    &DV500_io2_cfg_reg26, &DV500_io2_cfg_reg27, &DV500_io2_cfg_reg28,
+    &DV500_io2_cfg_reg29, &DV500_io2_cfg_reg30, &DV500_io2_cfg_reg31,
+    &DV500_io2_cfg_reg32, &DV500_io2_cfg_reg33, &DV500_io2_cfg_reg34,
+    &DV500_io2_cfg_reg35, &DV500_io2_cfg_reg36, &DV500_io2_cfg_reg37,
+    &DV500_io2_cfg_reg38, &DV500_io2_cfg_reg39, &DV500_io2_cfg_reg40,
+    &DV500_io2_cfg_reg41, &DV500_io3_cfg_reg0, &DV500_io3_cfg_reg1,
+    &DV500_io3_cfg_reg2, &DV500_io3_cfg_reg3, &DV500_io3_cfg_reg4,
+    &DV500_io3_cfg_reg5, &DV500_io3_cfg_reg6, &DV500_io3_cfg_reg7,
     &DV500_io3_cfg_reg8, &DV500_io3_cfg_reg9, &DV500_io3_cfg_reg10,
-    &DV500_io3_cfg_reg11, &DV500_io3_cfg_reg12,
-    &DV500_aon_cfg_reg129, &DV500_aon_cfg_reg130, &DV500_aon_cfg_reg131, &DV500_aon_cfg_reg132,
-    &DV500_aon_cfg_reg133, &DV500_aon_cfg_reg134, &DV500_aon_cfg_reg135,
+    &DV500_io3_cfg_reg11, &DV500_io3_cfg_reg12, &DV500_io3_cfg_reg13,
+    &DV500_io3_cfg_reg14, &DV500_io3_cfg_reg15, &DV500_io3_cfg_reg16,
+    &DV500_io3_cfg_reg17, &DV500_io3_cfg_reg18, &DV500_io3_cfg_reg19,
+    &DV500_io3_cfg_reg20, &DV500_io3_cfg_reg21, &DV500_io3_cfg_reg22,
+    &DV500_aon_cfg_reg128, &DV500_aon_cfg_reg129, &DV500_aon_cfg_reg130,
+    &DV500_aon_cfg_reg131, &DV500_aon_cfg_reg132, &DV500_aon_cfg_reg133,
+    &DV500_aon_cfg_reg134, &DV500_aon_cfg_reg135,
     0,
 };
 #endif /* IPCHW_PADMUX_V5 */

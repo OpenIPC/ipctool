@@ -107,6 +107,7 @@ several banks needs no special handling.
 | `DV300` | Hi3516D V300 | 113 | agrees | workbook, EN + CN |
 | `RCV100` | Hi3536C V100 | 77 | agrees | workbook, EN + CN |
 | `DV100` | Hi3536D V100 | 47 | agrees | workbook, EN + CN |
+| `DV500` | Hi3519D V500 (+Hi3516D V500, see below) | 131 | agrees | workbook, CN |
 | `AV200` | Hi3519 V101, Hi3516A V200 (+Hi3559/Hi3556 V100) | 106 | agrees | workbook, 4 editions |
 
 Every one was run against at least two independent editions -- two data sheet
@@ -119,8 +120,7 @@ spelling). `CV300`'s count is 66 against 65 registers because
 `CV300_muxctrl_reg66` is the `IPCHW_PADMUX_ADDR_NONE` sentinel, which no
 document has and is not supposed to.
 
-Two tables still disagree with their documents, and they are not the same
-kind of problem. **Incomplete is fine; wrong is not.** A pad a table does not
+One table still disagrees with its document. **Incomplete is fine; wrong is not.** A pad a table does not
 describe is simply not offered -- `ipchw_padmux_by_pad()` returns nothing for
 it, `get()` says nothing, `set()` refuses -- which is exactly how every pad
 behaves on a family that has no table at all. A row that names the wrong
@@ -184,24 +184,17 @@ function does not degrade, it misleads.
   the id is the thing to capture from the board. Until then this is left
   alone: changing `CV610regs` to the TFBGA map would break the three QFN SKUs
   and the CV608 it is currently right about.
-- **`DV500`** is partial and nothing in it is wrong -- `--pinout` exits 2 on
-  it, not 1. It was entered against **Hi3519DV500**, which fits it far better
-  than Hi3516DV500 (the two parts differ on 26 of their 131 registers, the
-  same SKU split as CV610). 131 registers in the workbook against 102 rows,
-  29 absent entirely, and 44 of the rows present carry `"reserved"` at
-  selector 0 where the document names the GPIO. Every one of the 96 differing
-  rows is a strict **subset** of the document: each function it names sits at
-  the right selector value, so nothing is shifted the way the V2 tables were.
-  Filling it in is additive, a register at a time. Two different releases of
-  the workbook give the same verdict, so it is the table that is short and
-  not the document that is stale.
 
-  Five rows used to be genuinely wrong and are now fixed: the table called
-  `SVB_PWM0/1/2` plain `PWM0/1/2`, and spelled `MDCK` and `MDIO` as `MDCLK0`
-  and `MDIO0`. The document has **no** plain PWM on this part at all, so
-  those three were not a harmless abbreviation -- `ipchw_padmux_by_prefix
-  ("PWM")` matched them, which is exactly the `SVB_PWM` versus `PWM`
-  confusion this file warns about further down.
+`DV500` serves two SoCs. Hi3516DV500's workbook has the same 131 registers
+with every function at the same selector value; the checker reports 24 rows
+because it spells the first receiver's lanes `MIPI_RX_*` rather than
+`MIPI_RX0_*`, leaves out the second receiver it does not bring out, and its
+two editions disagree with each other on two `PWR_*` names. The English
+workbooks spell eight eMMC functions `eMMC...`; the table has the Chinese
+edition's `EMMC...`, which is how every other table here spells them. On this
+part GPIO is often **not** selector 0: the JTAG, DSI, LSADC, PWR and MIPI pads
+have it at 1 and `GPIO4_3` has it at 3.
+
 `AV200` serves four SoCs and there are workbooks for all of them, in two
 places that do not look like each other:
 

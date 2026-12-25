@@ -1396,6 +1396,34 @@ static void check_pads_unique(const char *chip, const ipchw_padmux_t *rows,
     }
 }
 
+/* The hi3519dv500 dev board has an IR-cut coil on two JTAG pads: GPIO is
+ * selector 1 there, and 0 is where the chip comes up. */
+static void test_dv500_pads(void) {
+    puts("Hi3519DV500: pads whose GPIO is not selector 0");
+
+    static const struct {
+        int pad, gpio_func;
+        uint32_t address;
+        const char *selector0;
+    } want[] = {
+        {36, 1, 0x10260058, "JTAG_TRSTN"}, {39, 1, 0x10260064, "JTAG_TDO"},
+        {43, 1, 0x10260078, "DSI_D3N"},    {35, 3, 0x10260054, "TEST_CLK"},
+        {72, 1, 0x11120204, "PWR_SEQ0"},   {10, 0, 0x0EFF002C, "GPIO1_2"},
+        {11, 0, 0x0EFF0030, "GPIO1_3"},
+    };
+
+    as_chip(HISI_OT, "3519DV500");
+    for (size_t i = 0; i < sizeof(want) / sizeof(*want); i++) {
+        ipchw_padmux_t rows[16];
+        int n = ipchw_padmux_by_pad(want[i].pad, rows, 16);
+        if (n == IPCHW_PADMUX_NO_TABLE)
+            return; /* trimmed out of this build */
+        CHECK(n >= 1 && rows[0].address == want[i].address &&
+              rows[0].gpio_func == want[i].gpio_func &&
+              !strcmp(rows[0].func_name, want[i].selector0));
+    }
+}
+
 static void test_table_integrity(void) {
     puts("table sweep: every compiled-in family");
 
@@ -2369,6 +2397,7 @@ int main(void) {
     test_axera();
 #endif
     test_refusals_do_not_exit();
+    test_dv500_pads();
     test_table_integrity();
 #ifdef IPCHW_VENDOR_SSTAR
     test_sstar_families();
