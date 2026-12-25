@@ -745,6 +745,27 @@ static void test_sstar(void) {
     CHECK((r.flags & IPCHW_PADMUX_F_GPIO) != 0);
     CHECK(r.gpio_name && !strcmp(r.gpio_name, "PAD_UART1_RX"));
 
+    puts("SigmaStar: the GPIO field wins over a group's mode");
+    for (int i = 0; i < 2; i++) {
+        as_chip(i ? IFADO : INFINITY6C, "SSC37X");
+        regs_reset();
+        CHECK(ipchw_padmux_set(5, "SDIO_MODE_1") == 0);
+        CHECK(ipchw_padmux_get(5, &r) == 1);
+        CHECK(r.func_name && !strcmp(r.func_name, "SDIO_MODE_1"));
+        fake_write(0x1F207C14, 0x0008, 16);
+        CHECK(ipchw_padmux_get(5, &r) == 1);
+        CHECK((r.flags & IPCHW_PADMUX_F_GPIO) != 0);
+        CHECK(ipchw_padmux_get(4, &r) == 1);
+        CHECK(r.func_name && !strcmp(r.func_name, "SDIO_MODE_1"));
+
+        regs_reset();
+        CHECK(ipchw_padmux_set(10, IPCHW_PADMUX_GPIO) == 0);
+        CHECK(ipchw_padmux_set(10, "EJ_MODE_2") == 0);
+        fake_write(0x1F207C28, 0x0008, 16);
+        CHECK(ipchw_padmux_get(10, &r) == 1);
+        CHECK(r.func_name && !strcmp(r.func_name, "EJ_MODE_2"));
+    }
+
     puts("SigmaStar: a pad the vendor muxes from a bank this table cannot "
          "reach");
     /* Measured on an SSC30KQ. m_stPadMuxTbl gives PAD_ETH_RN..PAD_USB2_DP a

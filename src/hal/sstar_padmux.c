@@ -134,6 +134,23 @@ static int sstar_walk(padmux_match_fn match, const void *arg, int pad,
     return found;
 }
 
+static int gpio_asserted(const sstar_family_t *fam, const sstar_pad_t *pd,
+                         const padmux_io_t *io) {
+    int positive = 0;
+
+    for (int g = 0; g < pd->ngpio; g++) {
+        const sstar_field_t *f = &fam->gpio_fields[pd->gpio_first + g];
+        uint32_t val;
+        if (!io->read(f->address, &val, SSTAR_PORT_BITS))
+            return IPCHW_PADMUX_IO;
+        if ((val & f->mask) != f->val)
+            return 0;
+        if (f->val != 0)
+            positive = 1;
+    }
+    return positive;
+}
+
 /* Which claim on this pad is live.
  *
  * Two passes, because a few modes are selected by a ZERO field -- the boot
@@ -151,6 +168,10 @@ static int sstar_get(int pad, ipchw_padmux_t *out, const padmux_io_t *io) {
     if (pad_is_dark(pd))
         return 0;
 
+    int gpio_on = gpio_asserted(fam, pd, io);
+    if (gpio_on < 0)
+        return gpio_on;
+
     const sstar_mode_t *live = NULL; /* what the pad is carrying */
     int positive = 0;                /* how many non-zero claims are asserted */
 
@@ -158,6 +179,8 @@ static int sstar_get(int pad, ipchw_padmux_t *out, const padmux_io_t *io) {
         for (int k = 0; k < pd->nmodes; k++) {
             const sstar_mode_t *m = pad_mode(fam, pd, k);
             if ((m->val != 0) != (pass == 0))
+                continue;
+            if (gpio_on && m - fam->modes >= fam->above_gpio)
                 continue;
 
             uint32_t val;

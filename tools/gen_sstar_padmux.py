@@ -477,6 +477,11 @@ def parse_family(kernel, family):
             name = mode_name_from_macro(mode_id, mid)
         modes.append((mid, name, next(iter(tuples[mid]))))
 
+    above_gpio = len(modes)
+    if "PRIORITY_GREATER_GPIO" in defs.raw:
+        limit = defs.value("PRIORITY_GREATER_GPIO")
+        above_gpio = sum(1 for mid, _, _ in modes if mid <= limit)
+
     return {
         "family": family,
         "tag": FAMILIES[family][0],
@@ -485,6 +490,7 @@ def parse_family(kernel, family):
         "per_pad": per_pad,
         "gpio_tuple": gpio_tuple,
         "modes": modes,
+        "above_gpio": above_gpio,
         "rows": len(rows),
         "dropped": dropped,
         "misc_dropped": misc_dropped,
@@ -623,7 +629,8 @@ def emit(families, argv):
         w("")
         w("static const sstar_family_t %s_padmux = {" % tag)
         w("    %s_modes, %d, %s_pads, %d," % (tag, len(fam["modes"]), tag, len(pads)))
-        w("    %s_pool, %s_gpio_fields, %s_unnamed_fields," % (tag, tag, tag))
+        w("    %s_pool, %s_gpio_fields, %s_unnamed_fields, %d,"
+          % (tag, tag, tag, fam["above_gpio"]))
         w("};")
         w("")
 

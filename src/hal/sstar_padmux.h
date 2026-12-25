@@ -326,7 +326,7 @@ static const sstar_pad_t I6B_pads[] = {
 
 static const sstar_family_t I6B_padmux = {
     I6B_modes, 135, I6B_pads, 97,
-    I6B_pool, I6B_gpio_fields, I6B_unnamed_fields,
+    I6B_pool, I6B_gpio_fields, I6B_unnamed_fields, 135,
 };
 
 /* I6E -- INFINITY6E (Pudding): 127 pads, 260 modes, 876 claims.
@@ -924,7 +924,7 @@ static const sstar_pad_t I6E_pads[] = {
 
 static const sstar_family_t I6E_padmux = {
     I6E_modes, 260, I6E_pads, 127,
-    I6E_pool, I6E_gpio_fields, I6E_unnamed_fields,
+    I6E_pool, I6E_gpio_fields, I6E_unnamed_fields, 260,
 };
 
 /* I6C -- INFINITY6C (Maruko): 86 pads, 173 modes, 635 claims.
@@ -1444,7 +1444,7 @@ static const sstar_pad_t I6C_pads[] = {
 
 static const sstar_family_t I6C_padmux = {
     I6C_modes, 173, I6C_pads, 86,
-    I6C_pool, I6C_gpio_fields, I6C_unnamed_fields,
+    I6C_pool, I6C_gpio_fields, I6C_unnamed_fields, 2,
 };
 
 /* IFADO -- Ifado (SSC373, SSC375): 82 pads, 150 modes, 472 claims.
@@ -1818,7 +1818,7 @@ static const sstar_pad_t IFADO_pads[] = {
 
 static const sstar_family_t IFADO_padmux = {
     IFADO_modes, 150, IFADO_pads, 82,
-    IFADO_pool, IFADO_gpio_fields, IFADO_unnamed_fields,
+    IFADO_pool, IFADO_gpio_fields, IFADO_unnamed_fields, 2,
 };
 
 #endif /* HAL_SSTAR_PADMUX_H */
