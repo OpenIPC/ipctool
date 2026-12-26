@@ -13,6 +13,9 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#ifdef IPCHW_VENDOR_REALTEK
+#include "hal/realtek.h"
+#endif
 #include "tools.h"
 
 int chip_generation;
@@ -58,6 +61,10 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_NOVATEK
     /* NA51023 (NT96672, NT9851x): a MIPS 24KEc, "machine : Novatek ..." */
     {"Novatek", novatek_detect_cpu, VENDOR_NOVATEK, novatek_setup_hal},
+#endif
+#ifdef IPCHW_VENDOR_REALTEK
+    /* RTS3903 (Taroko/RLX): "system type : RLX Linux for IPCam Platform" */
+    {"RLX", rts3903_detect_cpu, VENDOR_REALTEK, realtek_setup_hal},
 #endif
 #endif
 #ifdef __arm__
@@ -159,6 +166,13 @@ static bool generic_detect_cpu() {
     if (!res) {
         res = line_from_file("/proc/cpuinfo", "machine.+:.(\\w+)",
                 buf, sizeof(buf));
+    }
+    /* Lexra/RLX kernels (Realtek RTS3903) report "machine : Unknown" and
+     * name the platform in "system type" instead. */
+    if (!strcmp(buf, "Unknown") || !strcmp(buf, "unknown")) {
+        if (line_from_file("/proc/cpuinfo", "system type.+:.(\\w+)",
+                buf, sizeof(buf)))
+            res = true;
     }
     strcpy(chip_manufacturer, buf);
 
