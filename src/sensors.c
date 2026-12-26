@@ -164,6 +164,15 @@ static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
     if (i2c_change_addr(fd, i2c_addr) < 0)
         return false;
 
+    // Check the 10-bit IMX585 ID (0x259) before writable mode registers.
+    if (i2c_addr && READ_0(0x5A1D) == 0x59) {
+        int hi = READ_0(0x5A1E);
+        if (hi >= 0 && (hi & 3) == 2) {
+            strcpy(ctx->sensor_id, "IMX585");
+            return true;
+        }
+    }
+
     // 0x3057 is Y_OUT_SIZE MSB and is host-writable: IMX335 reads 0x06
     // here after a WDR-cropping cycle (#157). Disambiguate via OB
     // cropping defaults that survive sensor re-initialisation:
@@ -288,7 +297,8 @@ static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
     }
 
     int r31DC = READ(0x1DC);
-    if (r31DC != 0xFF) {
+    // Masking -1 would match IMX327.
+    if (r31DC >= 0 && r31DC != 0xFF) {
         switch (r31DC & 6) {
         case 4:
             sprintf(ctx->sensor_id, "IMX307");

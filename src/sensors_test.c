@@ -320,12 +320,41 @@ static void compare(FILE *golden) {
 
 /* ---- the parts the sweep cannot reach ---------------------------------- */
 
-/* Sony has no ID register: detect_sony_sensor() is a decision tree over
- * initialisation defaults, so there is no value to sweep. These are the two
- * disambiguations that field reports paid for, and they are checked by hand
- * so a refactor cannot quietly undo them. */
 static void check_sony(void) {
     sensor_ctx_t ctx;
+
+    mock_addr = 0x34;
+    for (int hi = -1; hi <= 0xff; hi++) {
+        memset(&ctx, 0, sizeof(ctx));
+        mock_clear();
+        mock_set(0x5a1d, 2, 1, 0x59);
+        mock_set(0x5a1e, 2, 1, hi);
+        int match = hi >= 0 && hi % 4 == 2;
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr) == match);
+        if (match)
+            CHECK(!strcmp(ctx.sensor_id, "IMX585"));
+    }
+    mock_clear();
+    mock_set(0x5a1e, 2, 1, 2);
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+    mock_set(0x5a1d, 2, 1, 0x58);
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+    mock_clear();
+    mock_set(0x5a1d, 2, 1, 0x59);
+    mock_set(0x5a1e, 2, 1, 0x02);
+    mock_set(0x3057, 2, 1, 0x06); /* IMX347 fallback */
+    CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+    CHECK(!strcmp(ctx.sensor_id, "IMX585"));
+    mock_clear();
+    mock_set(0x5a1d, 2, 1, 0x59);
+    mock_set(0x5a1e, 2, 1, 0x01);
+    mock_set(0x316a, 2, 1, 0x00);
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr)); /* unreadable 0x31dc */
+    mock_set(0x30a4, 2, 1, 0xa0);
+    mock_set(0x3c44, 2, 1, 0x06);
+    CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+    CHECK(!strcmp(ctx.sensor_id, "IMX664"));
+    mock_addr = 0x60;
 
     /* #157: 0x3057 is host-writable, so an IMX335 that has been through a WDR
      * crop reads 0x06 there and used to come back IMX347. The OB cropping
@@ -1009,7 +1038,7 @@ static int ports_nopened;
 static int ports_open(int adapter_nr) {
     if (ports_nopened < (int)ARRCNT(ports_opened))
         ports_opened[ports_nopened++] = adapter_nr;
-    if (adapter_nr != 4 && adapter_nr != 5)
+    if (adapter_nr != 3 && adapter_nr != 4 && adapter_nr != 5)
         return -1;
     return universal_open_sensor_fd("/dev/null");
 }
@@ -1129,6 +1158,29 @@ static void check_sensor_ports(void) {
     CHECK(!port_addr.addrs && !port_addr.clock_on);
     mock_addr = 0x60;
     hal_sensor_port_addrs = NULL;
+
+    /* DV500 port 2 is I2C3. */
+    static const int dv500_buses[] = {4, 5, 3, 6, -1};
+    static unsigned char sony_addrs[] = {0x34, 0};
+    static sensor_addr_t sony[] = {{SENSOR_SONY, sony_addrs}, {0, NULL}};
+    hal_sensor_buses = dv500_buses;
+    possible_i2c_addrs = sony;
+    ports_sensor_bus = 3;
+    mock_addr = 0x34;
+    mock_clear();
+    mock_set(0x5a1d, 2, 1, 0x59);
+    mock_set(0x5a1e, 2, 1, 0x02);
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(ipchw_sensor_probe(1, &s) == 0);
+    CHECK(ipchw_sensor_probe(2, &s) == 1);
+    CHECK(s.bus == 3 && !strcmp(s.model, "imx585") && !s.twin[0]);
+    CHECK(i2c_adapter_nr == 0);
+    /* ipcinfo --short-sensor */
+    const char *short_name = getsensorshort();
+    CHECK(short_name && !strcmp(short_name, "imx585"));
+    CHECK(i2c_adapter_nr == 3);
+    i2c_adapter_nr = 0;
+    mock_addr = 0x60;
 
     hal_sensor_buses = NULL;
     hal_cleanup = NULL;
