@@ -374,6 +374,22 @@ static void check_sony(void) {
         fprintf(stderr, "    (#157 IMX335 vs IMX347: got \"%s\")\n",
                 ctx.sensor_id);
 
+    /* The same IMX335 in 2592x1520 line WDR, as read on a GK7205V300: the crop
+     * start at 0x3074 is 0x50, and 0x70 with the picture flipped. */
+    static const int crop_start[] = {0x50, 0x70};
+    for (size_t i = 0; i < ARRCNT(crop_start); i++) {
+        memset(&ctx, 0, sizeof(ctx));
+        mock_clear();
+        mock_set(0x3057, 2, 1, 0x06);
+        mock_set(0x3072, 2, 1, 0x28);
+        mock_set(0x3074, 2, 1, crop_start[i]);
+        mock_set(0x316a, 2, 1, 0x7e);
+        mock_set(0x3b00, 2, 1, 0x00);
+        mock_set(0x300b, 2, 1, 0x00);
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+        CHECK(!strcmp(ctx.sensor_id, "IMX335"));
+    }
+
     memset(&ctx, 0, sizeof(ctx));
     mock_clear();
     mock_set(0x3057, 2, 1, 0x06);
