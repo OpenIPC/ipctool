@@ -494,7 +494,7 @@ static void check_gc8613(void) {
         unsigned char addr;
         uint32_t low;
         bool found;
-    } cases[] = {{0x62, 0x23, true}, {0x62, 0x13, false}, {0x6e, 0x23, false}};
+    } cases[] = {{0x62, 0x13, true}, {0x20, 0x13, true}, {0x62, 0x23, false}};
     unsigned char saved = mock_addr;
 
     for (size_t i = 0; i < ARRCNT(cases); i++) {
@@ -502,8 +502,7 @@ static void check_gc8613(void) {
         mock_clear();
         mock_addr = cases[i].addr;
         mock_set(0x3f0, 2, 1, 0x86);
-        mock_set(0x3f1, 2, 1, 0x00);
-        mock_set(0x3f2, 2, 1, cases[i].low);
+        mock_set(0x3f1, 2, 1, cases[i].low);
         bool ok = detect_galaxycore_sensor(&ctx, 0, cases[i].addr);
         CHECK(ok == cases[i].found);
         if (ok)

@@ -1131,6 +1131,7 @@ galaxycore 2093 GC2093
 galaxycore 3003 GC3003
 galaxycore 4023 GC4023
 galaxycore 4653 GC4653
+galaxycore 8613 GC8613
 galaxycore-legacy 1004 GC1004
 galaxycore-legacy 1024 GC1024
 galaxycore-legacy 1034 GC1034

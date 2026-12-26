@@ -1032,13 +1032,6 @@ static int detect_galaxycore_sensor(sensor_ctx_t *ctx, int fd,
     if (prod_msb == -1 || prod_lsb == -1)
         return false;
 
-    if (prod_msb == 0x86 && i2c_addr == 0x62 &&
-        i2c_read_register(fd, i2c_addr, 0x3f2, 2, 1) == 0x23) {
-        strcpy(ctx->sensor_id, "GC8613");
-        ctx->reg_width = 2;
-        return true;
-    }
-
     int wide = prod_msb << 8 | prod_lsb;
     switch (wide) {
     // GC1084 and GC3003 as the Xiongmai V200 isp daemons read them, at
@@ -1050,6 +1043,7 @@ static int detect_galaxycore_sensor(sensor_ctx_t *ctx, int fd,
     case 0x2093:
     case 0x4023:
     case 0x4653:
+    case 0x8613:
         // named through two-byte addresses, so that is what the part takes
         sprintf(ctx->sensor_id, "GC%04x", wide);
         ctx->reg_width = 2;

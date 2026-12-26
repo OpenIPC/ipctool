@@ -28,7 +28,7 @@ static sensor_addr_t sstar_possible_i2c_addrs[] = {
     {0, NULL},
 };
 
-static unsigned char ifliegen_gc_addrs[] = {0x42, 0x52, 0x62, 0x6E, 0};
+static unsigned char ifliegen_gc_addrs[] = {0x20, 0x42, 0x52, 0x62, 0x6E, 0};
 
 static sensor_addr_t ifliegen_possible_i2c_addrs[] = {
     {SENSOR_SONY, sony_addrs},
