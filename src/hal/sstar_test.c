@@ -165,6 +165,17 @@ int main(void) {
     chip_generation = INFINITY6C;
     CHECK(!sstar_get_die_id(die, sizeof(die)));
 
+    /* Ifliegen has its own ID, and its kernel says "SGS". */
+    {
+        char name[128] = "unknown";
+        generation_reg = IFLIEGEN;
+        chip_generation = 0;
+        CHECK(sgs_detect_cpu(name) && !strcmp(name, "SSC38X"));
+        CHECK(chip_generation == IFLIEGEN);
+        generation_reg = INFINITY6C;
+        CHECK(!sgs_detect_cpu(name));
+    }
+
     /* A generation with no case is still SigmaStar's, just unnamed. */
     CHECK(detects(PIONEER3, "unknown"));
 

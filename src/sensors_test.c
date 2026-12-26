@@ -488,6 +488,29 @@ static void check_galaxycore_reg_width(void) {
     }
 }
 
+/* A GC8613's ID is in 0x3f0 and 0x3f2, at an address of its own. */
+static void check_gc8613(void) {
+    static const struct {
+        unsigned char addr;
+        uint32_t low;
+        bool found;
+    } cases[] = {{0x62, 0x13, true}, {0x20, 0x13, true}, {0x62, 0x23, false}};
+    unsigned char saved = mock_addr;
+
+    for (size_t i = 0; i < ARRCNT(cases); i++) {
+        sensor_ctx_t ctx = {0};
+        mock_clear();
+        mock_addr = cases[i].addr;
+        mock_set(0x3f0, 2, 1, 0x86);
+        mock_set(0x3f1, 2, 1, cases[i].low);
+        bool ok = detect_galaxycore_sensor(&ctx, 0, cases[i].addr);
+        CHECK(ok == cases[i].found);
+        if (ok)
+            CHECK(!strcmp(ctx.sensor_id, "GC8613") && ctx.reg_width == 2);
+    }
+    mock_addr = saved;
+}
+
 /* ---- a GC4653 on a Hi3516CV610 ---------------------------------------- */
 
 /* On that SoC the register read is one transfer, the address and then a
@@ -1141,6 +1164,7 @@ int main(int argc, char **argv) {
     check_vendor_dependent();
     check_smartsens_variants();
     check_galaxycore_reg_width();
+    check_gc8613();
     check_galaxycore_on_cv610();
     check_galaxycore_split_read_keeps_sweep_cutoff();
     check_probe_restores_console();
