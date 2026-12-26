@@ -212,15 +212,21 @@ static bool xm_v200_write(uint32_t addr, uint32_t val) {
     return ok;
 }
 
-/* Put back what was changed: all of it when setup failed half way, else only
- * registers that still hold what was left in them. */
+/* Put back what was changed. Unless setup failed half way (all), only while
+ * every register still holds what was left in it: a streamer that started
+ * meanwhile muxes the pad to the same value, and shows in the PLL or a
+ * divider, so one register that differs means the clock is its. */
 static void xm_v200_undo(bool all) {
-    while (xm_done) {
-        uint32_t now, i = --xm_done;
+    uint32_t now;
 
-        if (xm_clk[i].left &&
-            (all || (mem_reg(xm_clk[i].addr, &now, OP_READ) &&
-                     now == xm_clk[i].left)))
+    for (unsigned i = 0; !all && i < xm_done; i++)
+        if (xm_clk[i].left && (!mem_reg(xm_clk[i].addr, &now, OP_READ) ||
+                               now != xm_clk[i].left))
+            xm_done = 0;
+    while (xm_done) {
+        unsigned i = --xm_done;
+
+        if (xm_clk[i].left)
             xm_v200_write(xm_clk[i].addr, xm_was[i]);
     }
 }
@@ -231,18 +237,14 @@ static void xm_v200_enable_sensor_clock() {
     bool v200 = !strcmp(chip_name, "XM530V200");
 
     if (xm_done || !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ) ||
-        !mem_reg(XM_V200_SNS_DIV, &div, OP_READ) ||
-        !mem_reg(XM_MCLK_PAD, &pad, OP_READ))
-        return;
-    /* Clocked by another owner. On the XM535 the PLL does not tell: the
-     * kernel starts it, a stopped streamer leaves it on, and the W1 streams
-     * on a program with bit 24 clear. The pad and the divider do. */
-    if (v200 ? (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON : pad == 0x82 && div)
+        !mem_reg(XM_V200_SNS_DIV, &div, OP_READ))
         return;
     /* only OpenIPC's kernels tell the XM535s apart; the vendor's says XM535,
      * and is left alone */
     xm_clk = xm535_clk;
     if (v200) {
+        if ((pll & XM_V200_PLL_ON) == XM_V200_PLL_ON)
+            return; /* clocked by another owner */
         xm_clk = xm_v200_clk;
         n = ARRCNT(xm_v200_clk);
     } else if (!strcmp(chip_name, "XM535W1")) {
@@ -253,6 +255,13 @@ static void xm_v200_enable_sensor_clock() {
     } else if (strcmp(chip_name, "XM535D1")) {
         return;
     }
+    /* Clocked by another owner: on the XM535 the PLL does not tell, as the
+     * kernel starts it, a stopped streamer leaves it on, and the W1 streams
+     * on a program with bit 24 clear. The divider with any lens' pad does. */
+    for (unsigned i = 0; !v200 && div && i < n; i++)
+        if ((xm_clk[i].addr & 0xfff00000) != XM_V200_SYS &&
+            (!mem_reg(xm_clk[i].addr, &pad, OP_READ) || pad == xm_clk[i].val))
+            return;
 
     /* A clock started for a bus that will not open is stopped by
      * getsensorid() on its way out. */
