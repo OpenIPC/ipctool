@@ -1478,6 +1478,9 @@ struct padmux_names {
     char FUART_2W_MODE_4[sizeof "FUART_2W_MODE_4"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+    char FUART_2W_MODE_5[sizeof "FUART_2W_MODE_5"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
     char FUART_MODE_1[sizeof "FUART_MODE_1"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -7138,6 +7141,9 @@ struct padmux_names {
 #if defined(IPCHW_PADMUX_INGENIC)
     char SD0[sizeof "SD0"];
 #endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    char SD0_BOOT_MODE_1[sizeof "SD0_BOOT_MODE_1"];
+#endif
 #if defined(IPCHW_PADMUX_FH)
     char SD0_CD[sizeof "SD0_CD"];
 #endif
@@ -7544,6 +7550,9 @@ struct padmux_names {
     char SDIO_MODE_4[sizeof "SDIO_MODE_4"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+    char SDIO_MODE_5[sizeof "SDIO_MODE_5"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
     char SDIO_RST_MODE_1[sizeof "SDIO_RST_MODE_1"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -7575,6 +7584,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     char SD_MODE[sizeof "SD_MODE"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    char SD_MODE_1[sizeof "SD_MODE_1"];
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
     char SD_PWR_EN[sizeof "SD_PWR_EN"];
@@ -7998,6 +8010,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     char SPI0_MODE_4[sizeof "SPI0_MODE_4"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    char SPI0_MODE_5[sizeof "SPI0_MODE_5"];
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
     char SPI0_PC[sizeof "SPI0_PC"];
@@ -8576,6 +8591,12 @@ struct padmux_names {
     char SR01_MIPI_MODE[sizeof "SR01_MIPI_MODE"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+    char SR01_MIPI_MODE_1[sizeof "SR01_MIPI_MODE_1"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    char SR01_PDN_MODE_1[sizeof "SR01_PDN_MODE_1"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
     char SR01_RST_MODE_1[sizeof "SR01_RST_MODE_1"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -8607,6 +8628,9 @@ struct padmux_names {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     char SR0_MIPI_MODE_4[sizeof "SR0_MIPI_MODE_4"];
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+    char SR0_MIPI_MODE_5[sizeof "SR0_MIPI_MODE_5"];
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
     char SR0_MODE_1[sizeof "SR0_MODE_1"];
@@ -11664,6 +11688,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_FUART_2W_MODE_4 ((uint16_t)offsetof(struct padmux_names, FUART_2W_MODE_4))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_FUART_2W_MODE_5 ((uint16_t)offsetof(struct padmux_names, FUART_2W_MODE_5))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_FUART_MODE_1 ((uint16_t)offsetof(struct padmux_names, FUART_MODE_1))
@@ -17326,6 +17353,9 @@ static inline const char *padmux_name(uint16_t off) {
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_SD0 ((uint16_t)offsetof(struct padmux_names, SD0))
 #endif
+#if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SD0_BOOT_MODE_1 ((uint16_t)offsetof(struct padmux_names, SD0_BOOT_MODE_1))
+#endif
 #if defined(IPCHW_PADMUX_FH)
 #define PMX_SD0_CD ((uint16_t)offsetof(struct padmux_names, SD0_CD))
 #endif
@@ -17732,6 +17762,9 @@ static inline const char *padmux_name(uint16_t off) {
 #define PMX_SDIO_MODE_4 ((uint16_t)offsetof(struct padmux_names, SDIO_MODE_4))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SDIO_MODE_5 ((uint16_t)offsetof(struct padmux_names, SDIO_MODE_5))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SDIO_RST_MODE_1 ((uint16_t)offsetof(struct padmux_names, SDIO_RST_MODE_1))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -17763,6 +17796,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SD_MODE ((uint16_t)offsetof(struct padmux_names, SD_MODE))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SD_MODE_1 ((uint16_t)offsetof(struct padmux_names, SD_MODE_1))
 #endif
 #if defined(IPCHW_PADMUX_AXERA)
 #define PMX_SD_PWR_EN ((uint16_t)offsetof(struct padmux_names, SD_PWR_EN))
@@ -18186,6 +18222,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SPI0_MODE_4 ((uint16_t)offsetof(struct padmux_names, SPI0_MODE_4))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SPI0_MODE_5 ((uint16_t)offsetof(struct padmux_names, SPI0_MODE_5))
 #endif
 #if defined(IPCHW_PADMUX_INGENIC)
 #define PMX_SPI0_PC ((uint16_t)offsetof(struct padmux_names, SPI0_PC))
@@ -18764,6 +18803,12 @@ static inline const char *padmux_name(uint16_t off) {
 #define PMX_SR01_MIPI_MODE ((uint16_t)offsetof(struct padmux_names, SR01_MIPI_MODE))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SR01_MIPI_MODE_1 ((uint16_t)offsetof(struct padmux_names, SR01_MIPI_MODE_1))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SR01_PDN_MODE_1 ((uint16_t)offsetof(struct padmux_names, SR01_PDN_MODE_1))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SR01_RST_MODE_1 ((uint16_t)offsetof(struct padmux_names, SR01_RST_MODE_1))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
@@ -18795,6 +18840,9 @@ static inline const char *padmux_name(uint16_t off) {
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SR0_MIPI_MODE_4 ((uint16_t)offsetof(struct padmux_names, SR0_MIPI_MODE_4))
+#endif
+#if defined(IPCHW_PADMUX_SSTAR)
+#define PMX_SR0_MIPI_MODE_5 ((uint16_t)offsetof(struct padmux_names, SR0_MIPI_MODE_5))
 #endif
 #if defined(IPCHW_PADMUX_SSTAR)
 #define PMX_SR0_MODE_1 ((uint16_t)offsetof(struct padmux_names, SR0_MODE_1))

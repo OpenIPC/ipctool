@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "chipid.h"
@@ -1420,11 +1421,23 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
  * NT98566 two such buses, one second a transfer, held `ipcinfo` for 27 s at
  * boot (OpenIPC/firmware#1889). Only a timeout counts, and only several in a
  * row, so an empty bus is still probed in full and one hiccup costs nothing.
+ * A failure that took half a second is enough alone, whatever its errno:
+ * SigmaStar's driver waits 10 s and then says EPERM, as it does for a NACK.
  * After that every read fails without touching the bus; the write that puts a
  * register page back does not come through here and still goes out. */
 #define SWEEP_BUS_TIMEOUTS 2
+#define SWEEP_BUS_STALL_MS 500
 static read_register_t sweep_bus_read;
 static int sweep_timeouts;
+
+static long long monotonic_ms(void) {
+    struct timespec t;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &t))
+        return 0;
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+static long long (*sweep_clock_ms)(void) = monotonic_ms;
 
 static int sweep_counted_read(read_register_t read, int fd,
                               unsigned char i2c_addr, unsigned int reg_addr,
@@ -1432,9 +1445,12 @@ static int sweep_counted_read(read_register_t read, int fd,
     if (sweep_timeouts >= SWEEP_BUS_TIMEOUTS)
         return -1;
 
+    const long long start = sweep_clock_ms();
     errno = 0;
     int val = read(fd, i2c_addr, reg_addr, reg_width, data_width);
-    if (val == -1 && errno == ETIMEDOUT)
+    if (val == -1 && sweep_clock_ms() - start >= SWEEP_BUS_STALL_MS)
+        sweep_timeouts = SWEEP_BUS_TIMEOUTS;
+    else if (val == -1 && errno == ETIMEDOUT)
         sweep_timeouts++;
     else
         sweep_timeouts = 0;

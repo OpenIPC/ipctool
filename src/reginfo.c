@@ -3528,6 +3528,8 @@ static const muxctrl_reg_t **dump_regs_by_chip(void) {
         return I6C_regs;
     case INFINITY6E:
         return I6E_regs;
+    case IFADO:
+        return IFADO_regs;
 #endif
 #ifdef IPCHW_VENDOR_INGENIC
     case T21:
@@ -3562,6 +3564,7 @@ static uint32_t dump_mask(void) {
     case INFINITY6B:
     case INFINITY6C:
     case INFINITY6E:
+    case IFADO:
         return 0xffff;
     case T21:
     case T23:
