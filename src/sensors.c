@@ -165,13 +165,15 @@ static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
         return false;
 
     // 0x3057 is Y_OUT_SIZE MSB and is host-writable: IMX335 reads 0x06
-    // here after a WDR-cropping cycle (#157). Disambiguate via OB
-    // cropping defaults that survive sensor re-initialisation:
-    //   IMX335: 0x3072=0x28, 0x3074=0xB0
-    //   IMX347: 0x3072=0x14, 0x3074=0x3C
+    // here after a WDR-cropping cycle (#157). Disambiguate via the OB
+    // cropping size, AREA2_WIDTH_1, which no mode with this Y_OUT_SIZE moves:
+    //   IMX335: 0x3072=0x28 (0x30 only in 2x2 binning, where 0x3057=0x03)
+    //   IMX347: 0x3072=0x14
+    // Not 0x3074 (AREA3_ST_ADR_1): it is the crop's start and moves with the
+    // mode and with vertical flip. 2592x1520 line WDR leaves 0x50 or 0x70.
     int chip_id = READ(0x57);
     if (chip_id == 0x06) {
-        if (!(READ(0x72) == 0x28 && READ(0x74) == 0xB0)) {
+        if (READ(0x72) != 0x28) {
             sprintf(ctx->sensor_id, "IMX347");
             return true;
         }
