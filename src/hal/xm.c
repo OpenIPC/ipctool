@@ -154,9 +154,10 @@ int xm_sensor_write_register(int fd, unsigned char i2c_addr,
 
 /* In order. A nonzero left is a first write, remembered with what the register
  * held; zero is a step of the PLL's staged start. */
-static const struct {
+typedef struct {
     uint32_t addr, val, left;
-} xm_v200_clk[] = {
+} xm_clk_t;
+static const xm_clk_t xm_v200_clk[] = {
     {XM_V200_SNS_PLL, 0x010a8000, 0x810a8000},
     {0x20000014, 0x20b60000, 0x20b60000},
     {0x20000044, 0x0d620d62, 0x0d620d62}, /* low half MCLK0, high MCLK1 */
@@ -165,7 +166,34 @@ static const struct {
     {0x10020094, 0x82, 0x82},             /* GPIO37: MCLK0, the sensor at 0x60 */
     {0x100203b0, 0x88, 0x88},             /* GPIO236: MCLK1, at 0x64 */
 };
-static uint32_t xm_was[ARRCNT(xm_v200_clk)];
+
+/* The XM535's: what the vendor's ISP daemon writes before its first probe, by
+ * the traces of its D1 (X6E-WEQ), D2 (X9-WE2Q) and W1 (X2W-WNG) firmware in
+ * qemu-bench. Which of the dividers the sensor itself needs is not known, so
+ * all are set but +0x50, the ISP's: isp.ko changes it all the time, so it
+ * could not be put back. The D2's three other pads are its other lenses'. */
+#define XM_MCLK_PAD 0x10020094     /* GPIO37 */
+#define XM_V200_SNS_DIV 0x20000044
+static const xm_clk_t xm535_clk[] = {
+    {XM_MCLK_PAD, 0x82, 0x82},
+    {XM_V200_SNS_PLL, 0x01016063, 0x81016063},
+    {XM_V200_SNS_DIV, 0x0d2b0d2b, 0x0d2b0d2b},
+    {0x20000048, 0x050f050f, 0x050f050f},
+    {0x20000054, 0x05070505, 0x05070505},
+    {0x1002008c, 0x82, 0x82}, /* from here on the D2 only */
+    {0x10020084, 0x02, 0x02},
+    {0x10020090, 0x02, 0x02},
+};
+static const xm_clk_t xm535w1_clk[] = {
+    {XM_MCLK_PAD, 0x82, 0x82},
+    {XM_V200_SNS_PLL, 0x01016063, 0x81016063},
+    {0x20000014, 0x53000000, 0x53000000},
+    {XM_V200_SNS_DIV, 0x0d2b0d2b, 0x0d2b0d2b},
+    {0x20000048, 0x050f050f, 0x050f050f},
+    {0x20000054, 0x05070503, 0x05070503},
+};
+static const xm_clk_t *xm_clk; /* the chip's */
+static uint32_t xm_was[ARRCNT(xm535_clk)];
 static unsigned xm_done; /* entries applied */
 
 /* One write; the system controller's go through its lock, which is put back
@@ -190,20 +218,41 @@ static void xm_v200_undo(bool all) {
     while (xm_done) {
         uint32_t now, i = --xm_done;
 
-        if (xm_v200_clk[i].left &&
-            (all || (mem_reg(xm_v200_clk[i].addr, &now, OP_READ) &&
-                     now == xm_v200_clk[i].left)))
-            xm_v200_write(xm_v200_clk[i].addr, xm_was[i]);
+        if (xm_clk[i].left &&
+            (all || (mem_reg(xm_clk[i].addr, &now, OP_READ) &&
+                     now == xm_clk[i].left)))
+            xm_v200_write(xm_clk[i].addr, xm_was[i]);
     }
 }
 
 static void xm_v200_enable_sensor_clock() {
-    uint32_t pll;
+    uint32_t pll, div, pad;
+    unsigned n = 5; /* xm535_clk's without the D2's pads */
+    bool v200 = !strcmp(chip_name, "XM530V200");
 
-    if (xm_done || strcmp(chip_name, "XM530V200") ||
-        !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ) ||
-        (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON)
+    if (xm_done || !mem_reg(XM_V200_SNS_PLL, &pll, OP_READ) ||
+        !mem_reg(XM_V200_SNS_DIV, &div, OP_READ) ||
+        !mem_reg(XM_MCLK_PAD, &pad, OP_READ))
         return;
+    /* Clocked by another owner. On the XM535 the PLL does not tell: the
+     * kernel starts it, a stopped streamer leaves it on, and the W1 streams
+     * on a program with bit 24 clear. The pad and the divider do. */
+    if (v200 ? (pll & XM_V200_PLL_ON) == XM_V200_PLL_ON : pad == 0x82 && div)
+        return;
+    /* only OpenIPC's kernels tell the XM535s apart; the vendor's says XM535,
+     * and is left alone */
+    xm_clk = xm535_clk;
+    if (v200) {
+        xm_clk = xm_v200_clk;
+        n = ARRCNT(xm_v200_clk);
+    } else if (!strcmp(chip_name, "XM535W1")) {
+        xm_clk = xm535w1_clk;
+        n = ARRCNT(xm535w1_clk);
+    } else if (!strcmp(chip_name, "XM535D2")) {
+        n = ARRCNT(xm535_clk);
+    } else if (strcmp(chip_name, "XM535D1")) {
+        return;
+    }
 
     /* A clock started for a bus that will not open is stopped by
      * getsensorid() on its way out. */
@@ -212,12 +261,12 @@ static void xm_v200_enable_sensor_clock() {
         return;
     close_sensor_fd(fd);
 
-    while (xm_done < ARRCNT(xm_v200_clk)) {
+    while (xm_done < n) {
         unsigned i = xm_done;
 
-        if ((xm_v200_clk[i].left &&
-             !mem_reg(xm_v200_clk[i].addr, &xm_was[i], OP_READ)) ||
-            !xm_v200_write(xm_v200_clk[i].addr, xm_v200_clk[i].val)) {
+        if ((xm_clk[i].left &&
+             !mem_reg(xm_clk[i].addr, &xm_was[i], OP_READ)) ||
+            !xm_v200_write(xm_clk[i].addr, xm_clk[i].val)) {
             xm_v200_undo(true);
             return;
         }
