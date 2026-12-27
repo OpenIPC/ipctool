@@ -126,8 +126,17 @@ static void check_media_mem(void) {
                    "mmap_reserved=bootcount,miu=0,sz=0xa000") == 0);
 }
 
+/* A GC8613 answers at 0x62. */
+static bool probes_gc(unsigned char addr) {
+    for (sensor_addr_t *s = sstar_possible_i2c_addrs; s->sensor_type; s++)
+        if (s->sensor_type == SENSOR_GALAXYCORE)
+            return strchr((char *)s->addrs, addr) != NULL;
+    return false;
+}
+
 int main(void) {
     check_media_mem();
+    CHECK(probes_gc(0x62));
 
     /* The packages the IPLs name a DDR setting for, by the low byte the
      * IPL reads; the rest of the register is ignored, as there. */
