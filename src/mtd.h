@@ -16,6 +16,9 @@ void enum_mtd_info(void *ctx, cb_mtd cb);
 // How much flash the partitions of the last enum_mtd_info() cover, each byte
 // once. Partitions can nest, so adding up what it hands out overstates it.
 uint64_t mtd_flash_size();
+/* Whether the last enumeration left mtdN out as another name for flash the
+ * partitions it listed cover, rather than because it could not be read. */
+bool mtd_is_alias(int num);
 // Where partition `num` starts on the flash: the kernel's word where it gives
 // one, then the command line and the boot log, which a long uptime can lose
 bool mtd_flash_offset(int num, const char *name, uint64_t size,

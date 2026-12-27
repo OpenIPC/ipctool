@@ -55,7 +55,7 @@ bool upgrade_bootargs(const char *old, int root_idx, const char *mtdparts,
                       char *out, size_t outsz) {
     char id[64];
     bool var = upgrade_bootargs_mtdparts_is_var(old);
-    if (!old || !find_word(old, "root=") ||
+    if (!old || (root_idx >= 0 && !find_word(old, "root=")) ||
         (!var && !upgrade_mtd_id(old, id, sizeof(id))))
         return false;
 
@@ -70,7 +70,7 @@ bool upgrade_bootargs(const char *old, int root_idx, const char *mtdparts,
         }
         size_t n = word_len(p);
         int w;
-        if (!strncmp(p, "root=", 5))
+        if (root_idx >= 0 && !strncmp(p, "root=", 5))
             w = snprintf(out + used, outsz - used, "root=/dev/mtdblock%d",
                          root_idx);
         else if (!strncmp(p, "mtdparts=", 9) && !var)
@@ -86,11 +86,13 @@ bool upgrade_bootargs(const char *old, int root_idx, const char *mtdparts,
     return true;
 }
 
-bool upgrade_bootcmd(const char *old, uint32_t off, uint32_t size, char *out,
-                     size_t outsz) {
-    if (!old)
+/* The one "sf read <addr> <off> <size>" of `s`: its offset and size, and
+ * where the address ends and the rest of the line begins. */
+static bool find_read(const char *s, uint32_t *off, uint32_t *size,
+                      const char **addr_end, const char **rest) {
+    if (!s)
         return false;
-    const char *rd = strstr(old, "sf read ");
+    const char *rd = strstr(s, "sf read ");
     if (!rd || strstr(rd + 1, "sf read "))
         return false;
 
@@ -99,18 +101,72 @@ bool upgrade_bootcmd(const char *old, uint32_t off, uint32_t size, char *out,
     size_t alen = strcspn(p, " ;");
     if (!alen || p[alen] != ' ')
         return false;
-    const char *addr_end = p + alen;
+    *addr_end = p + alen;
     char *end;
-    p = addr_end + 1;
-    strtoul(p, &end, 16);
+    p = *addr_end + 1;
+    *off = strtoul(p, &end, 16);
     if (end == p || *end != ' ')
         return false;
     p = end + 1;
-    strtoul(p, &end, 16);
+    *size = strtoul(p, &end, 16);
     if (end == p)
         return false;
+    *rest = end;
+    return true;
+}
 
-    int w = snprintf(out, outsz, "%.*s 0x%x 0x%x%s", (int)(addr_end - old),
-                     old, off, size, end);
+bool upgrade_bootcmd(const char *old, uint32_t off, uint32_t size, char *out,
+                     size_t outsz) {
+    uint32_t old_off, old_size;
+    const char *addr_end, *rest;
+    if (!find_read(old, &old_off, &old_size, &addr_end, &rest))
+        return false;
+    int w = snprintf(out, outsz, "%.*s 0x%x 0x%x%s", (int)(addr_end - old), old,
+                     off, size, rest);
     return w >= 0 && (size_t)w < outsz;
+}
+
+bool upgrade_bootcmd_split(const char *old, const char *kernaddr, uint32_t off,
+                           uint32_t need, char *out, size_t outsz) {
+    if (!old)
+        return false;
+    uint32_t old_off, old_size;
+    const char *addr_end, *rest;
+    if (find_read(old, &old_off, &old_size, &addr_end, &rest)) {
+        if (old_off != off)
+            return false;
+        if (old_size < need)
+            return upgrade_bootcmd(old, off, need, out, outsz);
+    } else {
+        char *end;
+        if (strcmp(old, "run bootflash") || !kernaddr ||
+            strtoul(kernaddr, &end, 16) != off || end == kernaddr || *end)
+            return false;
+    }
+    int w = snprintf(out, outsz, "%s", old);
+    return w >= 0 && (size_t)w < outsz;
+}
+
+#define SPLIT_BLOCK 0x10000u
+
+bool upgrade_split_image(const void *data, size_t len, uint32_t *kernel,
+                         uint32_t *end) {
+    const uint8_t *d = data;
+    // More than any NOR here holds, and small enough for the sums below
+    if (len < 64 || len > 0x10000000 || memcmp(d, "\x27\x05\x19\x56", 4))
+        return false;
+    uint32_t ksize = (uint32_t)d[12] << 24 | d[13] << 16 | d[14] << 8 | d[15];
+    if (!ksize || ksize > len - 64)
+        return false;
+    uint32_t sq = (64 + ksize + SPLIT_BLOCK - 1) / SPLIT_BLOCK * SPLIT_BLOCK;
+    if (sq > len || len - sq < 96 || memcmp(d + sq, "hsqs", 4))
+        return false;
+    // bytes_used, 64 bits little-endian
+    const uint8_t *u = d + sq + 40;
+    uint32_t used = (uint32_t)u[3] << 24 | u[2] << 16 | u[1] << 8 | u[0];
+    if (u[4] | u[5] | u[6] | u[7] || !used || used > len - sq)
+        return false;
+    *kernel = sq;
+    *end = sq + (used + SPLIT_BLOCK - 1) / SPLIT_BLOCK * SPLIT_BLOCK;
+    return len <= *end;
 }
