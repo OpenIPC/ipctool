@@ -1697,6 +1697,18 @@ static bool arm_sensor_clock(void) {
 static int probed_preferred_adapter = -1;
 static bool found_by_sweep;
 
+/* Adapter zero is the process default. If the HAL maps all sensor ports
+ * elsewhere, give it the same timeout budget as a bus in the sweep. */
+static bool probe_initial_bus(sensor_ctx_t *ctx) {
+    if (i2c_adapter_nr == 0 && hal_sensor_buses && hal_sensor_buses[0] >= 0) {
+        for (const int *bus = hal_sensor_buses; *bus >= 0; bus++)
+            if (*bus == 0)
+                return get_sensor_id_i2c(ctx);
+        return get_sensor_id_on_swept_bus(ctx);
+    }
+    return get_sensor_id_i2c(ctx);
+}
+
 static bool probe_sensor(sensor_ctx_t *ctx) {
     if (!getchipname())
         return false;
@@ -1712,12 +1724,12 @@ static bool probe_sensor(sensor_ctx_t *ctx) {
     ctx->data_width = 1;
     ctx->reg_width = 2;
 
-    /* The bus the HAL nominated, first. A missing adapter is no longer the end
+    /* Try the initial bus first. A missing adapter is no longer the end
      * of the probe: the sweep below can still find the sensor elsewhere. */
     arm_sensor_clock();
     if (i2c_bus_openable(i2c_adapter_nr, &dev)) {
         probed[nprobed++] = dev;
-        if (get_sensor_id_i2c(ctx)) {
+        if (probe_initial_bus(ctx)) {
             strcpy(ctx->control, "i2c");
             return true;
         }

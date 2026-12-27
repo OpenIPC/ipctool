@@ -1011,6 +1011,17 @@ static void check_bus_sweep(void) {
     CHECK(!sweep_run(&ctx));
     CHECK(sweep_reads[0] == full);
 
+    /* Bus zero is just the default if no sensor port uses it. */
+    static const int other_ports[] = {4, 3, -1};
+    static const int includes_zero[] = {4, 0, -1};
+    hal_sensor_buses = other_ports;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[0] == SWEEP_BUS_TIMEOUTS);
+    hal_sensor_buses = includes_zero;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[0] == full);
+    hal_sensor_buses = NULL;
+
     /* The HAL's reader is back in place once the sweep is over. */
     CHECK(i2c_read_register == sweep_bus_read_mock);
     CHECK(sensor_read_register == sweep_bus_read_mock);
