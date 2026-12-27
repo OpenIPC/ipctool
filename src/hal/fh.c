@@ -151,8 +151,11 @@ bool fh_detect_cpu(char *chip_name) {
 bool fh_molchip_detect_cpu(char *chip_name) {
     char buf[256];
 
+    /* "arm,molchip,fy01" in the vendor's kernel, "molchip,fy01" in mainline's */
     if (!line_from_file("/proc/device-tree/compatible",
-                        "^arm,molchip,(fy[0-9a-z]+)", buf, sizeof(buf)))
+                        "^arm,molchip,(fy[0-9a-z]+)", buf, sizeof(buf)) &&
+        !line_from_file("/proc/device-tree/compatible",
+                        "^molchip,(fy[0-9a-z]+)", buf, sizeof(buf)))
         return false;
     for (char *p = buf; *p; p++)
         *p = toupper((unsigned char)*p);
