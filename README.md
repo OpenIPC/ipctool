@@ -365,17 +365,25 @@ sensors:
 
 ### Moving a NOR camera to another layout
 
-`upgrade` writes a kernel and a rootfs in a new partition layout over the
-running system: lite (2 MB kernel, 5 MB rootfs) to ultimate (3 MB, 10 MB) on
-16 MB of NOR, for one. The bundle comes from the release archive:
+`upgrade` writes firmware in a new partition layout over the running system.
+OpenIPC's NOR firmware is now one image, `firmware.bin`, on the [split
+layout](https://github.com/OpenIPC/wiki/blob/master/en/nor-split-layout.md).
+This moves a camera that still has fixed `kernel` and `rootfs` partitions to
+it, from lite to ultimate for one. The bundle comes from the release archive:
 
 ```console
-$ tools/upgrade_bundle.py --layout nor16m \
-    --firmware openipc.hi3516ev300-nor-ultimate.tgz \
-    --env upgrade=https://github.com/OpenIPC/builder/releases/download/latest/<profile>-nor.tgz \
+$ tools/upgrade_bundle.py --layout split \
+    --firmware openipc.hi3516ev300-nor-ultimate-split.tgz \
+    --env upgrade=https://github.com/OpenIPC/builder/releases/download/latest/<profile>-nor-split.tgz \
     -o ultimate.bundle
 # ipctool upgrade /tmp/ultimate.bundle
 ```
+
+A split bundle needs an `ipctool` as new as this script; an older one refuses
+it and writes nothing. So does a camera already on the split layout: upgrade
+that one with `sysupgrade`. `--layout nor8m` and `--layout nor16m` are the
+retired fixed layouts, for an archive with a separate `uImage` and
+`rootfs.squashfs`.
 
 What a `--layout` bundle does on the camera:
 
@@ -387,7 +395,9 @@ What a `--layout` bundle does on the camera:
   bootloader's other arguments survive. With OpenIPC's own bootloader the
   partitions live in a `mtdparts` variable that `bootargs` refers to
   (`mtdparts=${mtdparts}`), and the kernel read in `bootcmdnor` as well:
-  those are edited the same way;
+  those are edited the same way. For a split bundle `mtdparts=` ends in
+  `-(firmware)`, `root=` stays as it is (the kernel finds its own), and the
+  kernel read changes only if it is too short;
 * carries the settings: the jffs2 overlay is copied, once it is read-only,
   into a jffs2 image written where the new `rootfs_data` starts. The camera
   comes back with its passwords, keys and configuration. `--wipe-settings`

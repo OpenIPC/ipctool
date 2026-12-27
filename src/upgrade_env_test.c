@@ -28,7 +28,79 @@ static const char *XM_BOOTCMD =
     "setenv setargs setenv bootargs ${bootargs}; run setargs; sf probe 0; sf "
     "read 0x42000000 0x50000 0x200000; bootm 0x42000000";
 
+// firmware.bin as the firmware build packs it: a uImage of 64 + `ksize` bytes,
+// the squashfs at the next 64 KiB boundary
+static void put_split(unsigned char *d, size_t len, unsigned ksize, size_t sq,
+                      unsigned used) {
+    memset(d, 0, len);
+    memcpy(d, "\x27\x05\x19\x56", 4);
+    for (int i = 0; i < 4; i++)
+        d[12 + i] = ksize >> (24 - 8 * i);
+    memcpy(d + sq, "hsqs", 4);
+    for (int i = 0; i < 4; i++)
+        d[sq + 40 + i] = used >> (8 * i);
+}
+
+static void test_split(void) {
+    static unsigned char d[0x50000];
+    uint32_t k = 0, e = 0;
+
+    put_split(d, sizeof(d), 0x1ffc0, 0x20000, 0x12345);
+    CHECK(upgrade_split_image(d, 0x20000 + 0x12345, &k, &e) && k == 0x20000 &&
+              e == 0x40000,
+          "a uImage ending on a boundary: kernel %#x, end %#x", k, e);
+    CHECK(upgrade_split_image(d, 0x40000, &k, &e), "padded to its end refused");
+    CHECK(!upgrade_split_image(d, 0x40001, &k, &e), "goes on past its end");
+    CHECK(!upgrade_split_image(d, 0x20000 + 0x12344, &k, &e), "cut short");
+    CHECK(!upgrade_split_image(d, 0x20000, &k, &e), "a kernel alone");
+    CHECK(!upgrade_split_image(d, 10, &k, &e), "ten bytes");
+    put_split(d, sizeof(d), 0x1ffc1, 0x30000, 0x10000);
+    CHECK(upgrade_split_image(d, 0x40000, &k, &e) && k == 0x30000 &&
+              e == 0x40000,
+          "a uImage one byte over: kernel %#x, end %#x", k, e);
+    d[0x30000] = 0;
+    CHECK(!upgrade_split_image(d, 0x40000, &k, &e), "no squashfs");
+    put_split(d, sizeof(d), 0xffffffc0u, 0x30000, 0x10000);
+    CHECK(!upgrade_split_image(d, 0x40000, &k, &e), "a size that wraps");
+
+    char out[1024];
+    CHECK(upgrade_bootcmd_split(XM_BOOTCMD, NULL, 0x50000, 0x200000, out,
+                                sizeof(out)) &&
+              !strcmp(out, XM_BOOTCMD),
+          "a read long enough changed: '%s'", out);
+    CHECK(upgrade_bootcmd_split(XM_BOOTCMD, NULL, 0x50000, 0x210000, out,
+                                sizeof(out)) &&
+              strstr(out, "sf read 0x42000000 0x50000 0x210000; bootm"),
+          "a read too short kept: '%s'", out);
+    CHECK(!upgrade_bootcmd_split(XM_BOOTCMD, NULL, 0x60000, 0x200000, out,
+                                 sizeof(out)),
+          "a kernel read from elsewhere accepted");
+    CHECK(upgrade_bootcmd_split("run bootflash", "0x00050000", 0x50000,
+                                0x200000, out, sizeof(out)) &&
+              !strcmp(out, "run bootflash"),
+          "OpenIPC's current bootcmd: '%s'", out);
+    CHECK(!upgrade_bootcmd_split("run bootflash", "0x60000", 0x50000, 0x200000,
+                                 out, sizeof(out)),
+          "kernaddr elsewhere accepted");
+    CHECK(!upgrade_bootcmd_split("run bootflash", NULL, 0x50000, 0x200000, out,
+                                 sizeof(out)),
+          "no kernaddr accepted");
+    CHECK(!upgrade_bootcmd_split("bootm 0x42000000", "0x50000", 0x50000,
+                                 0x200000, out, sizeof(out)),
+          "a bootcmd that says nothing accepted");
+
+    CHECK(upgrade_bootargs("root=/dev/mtdblock3 mtdparts=sfc:1k(a) x=1", -1,
+                           "sfc:1k(a),-(firmware)", out, sizeof(out)) &&
+              !strcmp(out, "root=/dev/mtdblock3 mtdparts=sfc:1k(a),-(firmware)"
+                           " x=1"),
+          "root= touched: '%s'", out);
+    CHECK(upgrade_bootargs("mtdparts=sfc:1k(a)", -1, "sfc:-(firmware)", out,
+                           sizeof(out)),
+          "a line without root= refused for a split image");
+}
+
 int main(void) {
+    test_split();
     char id[64], out[1024];
 
     CHECK(upgrade_mtd_id(XM_BOOTARGS, id, sizeof(id)), "no mtd id");
