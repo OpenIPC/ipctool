@@ -1,5 +1,6 @@
 #include "hal/fh.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -141,6 +142,31 @@ bool fh_detect_cpu(char *chip_name) {
     }
     return false;
 }
+
+/*
+ * FY01 (MC6630, MC6830) of Molchip, a Fullhan company. None of the cameras'
+ * registers are there, and nothing known tells the two parts apart: the
+ * device tree's name for the SoC is what there is.
+ */
+bool fh_molchip_detect_cpu(char *chip_name) {
+    char buf[256];
+
+    /* "arm,molchip,fy01" in the vendor's kernel, "molchip,fy01" in mainline's */
+    if (!line_from_file("/proc/device-tree/compatible",
+                        "^arm,molchip,(fy[0-9a-z]+)", buf, sizeof(buf)) &&
+        !line_from_file("/proc/device-tree/compatible",
+                        "^molchip,(fy[0-9a-z]+)", buf, sizeof(buf)))
+        return false;
+    for (char *p = buf; *p; p++)
+        *p = toupper((unsigned char)*p);
+    strcpy(chip_name, buf);
+    return true;
+}
+
+/* A recorder: no sensor to probe for */
+static sensor_addr_t fh_molchip_i2c_addrs[] = {{0, NULL}};
+
+void fh_molchip_setup_hal() { possible_i2c_addrs = fh_molchip_i2c_addrs; }
 
 static unsigned long fh_media_mem() {
     char buf[256];

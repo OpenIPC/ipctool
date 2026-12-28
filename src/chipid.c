@@ -79,6 +79,10 @@ static const manufacturers_t manufacturers[] = {
 #endif
 #ifdef IPCHW_VENDOR_FH
     {"FH", fh_detect_cpu, VENDOR_FH, fh_setup_hal},
+    /* Molchip's recorder SoCs: "Hardware : ARM-MOLCHIP" */
+    {"ARM", fh_molchip_detect_cpu, VENDOR_FH, fh_molchip_setup_hal},
+    /* and on a mainline kernel: "Generic DT based system" */
+    {"Generic", fh_molchip_detect_cpu, VENDOR_FH, fh_molchip_setup_hal},
 #endif
 #ifdef IPCHW_VENDOR_AMBARELLA
     {"Ambarella", ambarella_detect_cpu, VENDOR_AMBARELLA, ambarella_setup_hal},
