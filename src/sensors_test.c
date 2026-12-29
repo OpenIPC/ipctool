@@ -200,6 +200,15 @@ static void sc_superpix_mod(uint32_t id) {
     mock_set(0x03, 1, 1, id & 0xff);
     mock_set(0x04, 1, 1, 0x44);
 }
+/* OS04L10 is the 4-byte paged ID 0x53044c10 at 0x02..0x05. */
+static void sc_superpix_os04l10(uint32_t id) {
+    mock_set(0xFD, 1, 1, 0x00);
+    mock_set(0x02, 1, 1, id >> 8);
+    mock_set(0x03, 1, 1, id & 0xff);
+    mock_set(0x04, 1, 1, 0x4c);
+    mock_set(0x05, 1, 1, 0x10);
+}
+
 /* And the second ID location, reached by answering the first with something
  * non-zero that matches nothing. */
 static void sc_superpix_alt(uint32_t id) {
@@ -244,6 +253,7 @@ static const struct scenario scenarios[] = {
     {"superpix", detect_superpix_sensor, sc_superpix},
     {"superpix-mod", detect_superpix_sensor, sc_superpix_mod},
     {"superpix-alt", detect_superpix_sensor, sc_superpix_alt},
+    {"superpix-os04l10", detect_superpix_sensor, sc_superpix_os04l10},
     {"imagedesign", detect_imagedesign_sensor, sc_imagedesign},
     {"imagedesign-alt", detect_imagedesign_sensor, sc_imagedesign_alt},
     {"visemi", detect_visemi_sensor, sc_visemi},

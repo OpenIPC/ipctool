@@ -1147,6 +1147,15 @@ static int detect_superpix_on_page0(sensor_ctx_t *ctx, int fd,
         strcpy(ctx->vendor, "OmniVision");
         sprintf(ctx->sensor_id, "OS04D10");
         return true;
+    // OS04L10: 0x5304 0x4c 0x10, the 4-byte ID at 0x02..0x05 on page 0
+    // (Reolink E1, SigmaStar Ifado).
+    case 0x53044c:
+        if (i2c_read_register(fd, i2c_addr, 0x05, 1, 1) == 0x10) {
+            strcpy(ctx->vendor, "OmniVision");
+            strcpy(ctx->sensor_id, "OS04L10");
+            return true;
+        }
+        break;
     }
 
     prod_msb = i2c_read_register(fd, i2c_addr, 0xfa, 1, 1);
