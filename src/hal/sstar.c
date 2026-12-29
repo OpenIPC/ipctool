@@ -10,7 +10,7 @@
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
-static unsigned char gc_addrs[] = {0x42, 0x52, 0x6E, 0};
+static unsigned char gc_addrs[] = {0x42, 0x52, 0x62, 0x6E, 0};
 static unsigned char ssens_addrs[] = {0x60, 0};
 static unsigned char superpix_addrs[] = {0x78, 0};
 static unsigned char omni_addrs[] = {0x6C, 0};
