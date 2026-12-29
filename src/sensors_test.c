@@ -334,36 +334,69 @@ static void check_sony(void) {
     sensor_ctx_t ctx;
 
     mock_addr = 0x34;
-    for (int hi = -1; hi <= 0xff; hi++) {
-        memset(&ctx, 0, sizeof(ctx));
+    static const struct {
+        unsigned reg;
+        int lo, hi, mask;
+        const char *name;
+    } ids[] = {
+        {0x5a1d, 0x59, 2, 3, "IMX585"},  {0x4d1c, 0x96, 2, 3, "IMX662"},
+        {0x4d1c, 0x98, 2, 3, "IMX664"},  {0x4d1c, 0xa6, 2, 3, "IMX678"},
+        {0x4d1c, 0x40, 3, 3, "IMX832"},  {0x4d12, 0x76, 5, 15, "IMX675"},
+        {0x4d12, 0x76, 6, 15, "IMX676"},
+    };
+    for (size_t i = 0; i < ARRCNT(ids); i++) {
+        unsigned reg = ids[i].reg;
+        for (int hi = -1; hi <= 0xff; hi++) {
+            memset(&ctx, 0, sizeof(ctx));
+            mock_clear();
+            mock_set(reg, 2, 1, ids[i].lo);
+            mock_set(reg + 1, 2, 1, hi);
+            bool match = detect_sony_sensor(&ctx, 0, mock_addr);
+            CHECK((match && !strcmp(ctx.sensor_id, ids[i].name)) ==
+                  (hi >= 0 && (hi & ids[i].mask) == ids[i].hi));
+        }
         mock_clear();
-        mock_set(0x5a1d, 2, 1, 0x59);
-        mock_set(0x5a1e, 2, 1, hi);
-        int match = hi >= 0 && hi % 4 == 2;
-        CHECK(detect_sony_sensor(&ctx, 0, mock_addr) == match);
-        if (match)
-            CHECK(!strcmp(ctx.sensor_id, "IMX585"));
+        mock_set(reg + 1, 2, 1, ids[i].hi);
+        CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+        mock_set(reg, 2, 1, ids[i].lo ^ 1);
+        CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+        mock_clear();
+        mock_set(reg, 2, 1, ids[i].lo);
+        mock_set(reg + 1, 2, 1, ids[i].hi);
+        mock_addr = 0; /* SPI */
+        CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+        mock_addr = 0x34;
+        mock_set(0x3057, 2, 1, 0x06); /* IMX347 fallback */
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+        CHECK(!strcmp(ctx.sensor_id, ids[i].name));
     }
-    mock_clear();
-    mock_set(0x5a1e, 2, 1, 2);
-    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
-    mock_set(0x5a1d, 2, 1, 0x58);
-    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
-    mock_clear();
-    mock_set(0x5a1d, 2, 1, 0x59);
-    mock_set(0x5a1e, 2, 1, 0x02);
-    mock_set(0x3057, 2, 1, 0x06); /* IMX347 fallback */
-    CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
-    CHECK(!strcmp(ctx.sensor_id, "IMX585"));
     mock_clear();
     mock_set(0x5a1d, 2, 1, 0x59);
     mock_set(0x5a1e, 2, 1, 0x01);
     mock_set(0x316a, 2, 1, 0x00);
     CHECK(!detect_sony_sensor(&ctx, 0, mock_addr)); /* unreadable 0x31dc */
     mock_set(0x30a4, 2, 1, 0xa0);
-    mock_set(0x3c44, 2, 1, 0x06);
-    CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
-    CHECK(!strcmp(ctx.sensor_id, "IMX664"));
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr)); /* missing 0x3c44 */
+
+    /* Keep the IMX664 fallback, but let a known chip ID win. */
+    static const struct {
+        int lo, hi;
+        const char *name;
+    } fallback[] = {
+        {-1, -1, "IMX664"},  {0x98, -1, "IMX664"}, {0, 0, "IMX664"},
+        {0x98, 1, "IMX664"}, {0x96, 2, "IMX662"},
+    };
+    for (size_t i = 0; i < ARRCNT(fallback); i++) {
+        memset(&ctx, 0, sizeof(ctx));
+        mock_clear();
+        mock_set(0x316a, 2, 1, 0);
+        mock_set(0x30a4, 2, 1, 0xaa);
+        mock_set(0x3c44, 2, 1, 0x06);
+        mock_set(0x4d1c, 2, 1, fallback[i].lo);
+        mock_set(0x4d1d, 2, 1, fallback[i].hi);
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+        CHECK(!strcmp(ctx.sensor_id, fallback[i].name));
+    }
     mock_addr = 0x60;
 
     /* #157: 0x3057 is host-writable, so an IMX335 that has been through a WDR
@@ -1020,6 +1053,17 @@ static void check_bus_sweep(void) {
     sweep_err[0] = ETIMEDOUT;
     CHECK(!sweep_run(&ctx));
     CHECK(sweep_reads[0] == full);
+
+    /* Bus zero is just the default if no sensor port uses it. */
+    static const int other_ports[] = {4, 3, -1};
+    static const int includes_zero[] = {4, 0, -1};
+    hal_sensor_buses = other_ports;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[0] == SWEEP_BUS_TIMEOUTS);
+    hal_sensor_buses = includes_zero;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[0] == full);
+    hal_sensor_buses = NULL;
 
     /* The HAL's reader is back in place once the sweep is over. */
     CHECK(i2c_read_register == sweep_bus_read_mock);

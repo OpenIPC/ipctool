@@ -159,19 +159,45 @@ static void sony_imx291_params(sensor_ctx_t *ctx, int fd,
 }
 #endif
 
+/* ID masks from Linux drivers/media/i2c/sony-starvis2.c. */
+static bool match_starvis2(sensor_ctx_t *ctx, int fd, unsigned char i2c_addr) {
+    static const struct {
+        uint16_t reg, mask, id;
+        const char *name;
+    } ids[] = {
+        {0x5A1D, 0x3FF, 0x259, "IMX585"}, {0x4D1C, 0x3FF, 0x296, "IMX662"},
+        {0x4D1C, 0x3FF, 0x298, "IMX664"}, {0x4D1C, 0x3FF, 0x2A6, "IMX678"},
+        {0x4D1C, 0x3FF, 0x340, "IMX832"}, {0x4D12, 0xFFF, 0x576, "IMX675"},
+        {0x4D12, 0xFFF, 0x676, "IMX676"},
+    };
+    int lo = -1, hi = -1;
+    bool need_hi = false;
+    for (size_t i = 0; i < ARRCNT(ids); i++) {
+        if (!i || ids[i].reg != ids[i - 1].reg) {
+            lo = READ_0(ids[i].reg);
+            need_hi = true;
+        }
+        if (lo != (ids[i].id & 0xFF))
+            continue;
+        if (need_hi) {
+            hi = READ_0(ids[i].reg + 1);
+            need_hi = false;
+        }
+        if (hi >= 0 && (((hi << 8) | lo) & ids[i].mask) == ids[i].id) {
+            strcpy(ctx->sensor_id, ids[i].name);
+            return true;
+        }
+    }
+    return false;
+}
+
 static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
                               unsigned char i2c_addr) {
     if (i2c_change_addr(fd, i2c_addr) < 0)
         return false;
 
-    // Check the 10-bit IMX585 ID (0x259) before writable mode registers.
-    if (i2c_addr && READ_0(0x5A1D) == 0x59) {
-        int hi = READ_0(0x5A1E);
-        if (hi >= 0 && (hi & 3) == 2) {
-            strcpy(ctx->sensor_id, "IMX585");
-            return true;
-        }
-    }
+    if (i2c_addr && match_starvis2(ctx, fd, i2c_addr))
+        return true;
 
     // 0x3057 is Y_OUT_SIZE MSB and is host-writable: IMX335 reads 0x06
     // here after a WDR-cropping cycle (#157). Disambiguate via the OB
@@ -1706,6 +1732,18 @@ static bool arm_sensor_clock(void) {
 static int probed_preferred_adapter = -1;
 static bool found_by_sweep;
 
+/* Adapter zero is the process default. If the HAL maps all sensor ports
+ * elsewhere, give it the same timeout budget as a bus in the sweep. */
+static bool probe_initial_bus(sensor_ctx_t *ctx) {
+    if (i2c_adapter_nr == 0 && hal_sensor_buses && hal_sensor_buses[0] >= 0) {
+        for (const int *bus = hal_sensor_buses; *bus >= 0; bus++)
+            if (*bus == 0)
+                return get_sensor_id_i2c(ctx);
+        return get_sensor_id_on_swept_bus(ctx);
+    }
+    return get_sensor_id_i2c(ctx);
+}
+
 static bool probe_sensor(sensor_ctx_t *ctx) {
     if (!getchipname())
         return false;
@@ -1721,12 +1759,12 @@ static bool probe_sensor(sensor_ctx_t *ctx) {
     ctx->data_width = 1;
     ctx->reg_width = 2;
 
-    /* The bus the HAL nominated, first. A missing adapter is no longer the end
+    /* Try the initial bus first. A missing adapter is no longer the end
      * of the probe: the sweep below can still find the sensor elsewhere. */
     arm_sensor_clock();
     if (i2c_bus_openable(i2c_adapter_nr, &dev)) {
         probed[nprobed++] = dev;
-        if (get_sensor_id_i2c(ctx)) {
+        if (probe_initial_bus(ctx)) {
             strcpy(ctx->control, "i2c");
             return true;
         }
