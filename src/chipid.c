@@ -34,8 +34,11 @@ static long detect_uart_base = -1;
 static long get_uart0_address() {
     char buf[256];
 
-    if (!line_from_file("/proc/iomem", "^(\\w+)-.+:.+uart",
-                buf, sizeof(buf))) {
+    /* The name comes from the device tree node. Vendor kernels call it uart@;
+     * serial@ is the standard name and what some mainline-based ones use. */
+    if (!line_from_file("/proc/iomem", "^(\\w+)-.+:.+uart", buf, sizeof(buf)) &&
+        !line_from_file("/proc/iomem", "^(\\w+)-.+:.+serial", buf,
+                        sizeof(buf))) {
         return -1;
     }
 
