@@ -29,6 +29,8 @@ enum {
 };
 
 bool fh_detect_cpu(char *chip_name);
+bool fh_molchip_detect_cpu(char *chip_name);
+void fh_molchip_setup_hal();
 unsigned long fh_totalmem(unsigned long *media_mem);
 void fh_setup_hal();
 

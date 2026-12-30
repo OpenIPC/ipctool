@@ -43,9 +43,10 @@ static struct {
     int pending;   /* STS reads until a triggered read completes */
     int reads_of_row6;
     uint32_t second_read; /* if set, what an interleaved second read sees */
+    uint32_t top_sensor, top_s_gpio, s_gpio_dir, s_gpio_data, cg_en0;
 } M;
 
-static int efuse_writes, adc_writes, cg_writes, mmio_calls;
+static int efuse_writes, adc_writes, cg_writes, mmio_calls, top_writes;
 static const char *illegal;
 static bool mmio_fails;      /* /dev/mem withheld */
 static const char *dt_model; /* line_from_file's answers */
@@ -97,6 +98,21 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
         case NVT_CG_CLK_EN1:
             *data = M.cg_en1;
             return true;
+        case NVT_TOP_SENSOR:
+            *data = M.top_sensor;
+            return true;
+        case NVT_TOP_S_GPIO:
+            *data = M.top_s_gpio;
+            return true;
+        case NVT_S_GPIO_DIR:
+            *data = M.s_gpio_dir;
+            return true;
+        case NVT_S_GPIO_DATA:
+            *data = M.s_gpio_data;
+            return true;
+        case NVT_CG_CLK_EN0:
+            *data = M.cg_en0;
+            return true;
         case NVT_ADC_CTRL:
             *data = M.adc_ctrl;
             return true;
@@ -124,6 +140,14 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
 
     const uint32_t v = *data;
     switch (addr) {
+    case NVT_TOP_SENSOR:
+        top_writes++;
+        M.top_sensor = v;
+        return true;
+    case NVT_TOP_S_GPIO:
+        top_writes++;
+        M.top_s_gpio = v;
+        return true;
     case NVT_CG_CLK_EN1:
         cg_writes++;
         if (M.cg_en1 & ~v)
@@ -339,6 +363,60 @@ static bool near55(float t, int code, int trim) {
     return fabsf(t - ((code - trim) * 1.3f + 30)) < 0.01f;
 }
 
+/* The IPG-N2-WE2 as it was read with its first sensor streaming. */
+static void two_lens(void) {
+    fresh();
+    M.top_sensor = 0x105;
+    M.top_s_gpio = 0x1E7E;
+    M.s_gpio_data = 0x1C0;
+    M.cg_en0 = 0x04016296;
+    top_writes = 0;
+}
+
+static void check_second_sensor_clock(void) {
+    two_lens();
+    CHECK(nvt_sn2_clock_on());
+    CHECK(M.top_sensor == 0x00101105 && M.top_s_gpio == 0x1E7C);
+    CHECK(nvt_sn2_clock_on() && top_writes == 2);
+    nvt_hal_cleanup();
+    CHECK(M.top_sensor == 0x105 && M.top_s_gpio == 0x1E7E);
+    nvt_hal_cleanup();
+    CHECK(top_writes == 4);
+
+    /* S_GPIO1 driven, or high: a reset pin, left alone. */
+    two_lens();
+    M.s_gpio_dir = 2;
+    CHECK(!nvt_sn2_clock_on() && !top_writes);
+    two_lens();
+    M.s_gpio_data |= 2;
+    CHECK(!nvt_sn2_clock_on() && !top_writes);
+
+    /* No first clock to pass on. */
+    two_lens();
+    M.top_sensor = 0;
+    CHECK(!nvt_sn2_clock_on() && !top_writes);
+    two_lens();
+    M.cg_en0 &= ~NVT_CG_SIE_MCLK;
+    CHECK(!nvt_sn2_clock_on() && !top_writes);
+
+    /* The pad is another function's. */
+    two_lens();
+    M.top_s_gpio &= ~2u;
+    CHECK(!nvt_sn2_clock_on() && !top_writes);
+
+    /* The video pipeline's own clock is used, and kept. */
+    two_lens();
+    M.top_sensor = 0x00101105;
+    M.top_s_gpio &= ~2u;
+    CHECK(nvt_sn2_clock_on());
+    nvt_hal_cleanup();
+    CHECK(!top_writes);
+
+    two_lens();
+    mmio_fails = true;
+    CHECK(!nvt_sn2_clock_on());
+}
+
 int main(void) {
     /* No test reads the host's own flash. */
     nvt_mtd_dev = nvt_mtd_sys = "/nonexistent";
@@ -346,6 +424,9 @@ int main(void) {
     fresh();
     novatek_setup_hal();
     CHECK(hal_temperature == nvt_get_temp);
+    CHECK(hal_sensor_buses == nvt_sensor_buses);
+    check_second_sensor_clock();
+    fresh();
 
     /* The lab camera: ADC gated and idle, trim 0xE4 fused. Started as the
      * RTOS side starts it, read, eFuse left closed: 78.80 degC. */

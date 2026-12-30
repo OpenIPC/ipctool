@@ -200,6 +200,15 @@ static void sc_superpix_mod(uint32_t id) {
     mock_set(0x03, 1, 1, id & 0xff);
     mock_set(0x04, 1, 1, 0x44);
 }
+/* OS04L10 is the 4-byte paged ID 0x53044c10 at 0x02..0x05. */
+static void sc_superpix_os04l10(uint32_t id) {
+    mock_set(0xFD, 1, 1, 0x00);
+    mock_set(0x02, 1, 1, id >> 8);
+    mock_set(0x03, 1, 1, id & 0xff);
+    mock_set(0x04, 1, 1, 0x4c);
+    mock_set(0x05, 1, 1, 0x10);
+}
+
 /* And the second ID location, reached by answering the first with something
  * non-zero that matches nothing. */
 static void sc_superpix_alt(uint32_t id) {
@@ -244,6 +253,7 @@ static const struct scenario scenarios[] = {
     {"superpix", detect_superpix_sensor, sc_superpix},
     {"superpix-mod", detect_superpix_sensor, sc_superpix_mod},
     {"superpix-alt", detect_superpix_sensor, sc_superpix_alt},
+    {"superpix-os04l10", detect_superpix_sensor, sc_superpix_os04l10},
     {"imagedesign", detect_imagedesign_sensor, sc_imagedesign},
     {"imagedesign-alt", detect_imagedesign_sensor, sc_imagedesign_alt},
     {"visemi", detect_visemi_sensor, sc_visemi},
@@ -320,12 +330,74 @@ static void compare(FILE *golden) {
 
 /* ---- the parts the sweep cannot reach ---------------------------------- */
 
-/* Sony has no ID register: detect_sony_sensor() is a decision tree over
- * initialisation defaults, so there is no value to sweep. These are the two
- * disambiguations that field reports paid for, and they are checked by hand
- * so a refactor cannot quietly undo them. */
 static void check_sony(void) {
     sensor_ctx_t ctx;
+
+    mock_addr = 0x34;
+    static const struct {
+        unsigned reg;
+        int lo, hi, mask;
+        const char *name;
+    } ids[] = {
+        {0x5a1d, 0x59, 2, 3, "IMX585"},  {0x4d1c, 0x96, 2, 3, "IMX662"},
+        {0x4d1c, 0x98, 2, 3, "IMX664"},  {0x4d1c, 0xa6, 2, 3, "IMX678"},
+        {0x4d1c, 0x40, 3, 3, "IMX832"},  {0x4d12, 0x76, 5, 15, "IMX675"},
+        {0x4d12, 0x76, 6, 15, "IMX676"},
+    };
+    for (size_t i = 0; i < ARRCNT(ids); i++) {
+        unsigned reg = ids[i].reg;
+        for (int hi = -1; hi <= 0xff; hi++) {
+            memset(&ctx, 0, sizeof(ctx));
+            mock_clear();
+            mock_set(reg, 2, 1, ids[i].lo);
+            mock_set(reg + 1, 2, 1, hi);
+            bool match = detect_sony_sensor(&ctx, 0, mock_addr);
+            CHECK((match && !strcmp(ctx.sensor_id, ids[i].name)) ==
+                  (hi >= 0 && (hi & ids[i].mask) == ids[i].hi));
+        }
+        mock_clear();
+        mock_set(reg + 1, 2, 1, ids[i].hi);
+        CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+        mock_set(reg, 2, 1, ids[i].lo ^ 1);
+        CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+        mock_clear();
+        mock_set(reg, 2, 1, ids[i].lo);
+        mock_set(reg + 1, 2, 1, ids[i].hi);
+        mock_addr = 0; /* SPI */
+        CHECK(!detect_sony_sensor(&ctx, 0, mock_addr));
+        mock_addr = 0x34;
+        mock_set(0x3057, 2, 1, 0x06); /* IMX347 fallback */
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+        CHECK(!strcmp(ctx.sensor_id, ids[i].name));
+    }
+    mock_clear();
+    mock_set(0x5a1d, 2, 1, 0x59);
+    mock_set(0x5a1e, 2, 1, 0x01);
+    mock_set(0x316a, 2, 1, 0x00);
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr)); /* unreadable 0x31dc */
+    mock_set(0x30a4, 2, 1, 0xa0);
+    CHECK(!detect_sony_sensor(&ctx, 0, mock_addr)); /* missing 0x3c44 */
+
+    /* Keep the IMX664 fallback, but let a known chip ID win. */
+    static const struct {
+        int lo, hi;
+        const char *name;
+    } fallback[] = {
+        {-1, -1, "IMX664"},  {0x98, -1, "IMX664"}, {0, 0, "IMX664"},
+        {0x98, 1, "IMX664"}, {0x96, 2, "IMX662"},
+    };
+    for (size_t i = 0; i < ARRCNT(fallback); i++) {
+        memset(&ctx, 0, sizeof(ctx));
+        mock_clear();
+        mock_set(0x316a, 2, 1, 0);
+        mock_set(0x30a4, 2, 1, 0xaa);
+        mock_set(0x3c44, 2, 1, 0x06);
+        mock_set(0x4d1c, 2, 1, fallback[i].lo);
+        mock_set(0x4d1d, 2, 1, fallback[i].hi);
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+        CHECK(!strcmp(ctx.sensor_id, fallback[i].name));
+    }
+    mock_addr = 0x60;
 
     /* #157: 0x3057 is host-writable, so an IMX335 that has been through a WDR
      * crop reads 0x06 there and used to come back IMX347. The OB cropping
@@ -344,6 +416,22 @@ static void check_sony(void) {
     if (strcmp(ctx.sensor_id, "IMX335"))
         fprintf(stderr, "    (#157 IMX335 vs IMX347: got \"%s\")\n",
                 ctx.sensor_id);
+
+    /* The same IMX335 in 2592x1520 line WDR, as read on a GK7205V300: the crop
+     * start at 0x3074 is 0x50, and 0x70 with the picture flipped. */
+    static const int crop_start[] = {0x50, 0x70};
+    for (size_t i = 0; i < ARRCNT(crop_start); i++) {
+        memset(&ctx, 0, sizeof(ctx));
+        mock_clear();
+        mock_set(0x3057, 2, 1, 0x06);
+        mock_set(0x3072, 2, 1, 0x28);
+        mock_set(0x3074, 2, 1, crop_start[i]);
+        mock_set(0x316a, 2, 1, 0x7e);
+        mock_set(0x3b00, 2, 1, 0x00);
+        mock_set(0x300b, 2, 1, 0x00);
+        CHECK(detect_sony_sensor(&ctx, 0, mock_addr));
+        CHECK(!strcmp(ctx.sensor_id, "IMX335"));
+    }
 
     memset(&ctx, 0, sizeof(ctx));
     mock_clear();
@@ -486,6 +574,29 @@ static void check_galaxycore_reg_width(void) {
             fprintf(stderr, "    (GC%04x: reg_width %u, wanted %u)\n",
                     cases[i].id, ctx.reg_width, cases[i].want);
     }
+}
+
+/* A GC8613's ID is in 0x3f0 and 0x3f2, at an address of its own. */
+static void check_gc8613(void) {
+    static const struct {
+        unsigned char addr;
+        uint32_t low;
+        bool found;
+    } cases[] = {{0x62, 0x13, true}, {0x20, 0x13, true}, {0x62, 0x23, false}};
+    unsigned char saved = mock_addr;
+
+    for (size_t i = 0; i < ARRCNT(cases); i++) {
+        sensor_ctx_t ctx = {0};
+        mock_clear();
+        mock_addr = cases[i].addr;
+        mock_set(0x3f0, 2, 1, 0x86);
+        mock_set(0x3f1, 2, 1, cases[i].low);
+        bool ok = detect_galaxycore_sensor(&ctx, 0, cases[i].addr);
+        CHECK(ok == cases[i].found);
+        if (ok)
+            CHECK(!strcmp(ctx.sensor_id, "GC8613") && ctx.reg_width == 2);
+    }
+    mock_addr = saved;
 }
 
 /* ---- a GC4653 on a Hi3516CV610 ---------------------------------------- */
@@ -824,6 +935,12 @@ static int sweep_reads[5];
 static int sweep_err[5];   /* errno of every read there, 0: an IMX415 answers */
 static int sweep_flaky;    /* bus 2: a NACK between two timeouts, repeating */
 static int sweep_anonymous;
+static long long sweep_now;
+static int sweep_took[5];  /* ms every read there takes */
+
+static long long sweep_clock_mock(void) {
+    return sweep_now;
+}
 
 static int sweep_open(int nr) {
     int fd = universal_open_sensor_fd("/dev/null");
@@ -844,6 +961,7 @@ static int sweep_bus_read_mock(int fd, unsigned char addr, uint32_t reg,
     int bus = sweep_fd_bus[fd];
     int n = sweep_reads[bus]++;
 
+    sweep_now += sweep_took[bus];
     errno = sweep_err[bus];
     if (bus == 2 && sweep_flaky)
         errno = n % 2 ? EREMOTEIO : ETIMEDOUT;
@@ -873,6 +991,7 @@ static void check_bus_sweep(void) {
     i2c_read_register = sweep_bus_read_mock;
     i2c_change_addr = mock_change_addr;
     i2c_fd_adapter = sweep_adapter;
+    sweep_clock_ms = sweep_clock_mock;
     possible_i2c_addrs = table;
 
     /* Nothing anywhere, every bus says so at once: all probed alike, and bus 0
@@ -907,10 +1026,44 @@ static void check_bus_sweep(void) {
     CHECK(sweep_reads[2] == full);
     sweep_flaky = 0;
 
+    /* SigmaStar: EPERM for a NACK and for a timeout, 10 s apart. */
+    sweep_err[1] = sweep_err[2] = EPERM;
+    sweep_took[1] = 1;
+    sweep_took[2] = 10240;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[1] == full);
+    CHECK(sweep_reads[2] == 1);
+    CHECK(sweep_reads[3] == SWEEP_BUS_TIMEOUTS && sweep_reads[4] == full);
+
+    /* A slow NACK, 20 ms of bus recovery before it, is still a NACK. */
+    sweep_took[2] = 21;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[2] == full);
+
+    /* A slow bus that answers is not left. */
+    sweep_took[2] = 600;
+    sweep_err[2] = 0;
+    CHECK(sweep_run(&ctx));
+    CHECK(!strcmp(ctx.sensor_id, "IMX415") && i2c_adapter_nr == 2);
+    i2c_adapter_nr = 0;
+    memset(sweep_took, 0, sizeof(sweep_took));
+    sweep_err[1] = sweep_err[2] = EREMOTEIO;
+
     /* The bus the HAL nominated is probed in full whatever it does. */
     sweep_err[0] = ETIMEDOUT;
     CHECK(!sweep_run(&ctx));
     CHECK(sweep_reads[0] == full);
+
+    /* Bus zero is just the default if no sensor port uses it. */
+    static const int other_ports[] = {4, 3, -1};
+    static const int includes_zero[] = {4, 0, -1};
+    hal_sensor_buses = other_ports;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[0] == SWEEP_BUS_TIMEOUTS);
+    hal_sensor_buses = includes_zero;
+    CHECK(!sweep_run(&ctx));
+    CHECK(sweep_reads[0] == full);
+    hal_sensor_buses = NULL;
 
     /* The HAL's reader is back in place once the sweep is over. */
     CHECK(i2c_read_register == sweep_bus_read_mock);
@@ -936,6 +1089,7 @@ static void check_bus_sweep(void) {
 
     i2c_adapter_nr = 0;
     i2c_fd_adapter = i2c_adapter_of_fd;
+    sweep_clock_ms = monotonic_ms;
     possible_i2c_addrs = NULL;
     i2c_read_register = mock_read;
 }
@@ -954,7 +1108,7 @@ static int ports_nopened;
 static int ports_open(int adapter_nr) {
     if (ports_nopened < (int)ARRCNT(ports_opened))
         ports_opened[ports_nopened++] = adapter_nr;
-    if (adapter_nr != 4 && adapter_nr != 5)
+    if (adapter_nr != 3 && adapter_nr != 4 && adapter_nr != 5)
         return -1;
     return universal_open_sensor_fd("/dev/null");
 }
@@ -970,6 +1124,9 @@ static int ports_read(int fd, unsigned char addr, uint32_t reg,
         return -1;
     return mock_read(fd, addr, reg, reg_width, data_width);
 }
+
+static bool port_clock;
+static bool port_clock_on(void) { return port_clock; }
 
 static void check_sensor_ports(void) {
     static unsigned char addrs[] = {0x60, 0};
@@ -1053,7 +1210,47 @@ static void check_sensor_ports(void) {
     CHECK(ipchw_sensor_probe(1, &s) == 0);
     /* and an ordinary probe afterwards is held to no port */
     CHECK(!port_addr.only && !port_addr.skip);
+
+    /* A port with its own addresses, not probed without its clock. */
+    static sensor_addr_t plain[] = {{SENSOR_SMARTSENS, addrs}, {0, NULL}};
+    static const sensor_port_addr_t own_addrs[] = {
+        {.skip = 0x64},
+        {.only = 0x64, .addrs = ssens, .clock_on = port_clock_on}};
+    hal_sensor_port_addrs = own_addrs;
+    possible_i2c_addrs = plain;
+    mock_addr = 0x64;
+    port_clock = false;
+    CHECK(ipchw_sensor_probe(1, &s) == 0);
+    port_clock = true;
+    CHECK(ipchw_sensor_probe(1, &s) == 1);
+    CHECK(!strcmp(s.model, "sc2336"));
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(!port_addr.addrs && !port_addr.clock_on);
+    mock_addr = 0x60;
     hal_sensor_port_addrs = NULL;
+
+    /* DV500 port 2 is I2C3. */
+    static const int dv500_buses[] = {4, 5, 3, 6, -1};
+    static unsigned char sony_addrs[] = {0x34, 0};
+    static sensor_addr_t sony[] = {{SENSOR_SONY, sony_addrs}, {0, NULL}};
+    hal_sensor_buses = dv500_buses;
+    possible_i2c_addrs = sony;
+    ports_sensor_bus = 3;
+    mock_addr = 0x34;
+    mock_clear();
+    mock_set(0x5a1d, 2, 1, 0x59);
+    mock_set(0x5a1e, 2, 1, 0x02);
+    CHECK(ipchw_sensor_probe(0, &s) == 0);
+    CHECK(ipchw_sensor_probe(1, &s) == 0);
+    CHECK(ipchw_sensor_probe(2, &s) == 1);
+    CHECK(s.bus == 3 && !strcmp(s.model, "imx585") && !s.twin[0]);
+    CHECK(i2c_adapter_nr == 0);
+    /* ipcinfo --short-sensor */
+    const char *short_name = getsensorshort();
+    CHECK(short_name && !strcmp(short_name, "imx585"));
+    CHECK(i2c_adapter_nr == 3);
+    i2c_adapter_nr = 0;
+    mock_addr = 0x60;
 
     hal_sensor_buses = NULL;
     hal_cleanup = NULL;
@@ -1089,6 +1286,7 @@ int main(int argc, char **argv) {
     check_vendor_dependent();
     check_smartsens_variants();
     check_galaxycore_reg_width();
+    check_gc8613();
     check_galaxycore_on_cv610();
     check_galaxycore_split_read_keeps_sweep_cutoff();
     check_probe_restores_console();

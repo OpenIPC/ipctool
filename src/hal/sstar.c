@@ -10,12 +10,13 @@
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
-static unsigned char gc_addrs[] = {0x42, 0x52, 0x6E, 0};
+static unsigned char gc_addrs[] = {0x42, 0x52, 0x62, 0x6E, 0};
 static unsigned char ssens_addrs[] = {0x60, 0};
 static unsigned char superpix_addrs[] = {0x78, 0};
 static unsigned char omni_addrs[] = {0x6C, 0};
 static unsigned char onsemi_addrs[] = {0x20, 0};
 static unsigned char soi_addrs[] = {0x80, 0};
+static unsigned char cvsens_addrs[] = {0x6A, 0};
 
 static sensor_addr_t sstar_possible_i2c_addrs[] = {
     {SENSOR_SONY, sony_addrs},
@@ -23,6 +24,20 @@ static sensor_addr_t sstar_possible_i2c_addrs[] = {
     {SENSOR_SMARTSENS, ssens_addrs},
     {SENSOR_SUPERPIX, superpix_addrs},
     {SENSOR_OMNIVISION, omni_addrs},
+    {SENSOR_ONSEMI, onsemi_addrs},
+    {SENSOR_SOI, soi_addrs},
+    {SENSOR_CVSENS, cvsens_addrs},
+    {0, NULL},
+};
+
+static unsigned char ifliegen_gc_addrs[] = {0x20, 0x42, 0x52, 0x62, 0x6E, 0};
+
+static sensor_addr_t ifliegen_possible_i2c_addrs[] = {
+    {SENSOR_SONY, sony_addrs},
+    {SENSOR_SMARTSENS, ssens_addrs},
+    {SENSOR_OMNIVISION, omni_addrs},
+    {SENSOR_GALAXYCORE, ifliegen_gc_addrs},
+    {SENSOR_SUPERPIX, superpix_addrs},
     {SENSOR_ONSEMI, onsemi_addrs},
     {SENSOR_SOI, soi_addrs},
     {0, NULL},
@@ -56,6 +71,9 @@ bool sstar_detect_cpu(char *chip_name) {
         chip_generation = val;
 
         switch (val) {
+        case IFADO:
+            strcpy(chip_name, "SSC37X");
+            break;
         case INFINITY2M:
             /* SSD201/SSD202 and the SSR62x NVR parts are one generation;
              * the bond strap tells the package. The IPL reads its low byte
@@ -108,15 +126,28 @@ bool sstar_detect_cpu(char *chip_name) {
     return false;
 }
 
+bool sgs_detect_cpu(char *chip_name) {
+    uint32_t val = 0;
+
+    if (!mem_reg(SSTAR_ADDR, &val, OP_READ) || (val & 0xFF) != IFLIEGEN)
+        return false;
+    chip_generation = IFLIEGEN;
+    strcpy(chip_name, "SSC38X");
+    return true;
+}
+
 bool sstar_get_die_id(char *buf, size_t len) {
     uint32_t base = 0, val = 0;
 
-    if (!chip_generation || chip_generation == INFINITY6C) {
+    if (!chip_generation || chip_generation == INFINITY6C ||
+        chip_generation == IFLIEGEN) {
         return false;
     }
 
     if (chip_generation == INFINITY6E) {
         base = CHIP_ADDR1;
+    } else if (chip_generation == IFADO) {
+        base = CHIP_ADDR3;
     } else {
         base = CHIP_ADDR2;
     }
@@ -160,10 +191,14 @@ static int sstar_open_sensor_fd(int adapter_nr) {
     return universal_open_sensor_fd(adapter_name);
 }
 
+static const char *sstar_temp_path(void) {
+    return access(TEMP_PATH, R_OK) ? TEMP_PATH_SSTAR : TEMP_PATH;
+}
+
 static float sstar_get_temp() {
     char buf[16];
 
-    if (!line_from_file(TEMP_PATH, "Temperature.(.+)",
+    if (!line_from_file(sstar_temp_path(), "Temperature.(.+)",
                 buf, sizeof(buf))) {
         return 0;
     }
@@ -171,10 +206,19 @@ static float sstar_get_temp() {
     return strtof(buf, NULL);
 }
 
+static float sgs_get_temp() {
+    char buf[16];
+
+    if (!line_from_file(SGS_TEMP_PATH, "(.+)", buf, sizeof(buf)))
+        return 0;
+
+    return strtof(buf, NULL) / 1000;
+}
+
 static unsigned long sstar_media_mem() {
     char buf[256];
 
-    if (!line_from_file(CMD_PATH, "mma_heap=.+sz=(\\w+)",
+    if (!line_from_file(CMD_PATH, "mma_heap=[^ ]+sz=(\\w+)",
                 buf, sizeof(buf))) {
         return 0;
     }
@@ -212,9 +256,13 @@ void sstar_setup_hal() {
      * prints, since the two are finally the same number. */
     i2c_adapter_nr = 1;
     open_i2c_sensor_fd = sstar_open_sensor_fd;
-    possible_i2c_addrs = sstar_possible_i2c_addrs;
-    if (!access(TEMP_PATH, R_OK)) {
+    possible_i2c_addrs = chip_generation == IFLIEGEN
+                             ? ifliegen_possible_i2c_addrs
+                             : sstar_possible_i2c_addrs;
+    if (!access(sstar_temp_path(), R_OK)) {
         hal_temperature = sstar_get_temp;
+    } else if (chip_generation == IFLIEGEN && !access(SGS_TEMP_PATH, R_OK)) {
+        hal_temperature = sgs_get_temp;
     }
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = sstar_totalmem;

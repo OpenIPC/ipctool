@@ -1017,8 +1017,14 @@ static int map_old_new_mtd(int old_num, size_t old_offset, size_t *new_offset,
     size_t find_off = mtdbackup[old_num].off_flashb + old_offset;
     size_t cur_off = 0;
     for (int i = 0; i < MAX_MTDBLOCKS; i++) {
-        if (!mtd->part[i].size)
+        if (!mtd->part[i].size) {
+            // OpenIPC's bootloader lists "firmware", over kernel and rootfs,
+            // ahead of rootfs_data. It takes a number and no flash of its
+            // own; any other gap is flash of a size nobody knows.
+            if (mtd_is_alias(i))
+                continue;
             return -1;
+        }
         if (mtd->part[i].size + cur_off > find_off) {
             *new_offset = find_off - cur_off;
 #if 0
@@ -1982,6 +1988,18 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
             writes_boot = true;
     }
     bool keep_front = !writes_boot && !mtdparts_pr && !skip_envs && !offset;
+    /* The split layout: one image, firmware.bin, from where the kernel starts
+     * now to the end of the chip. The kernel in it divides that partition
+     * itself, and the settings go where it will look for them. */
+    bool split = first_written && !strcmp(first_written, "firmware");
+    if (split && (!keep_front || cJSON_GetArraySize(parts) != 1)) {
+        fprintf(stderr, "The bundle has a split-layout firmware together with "
+                        "a layout of its own. Nothing was written.\n");
+        ret = 2;
+        goto bailout;
+    }
+    const char *start_at = split ? "kernel" : first_written;
+    uint32_t split_kernel = 0;
     if (keep_front) {
         // The partitions are named in bootargs, or, as OpenIPC's own
         // bootloader keeps them, in a variable bootargs refers to
@@ -2000,15 +2018,31 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
             goto bailout;
         }
         int keep = -1;
-        for (int p = 0; first_written && p < MAX_MTDBLOCKS && keep < 0; p++)
-            if (!strcmp(mtd.part[p].name, first_written))
+        for (int p = 0; start_at && p < MAX_MTDBLOCKS && keep < 0; p++)
+            if (!strcmp(mtd.part[p].name, start_at))
                 keep = p;
+        // On the split layout the kernel's partitions lie inside "firmware",
+        // which is not listed: its number is left out before "kernel"
+        for (int p = 0; p < keep; p++)
+            if (!mtd.part[p].size) {
+                if (mtd_is_alias(p))
+                    fprintf(stderr, "This camera already runs the split "
+                                    "layout; sysupgrade is what upgrades it. "
+                                    "Nothing was written.\n");
+                else
+                    fprintf(stderr,
+                            "mtd%d, before the kernel, cannot be read. "
+                            "Nothing was written.\n",
+                            p);
+                ret = 1;
+                goto bailout;
+            }
         if (keep <= mtd.env_dev) {
             fprintf(stderr,
                     "This flash has no '%s' partition after the bootloader's "
                     "environment (in #%d), so there is no telling where to "
                     "start. Nothing was written.\n",
-                    first_written ? first_written : "?", mtd.env_dev);
+                    start_at ? start_at : "?", mtd.env_dev);
             ret = 1;
             goto bailout;
         }
@@ -2078,7 +2112,22 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
             ret = 1;
             goto bailout;
         }
-        add_mtdpart(mtdparts, mtdwrite[i].name, mtdwrite[i].size);
+        if (split) {
+            uint32_t end;
+            if (!upgrade_split_image(mtdwrite[i].data, payload, &split_kernel,
+                                     &end) ||
+                end % mtd.erasesize) {
+                fprintf(stderr, "The bundle's firmware is not a whole "
+                                "split-layout image (a uImage, then a "
+                                "squashfs). Nothing was written.\n");
+                ret = 2;
+                goto bailout;
+            }
+            mtdwrite[i].size = end;
+            mtdwrite[i].padded = true;
+            mtdwrite[i].payload = payload;
+        } else
+            add_mtdpart(mtdparts, mtdwrite[i].name, mtdwrite[i].size);
         if (!strcmp(mtdwrite[i].name, "rootfs")) {
             root_part = curr_mtd_part;
         } else if (!strcmp(mtdwrite[i].name, "kernel")) {
@@ -2128,14 +2177,16 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
     }
     // The bundle stays mapped: the images are written from it
 
-    if (root_part == -1 || kernel_part == -1) {
+    if (split)
+        kernel_part = 0;
+    else if (root_part == -1 || kernel_part == -1) {
         fprintf(stderr,
                 "Cannot proceed with unknown kernel or root fs partition\n");
         return 1;
     }
 
     snprintf(mtdparts + strlen(mtdparts), MAX_MTDPARTS - strlen(mtdparts),
-             ",-(rootfs_data)");
+             split ? ",-(firmware)" : ",-(rootfs_data)");
 
     carry_t carry = {.erasesize = mtd.erasesize};
     char new_bootargs[1024], new_bootcmd[1024], new_bootcmdnor[1024] = "";
@@ -2187,12 +2238,19 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
         }
         i++;
 
+        // root= is left alone for a split image (root_part is -1): its kernel
+        // does not go by one that names the flash
+        uint32_t kernel_off = mtdwrite[kernel_part].off_flashb;
+        const char *bootcmd = uboot_env_get_param("bootcmd");
+        const char *kernaddr = uboot_env_get_param("kernaddr");
         if (!upgrade_bootargs(uboot_env_get_param("bootargs"), root_part,
                               mtdparts, new_bootargs, sizeof(new_bootargs)) ||
-            !upgrade_bootcmd(uboot_env_get_param("bootcmd"),
-                             mtdwrite[kernel_part].off_flashb,
-                             mtdwrite[kernel_part].size, new_bootcmd,
-                             sizeof(new_bootcmd))) {
+            !(split ? upgrade_bootcmd_split(bootcmd, kernaddr, kernel_off,
+                                            split_kernel, new_bootcmd,
+                                            sizeof(new_bootcmd))
+                    : upgrade_bootcmd(bootcmd, kernel_off,
+                                      mtdwrite[kernel_part].size, new_bootcmd,
+                                      sizeof(new_bootcmd)))) {
             fprintf(stderr,
                     "Cannot find root= and mtdparts= in bootargs, or the one "
                     "kernel read (sf read) in bootcmd, to edit. Nothing was "
@@ -2208,10 +2266,13 @@ static int do_upgrade(const char *filename, bool force, bool wipe_settings) {
         const char *nor = uboot_env_get_param("bootcmdnor");
         bool nor_edited = false;
         if (nor && strstr(nor, "sf read")) {
-            nor_edited = upgrade_bootcmd(nor, mtdwrite[kernel_part].off_flashb,
-                                         mtdwrite[kernel_part].size,
-                                         new_bootcmdnor,
-                                         sizeof(new_bootcmdnor));
+            nor_edited =
+                split ? upgrade_bootcmd_split(nor, NULL, kernel_off,
+                                              split_kernel, new_bootcmdnor,
+                                              sizeof(new_bootcmdnor))
+                      : upgrade_bootcmd(nor, kernel_off,
+                                        mtdwrite[kernel_part].size,
+                                        new_bootcmdnor, sizeof(new_bootcmdnor));
             if (!nor_edited) {
                 fprintf(stderr, "bootcmdnor reads the kernel in a way this "
                                 "cannot edit. Nothing was written.\n");

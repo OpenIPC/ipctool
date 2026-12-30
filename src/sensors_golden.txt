@@ -62,6 +62,7 @@ smartsens ce1a SC5332
 smartsens ce1f SC501AI
 smartsens ce39 SC430AI
 smartsens ce50 SC5336
+smartsens ce78 SC535HAI
 smartsens da23 SC1345
 smartsens da2a SC120AT
 smartsens da4d SC1346
@@ -1130,6 +1131,7 @@ galaxycore 2093 GC2093
 galaxycore 3003 GC3003
 galaxycore 4023 GC4023
 galaxycore 4653 GC4653
+galaxycore 8613 GC8613
 galaxycore-legacy 1004 GC1004
 galaxycore-legacy 1024 GC1024
 galaxycore-legacy 1034 GC1034
@@ -1160,6 +1162,13 @@ superpix-mod 5303 OS03B10
 superpix-mod 5304 OS04D10
 superpix-mod 5602 OS02G10
 superpix-alt 2073 SP2305
+superpix-os04l10 140a SP140a
+superpix-os04l10 2735 OV2735
+superpix-os04l10 4308 OS04B10
+superpix-os04l10 5302 SP2308
+superpix-os04l10 5303 OS03B10
+superpix-os04l10 5304 OS04L10
+superpix-os04l10 5602 OS02G10
 imagedesign 1311 MIS4001
 imagedesign 2003 MIS2003
 imagedesign 2006 MIS2006

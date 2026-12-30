@@ -25,6 +25,11 @@
 #include "hal/sstar.h"
 #include "tools.h"
 
+#define IFADO_NR_PADS 82
+#define IFADO_FIRST_SAR 78
+#define IFADO_SAR_OEN 0x1F002844
+#define IFADO_SAR_DATA 0x1F002848
+
 static const uint32_t i6c_gpio_regs[] = {
     0x1F207C00, 0x1F207C04, 0x1F207C08, 0x1F207C0C, 0x1F207C10, 0x1F207C14,
     0x1F207C18, 0x1F207C1C, 0x1F207C20, 0x1F207C24, 0x1F207C28, 0x1F207C2C,
@@ -45,21 +50,33 @@ static const uint32_t i6c_gpio_regs[] = {
 bool sstar_gpio_supported(void) {
     switch (chip_generation) {
     case INFINITY6C:
+    case IFADO:
         return true;
     default:
         return false;
     }
 }
 
+static int ifado_sar_line(int pad) {
+    if (chip_generation != IFADO || pad < IFADO_FIRST_SAR ||
+        pad >= IFADO_NR_PADS)
+        return -1;
+    return IFADO_NR_PADS - 1 - pad;
+}
+
 int sstar_gpio_num_pads(void) {
     if (!sstar_gpio_supported())
         return 0;
+    if (chip_generation == IFADO)
+        return IFADO_NR_PADS;
     return (int)(sizeof(i6c_gpio_regs) / sizeof(i6c_gpio_regs[0]));
 }
 
 uint32_t sstar_gpio_pad_addr(int pad) {
     if (pad < 0 || pad >= sstar_gpio_num_pads())
         return 0;
+    if (ifado_sar_line(pad) >= 0)
+        return IFADO_SAR_DATA;
     return i6c_gpio_regs[pad];
 }
 
@@ -67,12 +84,47 @@ bool sstar_gpio_window(uint32_t *base, uint32_t *len) {
     int nr_pads = sstar_gpio_num_pads();
     if (!nr_pads)
         return false;
+    if (chip_generation == IFADO)
+        nr_pads = IFADO_FIRST_SAR;
     *base = sstar_gpio_pad_addr(0) & ~0xfffu;
     *len = sstar_gpio_pad_addr(nr_pads - 1) + 4 - *base;
     return true;
 }
 
+static bool ifado_sar_read(int line, uint8_t *val) {
+    uint32_t oen, data;
+    if (!mem_reg(IFADO_SAR_OEN, &oen, OP_READ_16) ||
+        !mem_reg(IFADO_SAR_DATA, &data, OP_READ_16))
+        return false;
+    *val = 0;
+    if (data & (0x100u << line))
+        *val |= SSTAR_GPIO_BIT_IN;
+    if (data & (1u << line))
+        *val |= SSTAR_GPIO_BIT_OUT;
+    if (oen & (0x100u << line))
+        *val |= SSTAR_GPIO_BIT_INPUT;
+    return true;
+}
+
+static bool ifado_sar_write(int line, uint8_t val) {
+    uint32_t oen, data;
+    if (!mem_reg(IFADO_SAR_OEN, &oen, OP_READ_16) ||
+        !mem_reg(IFADO_SAR_DATA, &data, OP_READ_16))
+        return false;
+    data &= ~(1u << line);
+    if (val & SSTAR_GPIO_BIT_OUT)
+        data |= 1u << line;
+    oen &= ~(0x100u << line);
+    if (val & SSTAR_GPIO_BIT_INPUT)
+        oen |= 0x100u << line;
+    return mem_reg(IFADO_SAR_DATA, &data, OP_WRITE_16) &&
+           mem_reg(IFADO_SAR_OEN, &oen, OP_WRITE_16);
+}
+
 bool sstar_gpio_read(int pad, uint8_t *val) {
+    int line = ifado_sar_line(pad);
+    if (line >= 0)
+        return ifado_sar_read(line, val);
     uint32_t addr = sstar_gpio_pad_addr(pad);
     if (!addr)
         return false;
@@ -84,6 +136,9 @@ bool sstar_gpio_read(int pad, uint8_t *val) {
 }
 
 bool sstar_gpio_write(int pad, uint8_t val) {
+    int line = ifado_sar_line(pad);
+    if (line >= 0)
+        return ifado_sar_write(line, val);
     uint32_t addr = sstar_gpio_pad_addr(pad);
     if (!addr)
         return false;

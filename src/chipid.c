@@ -37,8 +37,12 @@ static long detect_uart_base = -1;
 static long get_uart0_address() {
     char buf[256];
 
-    if (!line_from_file("/proc/iomem", "^(\\w+)-.+:.+uart",
-                buf, sizeof(buf))) {
+    /* The name is that of the device tree node: "20080000-20080fff :
+     * uart@20080000" on some kernels, "... : serial@20080000", the standard
+     * name, on others. */
+    if (!line_from_file("/proc/iomem", "^(\\w+)-.+:.+uart", buf, sizeof(buf)) &&
+        !line_from_file("/proc/iomem", "^(\\w+)-.+ : serial@", buf,
+                        sizeof(buf))) {
         return -1;
     }
 
@@ -71,6 +75,7 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_SSTAR
     {"SStar", sstar_detect_cpu, VENDOR_SSTAR, sstar_setup_hal},
     {"MStar", mstar_detect_cpu, NULL, sstar_setup_hal},
+    {"SGS", sgs_detect_cpu, VENDOR_SSTAR, sstar_setup_hal},
 #endif
 #ifdef IPCHW_VENDOR_NOVATEK
     {"Novatek", novatek_detect_cpu, VENDOR_NOVATEK, novatek_setup_hal},
@@ -85,6 +90,10 @@ static const manufacturers_t manufacturers[] = {
 #endif
 #ifdef IPCHW_VENDOR_FH
     {"FH", fh_detect_cpu, VENDOR_FH, fh_setup_hal},
+    /* Molchip's recorder SoCs: "Hardware : ARM-MOLCHIP" */
+    {"ARM", fh_molchip_detect_cpu, VENDOR_FH, fh_molchip_setup_hal},
+    /* and on a mainline kernel: "Generic DT based system" */
+    {"Generic", fh_molchip_detect_cpu, VENDOR_FH, fh_molchip_setup_hal},
 #endif
 #ifdef IPCHW_VENDOR_AMBARELLA
     {"Ambarella", ambarella_detect_cpu, VENDOR_AMBARELLA, ambarella_setup_hal},
@@ -344,10 +353,16 @@ const char *getchipfamily() {
 #ifdef IPCHW_VENDOR_SSTAR
     case INFINITY6C:
         return "infinity6c";
+    case IFLIEGEN:
+        return "ifliegen";
 #endif
 #ifdef IPCHW_VENDOR_SSTAR
     case INFINITY6E:
         return "infinity6e";
+#endif
+#ifdef IPCHW_VENDOR_SSTAR
+    case IFADO:
+        return "ifado";
 #endif
 #ifdef IPCHW_VENDOR_INGENIC
     case T10:

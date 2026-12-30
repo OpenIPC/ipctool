@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "chipid.h"
@@ -158,19 +159,56 @@ static void sony_imx291_params(sensor_ctx_t *ctx, int fd,
 }
 #endif
 
+/* ID masks from Linux drivers/media/i2c/sony-starvis2.c. */
+static bool match_starvis2(sensor_ctx_t *ctx, int fd, unsigned char i2c_addr) {
+    static const struct {
+        uint16_t reg, mask, id;
+        const char *name;
+    } ids[] = {
+        {0x5A1D, 0x3FF, 0x259, "IMX585"}, {0x4D1C, 0x3FF, 0x296, "IMX662"},
+        {0x4D1C, 0x3FF, 0x298, "IMX664"}, {0x4D1C, 0x3FF, 0x2A6, "IMX678"},
+        {0x4D1C, 0x3FF, 0x340, "IMX832"}, {0x4D12, 0xFFF, 0x576, "IMX675"},
+        {0x4D12, 0xFFF, 0x676, "IMX676"},
+    };
+    int lo = -1, hi = -1;
+    bool need_hi = false;
+    for (size_t i = 0; i < ARRCNT(ids); i++) {
+        if (!i || ids[i].reg != ids[i - 1].reg) {
+            lo = READ_0(ids[i].reg);
+            need_hi = true;
+        }
+        if (lo != (ids[i].id & 0xFF))
+            continue;
+        if (need_hi) {
+            hi = READ_0(ids[i].reg + 1);
+            need_hi = false;
+        }
+        if (hi >= 0 && (((hi << 8) | lo) & ids[i].mask) == ids[i].id) {
+            strcpy(ctx->sensor_id, ids[i].name);
+            return true;
+        }
+    }
+    return false;
+}
+
 static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
                               unsigned char i2c_addr) {
     if (i2c_change_addr(fd, i2c_addr) < 0)
         return false;
 
+    if (i2c_addr && match_starvis2(ctx, fd, i2c_addr))
+        return true;
+
     // 0x3057 is Y_OUT_SIZE MSB and is host-writable: IMX335 reads 0x06
-    // here after a WDR-cropping cycle (#157). Disambiguate via OB
-    // cropping defaults that survive sensor re-initialisation:
-    //   IMX335: 0x3072=0x28, 0x3074=0xB0
-    //   IMX347: 0x3072=0x14, 0x3074=0x3C
+    // here after a WDR-cropping cycle (#157). Disambiguate via the OB
+    // cropping size, AREA2_WIDTH_1, which no mode with this Y_OUT_SIZE moves:
+    //   IMX335: 0x3072=0x28 (0x30 only in 2x2 binning, where 0x3057=0x03)
+    //   IMX347: 0x3072=0x14
+    // Not 0x3074 (AREA3_ST_ADR_1): it is the crop's start and moves with the
+    // mode and with vertical flip. 2592x1520 line WDR leaves 0x50 or 0x70.
     int chip_id = READ(0x57);
     if (chip_id == 0x06) {
-        if (!(READ(0x72) == 0x28 && READ(0x74) == 0xB0)) {
+        if (READ(0x72) != 0x28) {
             sprintf(ctx->sensor_id, "IMX347");
             return true;
         }
@@ -287,7 +325,8 @@ static int detect_sony_sensor(sensor_ctx_t *ctx, int fd,
     }
 
     int r31DC = READ(0x1DC);
-    if (r31DC != 0xFF) {
+    // Masking -1 would match IMX327.
+    if (r31DC >= 0 && r31DC != 0xFF) {
         switch (r31DC & 6) {
         case 4:
             sprintf(ctx->sensor_id, "IMX307");
@@ -735,6 +774,9 @@ static int detect_smartsens_sensor(sensor_ctx_t *ctx, int fd,
     case 0xce50:
         strcpy(ctx->sensor_id, "SC5336");
         return true;
+    case 0xce78:
+        strcpy(ctx->sensor_id, "SC535HAI");
+        return true;
     case 0x8e39:
         strcpy(ctx->sensor_id, "SC530AI");
         return true;
@@ -1039,6 +1081,7 @@ static int detect_galaxycore_sensor(sensor_ctx_t *ctx, int fd,
     case 0x2093:
     case 0x4023:
     case 0x4653:
+    case 0x8613:
         // named through two-byte addresses, so that is what the part takes
         sprintf(ctx->sensor_id, "GC%04x", wide);
         ctx->reg_width = 2;
@@ -1130,6 +1173,15 @@ static int detect_superpix_on_page0(sensor_ctx_t *ctx, int fd,
         strcpy(ctx->vendor, "OmniVision");
         sprintf(ctx->sensor_id, "OS04D10");
         return true;
+    // OS04L10: 0x5304 0x4c 0x10, the 4-byte ID at 0x02..0x05 on page 0
+    // (Reolink E1, SigmaStar Ifado).
+    case 0x53044c:
+        if (i2c_read_register(fd, i2c_addr, 0x05, 1, 1) == 0x10) {
+            strcpy(ctx->vendor, "OmniVision");
+            strcpy(ctx->sensor_id, "OS04L10");
+            return true;
+        }
+        break;
     }
 
     prod_msb = i2c_read_register(fd, i2c_addr, 0xfa, 1, 1);
@@ -1381,10 +1433,10 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
                                    int (*detect_fn)(sensor_ctx_t *ctx, int,
                                                     unsigned char),
                                    int type) {
-    if (possible_i2c_addrs == NULL)
+    sensor_addr_t *sdata =
+        port_addr.addrs ? port_addr.addrs : possible_i2c_addrs;
+    if (sdata == NULL)
         return false;
-
-    sensor_addr_t *sdata = possible_i2c_addrs;
 
     while (sdata->sensor_type) {
         if (sdata->sensor_type == type) {
@@ -1410,11 +1462,23 @@ static int detect_possible_sensors(sensor_ctx_t *ctx, int fd,
  * NT98566 two such buses, one second a transfer, held `ipcinfo` for 27 s at
  * boot (OpenIPC/firmware#1889). Only a timeout counts, and only several in a
  * row, so an empty bus is still probed in full and one hiccup costs nothing.
+ * A failure that took half a second is enough alone, whatever its errno:
+ * SigmaStar's driver waits 10 s and then says EPERM, as it does for a NACK.
  * After that every read fails without touching the bus; the write that puts a
  * register page back does not come through here and still goes out. */
 #define SWEEP_BUS_TIMEOUTS 2
+#define SWEEP_BUS_STALL_MS 500
 static read_register_t sweep_bus_read;
 static int sweep_timeouts;
+
+static long long monotonic_ms(void) {
+    struct timespec t;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &t))
+        return 0;
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+static long long (*sweep_clock_ms)(void) = monotonic_ms;
 
 static int sweep_counted_read(read_register_t read, int fd,
                               unsigned char i2c_addr, unsigned int reg_addr,
@@ -1422,9 +1486,12 @@ static int sweep_counted_read(read_register_t read, int fd,
     if (sweep_timeouts >= SWEEP_BUS_TIMEOUTS)
         return -1;
 
+    const long long start = sweep_clock_ms();
     errno = 0;
     int val = read(fd, i2c_addr, reg_addr, reg_width, data_width);
-    if (val == -1 && errno == ETIMEDOUT)
+    if (val == -1 && sweep_clock_ms() - start >= SWEEP_BUS_STALL_MS)
+        sweep_timeouts = SWEEP_BUS_TIMEOUTS;
+    else if (val == -1 && errno == ETIMEDOUT)
         sweep_timeouts++;
     else
         sweep_timeouts = 0;
@@ -1652,10 +1719,11 @@ static bool i2c_bus_openable(int adapter_nr, dev_t *dev) {
  * pipeline is streaming while we probe (OpenIPC/firmware#2439). */
 static bool sensor_armed;
 
-static void arm_sensor_clock(void) {
+static bool arm_sensor_clock(void) {
     sensor_armed = true;
     if (hal_enable_sensor_clock)
         hal_enable_sensor_clock();
+    return !port_addr.clock_on || port_addr.clock_on();
 }
 
 /* What the last probe_sensor() already covered, so detect_sensors() does not
@@ -1663,6 +1731,18 @@ static void arm_sensor_clock(void) {
  * one is a run of controller timeouts. */
 static int probed_preferred_adapter = -1;
 static bool found_by_sweep;
+
+/* Adapter zero is the process default. If the HAL maps all sensor ports
+ * elsewhere, give it the same timeout budget as a bus in the sweep. */
+static bool probe_initial_bus(sensor_ctx_t *ctx) {
+    if (i2c_adapter_nr == 0 && hal_sensor_buses && hal_sensor_buses[0] >= 0) {
+        for (const int *bus = hal_sensor_buses; *bus >= 0; bus++)
+            if (*bus == 0)
+                return get_sensor_id_i2c(ctx);
+        return get_sensor_id_on_swept_bus(ctx);
+    }
+    return get_sensor_id_i2c(ctx);
+}
 
 static bool probe_sensor(sensor_ctx_t *ctx) {
     if (!getchipname())
@@ -1679,12 +1759,12 @@ static bool probe_sensor(sensor_ctx_t *ctx) {
     ctx->data_width = 1;
     ctx->reg_width = 2;
 
-    /* The bus the HAL nominated, first. A missing adapter is no longer the end
+    /* Try the initial bus first. A missing adapter is no longer the end
      * of the probe: the sweep below can still find the sensor elsewhere. */
     arm_sensor_clock();
     if (i2c_bus_openable(i2c_adapter_nr, &dev)) {
         probed[nprobed++] = dev;
-        if (get_sensor_id_i2c(ctx)) {
+        if (probe_initial_bus(ctx)) {
             strcpy(ctx->control, "i2c");
             return true;
         }
@@ -1904,8 +1984,7 @@ cJSON *detect_sensors() {
         more.reg_width = 2;
         more.j_sensor = cJSON_CreateObject();
 
-        arm_sensor_clock();
-        if (get_sensor_id_i2c(&more)) {
+        if (arm_sensor_clock() && get_sensor_id_i2c(&more)) {
             strcpy(more.control, "i2c");
             add_sensor_entry(j_sensors, &more, bus, false);
         } else {
@@ -2014,8 +2093,7 @@ int ipchw_sensor_probe(int port, ipchw_sensor_t *out) {
         memset(&ctx, 0, sizeof(ctx));
         ctx.data_width = 1;
         ctx.reg_width = 2;
-        arm_sensor_clock();
-        if (get_sensor_id_i2c(&ctx)) {
+        if (arm_sensor_clock() && get_sensor_id_i2c(&ctx)) {
             found = 1;
             lsnprintf(out->model, sizeof(out->model), "%s", ctx.sensor_id);
             const char *twin = sensor_id_shared_with(ctx.sensor_id);

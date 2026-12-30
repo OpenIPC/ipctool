@@ -598,6 +598,12 @@ static uint64_t flash_size, chip_size;
 
 uint64_t mtd_flash_size() { return flash_size; }
 
+static bool alias_num[MAX_MTD];
+
+bool mtd_is_alias(int num) {
+    return num >= 0 && num < MAX_MTD && alias_num[num];
+}
+
 /* `readonly`: also a partition the kernel will not let be written (a
  * mainline kernel's "...(name)ro" in mtdparts), which refuses O_RDWR. Only
  * the report lists those: a backup holding one could not be put back. */
@@ -682,8 +688,11 @@ static void enum_mtd(void *ctx, cb_mtd cb, uint64_t *address_end,
             mtd_report_address_end(mtds, m, idx, offs, has_off, sizes);
     mtd_mark_aliases(m, offs, has_off, sizes, alias);
     int kept = 0;
+    memset(alias_num, 0, sizeof(alias_num));
     for (int k = 0; k < m; k++) {
         if (alias[k]) {
+            if (mtds[idx[k]].i < MAX_MTD)
+                alias_num[mtds[idx[k]].i] = true;
             mtds[idx[k]].valid = false;
             continue;
         }

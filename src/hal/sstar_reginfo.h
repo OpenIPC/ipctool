@@ -476,4 +476,51 @@ static const muxctrl_reg_t *I6E_regs[] = {
     &I6E_reg126, 0,
 };
 
+MUXCTRL(IFADO_reg78, 0x1F002844, PMX_PAD_SAR_GPIO0)
+MUXCTRL(IFADO_reg79, 0x1F002848, PMX_PAD_SAR_GPIO0)
+
+static const muxctrl_reg_t *IFADO_regs[] = {
+    &I6C_reg0,  &I6C_reg1,
+    &I6C_reg2,  &I6C_reg3,
+    &I6C_reg4,  &I6C_reg5,
+    &I6C_reg6,  &I6C_reg7,
+    &I6C_reg8,  &I6C_reg9,
+    &I6C_reg10, &I6C_reg11,
+    &I6C_reg12, &I6C_reg13,
+    &I6C_reg14, &I6C_reg15,
+    &I6C_reg16, &I6C_reg17,
+    &I6C_reg18, &I6C_reg19,
+    &I6C_reg20, &I6C_reg21,
+    &I6C_reg22, &I6C_reg23,
+    &I6C_reg24, &I6C_reg25,
+    &I6C_reg26, &I6C_reg27,
+    &I6C_reg28, &I6C_reg29,
+    &I6C_reg30, &I6C_reg31,
+    &I6C_reg32, &I6C_reg33,
+    &I6C_reg34, &I6C_reg35,
+    &I6C_reg36, &I6C_reg37,
+    &I6C_reg38, &I6C_reg39,
+    &I6C_reg40, &I6C_reg41,
+    &I6C_reg42, &I6C_reg43,
+    &I6C_reg44, &I6C_reg45,
+    &I6C_reg46, &I6C_reg47,
+    &I6C_reg48, &I6C_reg49,
+    &I6C_reg50, &I6C_reg51,
+    &I6C_reg52, &I6C_reg53,
+    &I6C_reg54, &I6C_reg55,
+    &I6C_reg56, &I6C_reg57,
+    &I6C_reg58, &I6C_reg59,
+    &I6C_reg60, &I6C_reg61,
+    &I6C_reg62, &I6C_reg63,
+    &I6C_reg64, &I6C_reg65,
+    &I6C_reg66, &I6C_reg67,
+    &I6C_reg68, &I6C_reg69,
+    &I6C_reg70, &I6C_reg71,
+    &I6C_reg72, &I6C_reg73,
+    &I6C_reg74, &I6C_reg75,
+    &I6C_reg76, &I6C_reg77,
+    &IFADO_reg78, &IFADO_reg79,
+    0,
+};
+
 #endif
