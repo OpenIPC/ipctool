@@ -18,15 +18,19 @@ static sensor_addr_t realtek_possible_i2c_addrs[] = {
     {SENSOR_GALAXYCORE, gc_addrs}, {SENSOR_TECHPOINT, tp_addrs},
     {0, NULL}};
 
-/* Realtek RTS3903 ("Taroko", RLX Linux) reports no Hardware/vendor_id line
- * and "machine : Unknown" in /proc/cpuinfo. chipid.c's generic dispatcher
+/* Realtek RTS39xx family ("Taroko"/RLX Linux) reports no Hardware/vendor_id
+ * line and "machine : Unknown" in /proc/cpuinfo. chipid.c's generic dispatcher
  * matches the "system type" line ("RLX Linux for IPCam Platform"), and the
- * core name in "cpu model" confirms the part:
+ * core name in "cpu model" confirms the Taroko/RLX family:
  *
  *   system type : RLX Linux for IPCam Platform
  *   machine     : Unknown
  *   cpu model   : Taroko V0.2  FPU V0.1
- */
+ *
+ * Board/boot log evidence names the exact part as RTS3903 on tested hardware
+ * (e.g. "Board: IPCAM RTS3903 CPU: 500M :rx5281"), but no runtime register or
+ * cpuinfo field was found to distinguish RTS3903 from sibling parts that may
+ * share the same core, so report the broader family name rts39xx for now. */
 bool rts3903_detect_cpu(char *chip_name) {
     char buf[256];
 
@@ -37,7 +41,7 @@ bool rts3903_detect_cpu(char *chip_name) {
     if (strcmp(buf, "Taroko"))
         return false;
 
-    strcpy(chip_name, "rts3903");
+    strcpy(chip_name, "rts39xx");
     return true;
 }
 

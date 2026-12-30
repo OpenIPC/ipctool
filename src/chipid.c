@@ -481,15 +481,15 @@ void explain_unknown_chip() {
         else
             explain_missing_uart0();
 
-        if (line_from_file("/proc/cpuinfo", "Hardware.+:.(\w+)", buf,
+        if (line_from_file("/proc/cpuinfo", "Hardware.+:.(\\w+)", buf,
                            sizeof(buf)) ||
-            line_from_file("/proc/cpuinfo", "vendor_id.+:.(\w+)", buf,
+            line_from_file("/proc/cpuinfo", "vendor_id.+:.(\\w+)", buf,
                            sizeof(buf)) ||
-            line_from_file("/proc/cpuinfo", "machine.+:.(\w+)", buf,
+            line_from_file("/proc/cpuinfo", "machine.+:.(\\w+)", buf,
                            sizeof(buf))) {
             if (!strcmp(buf, "Unknown") || !strcmp(buf, "unknown")) {
                 char sys[256];
-                if (line_from_file("/proc/cpuinfo", "system type.+:.(\w+)",
+                if (line_from_file("/proc/cpuinfo", "system type.+:.(\\w+)",
                                    sys, sizeof(sys)))
                     fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n",
                             sys);
@@ -499,7 +499,7 @@ void explain_unknown_chip() {
             } else {
                 fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n", buf);
             }
-        } else if (line_from_file("/proc/cpuinfo", "system type.+:.(\w+)", buf,
+        } else if (line_from_file("/proc/cpuinfo", "system type.+:.(\\w+)", buf,
                                   sizeof(buf))) {
             fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n", buf);
         } else
