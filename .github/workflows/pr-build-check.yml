@@ -68,7 +68,8 @@ jobs:
         # behind, and then the PR is charged for everything merged since. #336
         # failed at 1152 bytes that way, having added 120.
         #
-        # It is a comparison and not a number written down here for a reason. This job's toolchain is not one any camera is built with
+        # Nor is it a number written down here.
+        # This job's toolchain is not one any camera is built with
         # -- it is whatever toolchain.hisilicon-hi3516cv100.tgz ships, and it
         # produces an ipcinfo some 12 KB larger than the gcc 13.3 toolchains
         # the boards use -- so an absolute ceiling here would describe no
