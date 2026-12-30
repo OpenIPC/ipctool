@@ -13,6 +13,9 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#ifdef IPCHW_VENDOR_REALTEK
+#include "hal/realtek.h"
+#endif
 #include "tools.h"
 
 int chip_generation;
@@ -62,6 +65,10 @@ static const manufacturers_t manufacturers[] = {
 #ifdef IPCHW_VENDOR_NOVATEK
     /* NA51023 (NT96672, NT9851x): a MIPS 24KEc, "machine : Novatek ..." */
     {"Novatek", novatek_detect_cpu, VENDOR_NOVATEK, novatek_setup_hal},
+#endif
+#ifdef IPCHW_VENDOR_REALTEK
+    /* RTS3903 (Taroko/RLX): "system type : RLX Linux for IPCam Platform" */
+    {"RLX", rts3903_detect_cpu, VENDOR_REALTEK, realtek_setup_hal},
 #endif
 #endif
 #ifdef __arm__
@@ -167,6 +174,13 @@ static bool generic_detect_cpu() {
     if (!res) {
         res = line_from_file("/proc/cpuinfo", "machine.+:.(\\w+)",
                 buf, sizeof(buf));
+    }
+    /* Lexra/RLX kernels (Realtek RTS3903) report "machine : Unknown" and
+     * name the platform in "system type" instead. */
+    if (!strcmp(buf, "Unknown") || !strcmp(buf, "unknown")) {
+        if (line_from_file("/proc/cpuinfo", "system type.+:.(\\w+)",
+                buf, sizeof(buf)))
+            res = true;
     }
     strcpy(chip_manufacturer, buf);
 
@@ -487,11 +501,25 @@ void explain_unknown_chip() {
             line_from_file("/proc/cpuinfo", "vendor_id.+:.(\\w+)", buf,
                            sizeof(buf)) ||
             line_from_file("/proc/cpuinfo", "machine.+:.(\\w+)", buf,
-                           sizeof(buf)))
+                           sizeof(buf))) {
+            if (!strcmp(buf, "Unknown") || !strcmp(buf, "unknown")) {
+                char sys[256];
+                if (line_from_file("/proc/cpuinfo", "system type.+:.(\\w+)",
+                                   sys, sizeof(sys)))
+                    fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n",
+                            sys);
+                else
+                    fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n",
+                            buf);
+            } else {
+                fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n", buf);
+            }
+        } else if (line_from_file("/proc/cpuinfo", "system type.+:.(\\w+)", buf,
+                                  sizeof(buf))) {
             fprintf(stderr, "  no vendor matches /proc/cpuinfo: %s\n", buf);
-        else
+        } else
             fprintf(stderr,
-                    "  no Hardware/vendor_id/machine line in /proc/cpuinfo\n");
+                    "  no Hardware/vendor_id/machine/system type line in /proc/cpuinfo\n");
     }
 
 #if defined(__i386__) || defined(__x86_64__)
