@@ -29,8 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The size step below builds the PR's base commit as well as its
-          # head, so the history has to be there to check out.
+          # The size step below builds the master commit this PR was merged
+          # into as well, so the history has to be there to check out.
           fetch-depth: 0
       - name: Fetch toolchain
         run: |
@@ -63,8 +63,12 @@ jobs:
         # the variable, which is why the firmware genuinely gets the -Os this
         # file asks for.
         #
-        # The comparison is against the PR's base commit, not a number written
-        # down here. This job's toolchain is not one any camera is built with
+        # The comparison is against the master commit the checked-out merge was
+        # made on, its first parent. Not pull_request.base.sha: that one can lag
+        # behind, and then the PR is charged for everything merged since. #336
+        # failed at 1152 bytes that way, having added 120.
+        #
+        # It is a comparison and not a number written down here for a reason. This job's toolchain is not one any camera is built with
         # -- it is whatever toolchain.hisilicon-hi3516cv100.tgz ships, and it
         # produces an ipcinfo some 12 KB larger than the gcc 13.3 toolchains
         # the boards use -- so an absolute ceiling here would describe no
@@ -90,8 +94,11 @@ jobs:
             cc=${{ matrix.cc }}
             "${cc%gcc}size" "$out/ipcinfo" | awk 'NR == 2 { print $4 }'
           }
-          git worktree add -f /tmp/ipcinfo-base \
-              "${{ github.event.pull_request.base.sha }}" > /dev/null
+          # Anything but a merge commit has no second parent, and its first
+          # would be the PR's own previous commit: fail, don't measure that.
+          git rev-parse --verify --quiet HEAD^2 > /dev/null \
+            || { echo "::error::HEAD is not the PR's merge commit"; exit 1; }
+          git worktree add -f /tmp/ipcinfo-base HEAD^1 > /dev/null
           status=0
           # "all" is what the firmware tree builds today; "none" is what it
           # builds once its ipctool.mk passes the knob added in #178.
