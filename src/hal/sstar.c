@@ -140,7 +140,7 @@ bool sstar_get_die_id(char *buf, size_t len) {
     uint32_t base = 0, val = 0, any = 0;
     int words = 3;
 
-    if (!chip_generation || chip_generation == IFLIEGEN) {
+    if (!chip_generation) {
         return false;
     }
 
@@ -148,7 +148,7 @@ bool sstar_get_die_id(char *buf, size_t len) {
         base = CHIP_ADDR1;
     } else if (chip_generation == IFADO) {
         base = CHIP_ADDR3;
-    } else if (chip_generation == INFINITY6C) {
+    } else if (chip_generation == INFINITY6C || chip_generation == IFLIEGEN) {
         base = CHIP_ADDR4;
         words = 4;
     } else if (chip_generation == MERCURY6) {

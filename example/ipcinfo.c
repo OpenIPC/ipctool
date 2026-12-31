@@ -165,6 +165,10 @@ static void print_serial() {
     if (strstr(vendor, VENDOR_INGENIC))
         found = ingenic_get_chip_id(serial, sizeof serial);
 #endif
+#ifdef IPCHW_VENDOR_ANYKA
+    if (strstr(vendor, VENDOR_ANYKA))
+        found = anyka_get_die_id(serial, sizeof serial);
+#endif
 #ifdef IPCHW_VENDOR_ROCKCHIP
     if (strstr(vendor, VENDOR_ROCKCHIP))
         found = rockchip_get_die_id(serial, sizeof serial);

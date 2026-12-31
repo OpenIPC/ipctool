@@ -189,11 +189,12 @@ int main(void) {
     otp2_words[3] = 0x0102;
     CHECK(sstar_get_die_id(die, sizeof(die)) &&
           !strcmp(die, "0102011AE99C8D58"));
+    chip_generation = IFLIEGEN;
+    CHECK(sstar_get_die_id(die, sizeof(die)) &&
+          !strcmp(die, "0102011AE99C8D58"));
     memset(otp2_words, 0, sizeof(otp2_words));
     CHECK(!sstar_get_die_id(die, sizeof(die)));
     chip_generation = INFINITY6B;
-    CHECK(!sstar_get_die_id(die, sizeof(die)));
-    chip_generation = IFLIEGEN;
     CHECK(!sstar_get_die_id(die, sizeof(die)));
 
     /* Ifliegen has its own ID, and its kernel says "SGS". */

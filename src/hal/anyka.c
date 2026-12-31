@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #include "chipid.h"
@@ -292,6 +293,33 @@ static void anyka_chip_properties(cJSON *j_inner) {
         ADD_PARAM_FMT("id", "0x%08x", anyka_chip_id);
 }
 #endif
+
+/* DO_GLOBE_ID_GET_LEN and DO_GLOBE_ID_GET of the SDK's ak_efuse.h */
+#define AK_GLOBE_ID_GET_LEN 0x80044701u
+#define AK_GLOBE_ID_GET 0x80044702u
+
+/* The six bytes the vendor's ak_efuse driver read when it was loaded. The
+ * registers are left to that driver: a bit of the one that starts a read
+ * starts programming instead. */
+bool anyka_get_die_id(char *buf, size_t len) {
+    unsigned char id[6];
+    unsigned any = 0;
+
+    if ((chip_generation != AK39_AV100 && chip_generation != AK39_AV130) ||
+        len < 2 * sizeof(id) + 1)
+        return false;
+    const int fd = open("/dev/efuse", O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool ok = ioctl(fd, AK_GLOBE_ID_GET_LEN, 0) == sizeof(id) &&
+                    !ioctl(fd, AK_GLOBE_ID_GET, id);
+    close(fd);
+    for (size_t i = 0; ok && i < sizeof(id); i++) {
+        any |= id[i];
+        snprintf(buf + 2 * i, 3, "%02x", id[i]);
+    }
+    return any != 0;
+}
 
 /*
  * The AV100 family's temperature sensor. The vendor driver, ak_tsensor.ko,
