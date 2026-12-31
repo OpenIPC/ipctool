@@ -14,6 +14,7 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 /* Addresses as the vendor's own sensor drivers spell them -- the 3.4 SDKs'
@@ -294,31 +295,23 @@ static void anyka_chip_properties(cJSON *j_inner) {
 }
 #endif
 
-/* DO_GLOBE_ID_GET_LEN and DO_GLOBE_ID_GET of the SDK's ak_efuse.h */
-#define AK_GLOBE_ID_GET_LEN 0x80044701u
+/* DO_GLOBE_ID_GET of the SDK's ak_efuse.h */
 #define AK_GLOBE_ID_GET 0x80044702u
 
-/* The six bytes the vendor's ak_efuse driver read when it was loaded. The
- * registers are left to that driver: a bit of the one that starts a read
- * starts programming instead. */
-bool anyka_get_die_id(char *buf, size_t len) {
+/* The six bytes the vendor's ak_efuse driver read when it was loaded, on both
+ * chips. The registers are left to that driver: a bit of the one that starts a
+ * read starts programming instead. */
+static bool anyka_get_die_id(char *buf, size_t len) {
     unsigned char id[6];
-    unsigned any = 0;
 
-    if ((chip_generation != AK39_AV100 && chip_generation != AK39_AV130) ||
-        len < 2 * sizeof(id) + 1)
+    if (chip_generation != AK39_AV100 && chip_generation != AK39_AV130)
         return false;
     const int fd = open("/dev/efuse", O_RDONLY);
     if (fd < 0)
         return false;
-    const bool ok = ioctl(fd, AK_GLOBE_ID_GET_LEN, 0) == sizeof(id) &&
-                    !ioctl(fd, AK_GLOBE_ID_GET, id);
+    const int ret = ioctl(fd, AK_GLOBE_ID_GET, id);
     close(fd);
-    for (size_t i = 0; ok && i < sizeof(id); i++) {
-        any |= id[i];
-        snprintf(buf + 2 * i, 3, "%02x", id[i]);
-    }
-    return any != 0;
+    return !ret && die_id_from_bytes(buf, len, id, sizeof(id));
 }
 
 /*
@@ -580,6 +573,7 @@ static void anyka_hal_cleanup() {
 }
 
 void anyka_setup_hal() {
+    hal_die_id = anyka_get_die_id;
     possible_i2c_addrs = anyka_possible_i2c_addrs;
     hal_enable_sensor_clock = anyka_enable_sensor_clock;
     hal_cleanup = anyka_hal_cleanup;

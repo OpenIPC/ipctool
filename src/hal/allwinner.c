@@ -10,6 +10,7 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
@@ -38,28 +39,23 @@ bool allwinner_detect_cpu(char *chip_name) {
 }
 
 /* The serial as the vendor kernel's sys_info prints it, which a secure chip
- * gives through its monitor; else the same words of the chip ID: at 0x1C23800
- * on the V3s and S3, at 0x3006200 on the V83x and the V85x (sun8iw21p1). */
-bool allwinner_get_die_id(char *buf, size_t len) {
-    uint32_t id[3], base;
+ * gives through its monitor; else, on the V83x and the V85x (sun8iw21p1), the
+ * same words of the chip ID. */
+static bool allwinner_get_die_id(char *buf, size_t len) {
+    uint32_t id[3];
 
     if (len < 33)
         return false;
     if (!line_from_file("/sys/class/sunxi_info/sys_info",
                         "sunxi_serial *: ([0-9a-f]{32})", buf, len)) {
-        if (!strcmp(chip_name, "s3"))
-            base = 0x01c23800;
-        else if (!strcmp(chip_name, "V83x") ||
-                 !strcmp(chip_name, "sun8iw21p1"))
-            base = 0x03006200;
-        else
+        if (chip_name[0] != 'V' && strcmp(chip_name, "sun8iw21p1"))
             return false;
         for (int i = 0; i < 3; i++)
-            if (!mem_reg(base + 4 * (3 - i), &id[i], OP_READ))
+            if (!mem_reg(0x03006200 + 4 * (3 - i), &id[i], OP_READ))
                 return false;
         snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16, 0);
     }
-    return buf[strspn(buf, "0")] != 0;
+    return die_id_is_usable(buf);
 }
 
 #ifndef STANDALONE_LIBRARY
@@ -75,25 +71,16 @@ unsigned long allwinner_totalmem(unsigned long *media_mem) {
     return kernel_mem();
 }
 
-float allwinner_get_temp() {
-    float ret = -237.0;
-    char buf[16];
-    if (line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
-                       sizeof(buf))) {
-        ret = strtof(buf, NULL);
-    }
-    return (float)ret / 1000;
-}
-
 static int i2c1_open_sensor_fd() {
     return universal_open_sensor_fd("/dev/i2c-1");
 }
 
 void allwinner_setup_hal() {
+    hal_die_id = allwinner_get_die_id;
     possible_i2c_addrs = allwinner_possible_i2c_addrs;
     open_i2c_sensor_fd = i2c1_open_sensor_fd;
     if (!access("/sys/class/thermal/thermal_zone0/temp", R_OK))
-        hal_temperature = allwinner_get_temp;
+        hal_temperature = thermal_zone_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = allwinner_totalmem;
     hal_chip_properties = allwinner_chip_properties;

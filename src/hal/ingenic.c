@@ -335,6 +335,7 @@ bool ingenic_detect_cpu(char *chip_name) {
     return true;
 }
 
+#if !defined(STANDALONE_LIBRARY) || defined(__mips__)
 #define INGENIC_CHIP_ID 0x13540200
 
 /* The number each chip is given at the factory: the first 12 bytes of the
@@ -363,6 +364,7 @@ bool ingenic_get_chip_id(char *buf, size_t len) {
              __builtin_bswap32(val[1]), __builtin_bswap32(val[2]));
     return true;
 }
+#endif
 
 #ifndef STANDALONE_LIBRARY
 static void ingenic_chip_properties(cJSON *j_inner) {
@@ -385,16 +387,6 @@ unsigned long ingenic_totalmem(unsigned long *media_mem) {
     *media_mem = (ingenic_media_mem() < 1024) ? ingenic_media_mem() * 1024
                                               : ingenic_media_mem();
     return kernel_mem();
-}
-
-float ingenic_get_temp() {
-    char buf[16];
-    if (!line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
-                        sizeof(buf)))
-        return NAN;
-    /* Millidegrees, like everything under /sys/class/thermal. Returning the
-     * raw value would have reported a 45 C chip as 45000. */
-    return strtof(buf, NULL) / 1000;
 }
 
 /* Honours the adapter number instead of re-deriving it from the chip name on
@@ -440,6 +432,9 @@ static void ingenic_enable_sensor_clock() {
 }
 
 void setup_hal_ingenic() {
+#if !defined(STANDALONE_LIBRARY) || defined(__mips__)
+    hal_die_id = ingenic_get_chip_id;
+#endif
     ingenic_enable_sensor_clock();
     possible_i2c_addrs = ingenic_possible_i2c_addrs;
     i2c_adapter_nr = !strncmp(chip_name, "T40", 3) ? 1 : 0;
@@ -452,7 +447,7 @@ void setup_hal_ingenic() {
      * zone needs no change here, and so -t keeps answering honestly rather
      * than through a function no caller can reach. */
     if (!access("/sys/class/thermal/thermal_zone0/temp", R_OK))
-        hal_temperature = ingenic_get_temp;
+        hal_temperature = thermal_zone_temp;
     /* Also as a hook, because the call above only ever runs once: getchipname()
      * caches the chip id and returns before ever reaching here again. Anything
      * that gates the clock off afterwards — the vendor SDK does, on the way

@@ -8,6 +8,7 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
@@ -156,23 +157,11 @@ bool axera_detect_cpu(char *chip_name) {
     return false;
 }
 
-#define AX620E_EFSC0_SHADOW_BLK0 (0x02200000 + 0x58)
-
-/* The vendor kernel's file, or on AX620E the two lot ID words of the eFuse
- * that BL1 hands that kernel. */
-bool axera_get_die_id(char *buf, size_t len) {
-    uint32_t lo, hi;
-
-    if (len < 17)
-        return false;
-    if (!line_from_file("/proc/ax_proc/uid", "0x([0-9a-f]{16})", buf, len)) {
-        if (chip_generation != AXERA_AX620E ||
-            !mem_reg(AX620E_EFSC0_SHADOW_BLK0, &lo, OP_READ) ||
-            !mem_reg(AX620E_EFSC0_SHADOW_BLK0 + 4, &hi, OP_READ))
-            return false;
-        snprintf(buf, len, "%08x%08x", hi, lo);
-    }
-    return buf[strspn(buf, "0")] != 0;
+/* The eFuse's two lot ID words, as BL1 hands them to the vendor kernel. */
+static bool axera_get_die_id(char *buf, size_t len) {
+    return len > 16 &&
+           line_from_file("/proc/ax_proc/uid", "0x([0-9a-f]{16})", buf, len) &&
+           die_id_is_usable(buf);
 }
 
 #ifndef STANDALONE_LIBRARY
@@ -328,6 +317,7 @@ static float axera_get_temp() {
 }
 
 void axera_setup_hal() {
+    hal_die_id = axera_get_die_id;
     possible_i2c_addrs = axera_possible_i2c_addrs;
     hal_enable_sensor_clock = axera_enable_sensor_clock;
     hal_cleanup = axera_hal_cleanup;

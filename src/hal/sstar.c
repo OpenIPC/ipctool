@@ -212,15 +212,6 @@ static float sstar_get_temp() {
     return strtof(buf, NULL);
 }
 
-static float sgs_get_temp() {
-    char buf[16];
-
-    if (!line_from_file(SGS_TEMP_PATH, "(.+)", buf, sizeof(buf)))
-        return 0;
-
-    return strtof(buf, NULL) / 1000;
-}
-
 static unsigned long sstar_media_mem() {
     char buf[256];
 
@@ -258,6 +249,7 @@ static void sstar_chip_properties(cJSON *j_inner) {
 #endif
 
 void sstar_setup_hal() {
+    hal_die_id = sstar_get_die_id;
     /* The bus SigmaStar wires the sensor to, and now the value the report
      * prints, since the two are finally the same number. */
     i2c_adapter_nr = 1;
@@ -268,7 +260,7 @@ void sstar_setup_hal() {
     if (!access(sstar_temp_path(), R_OK)) {
         hal_temperature = sstar_get_temp;
     } else if (chip_generation == IFLIEGEN && !access(SGS_TEMP_PATH, R_OK)) {
-        hal_temperature = sgs_get_temp;
+        hal_temperature = thermal_zone_temp;
     }
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = sstar_totalmem;

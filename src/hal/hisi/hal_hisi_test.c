@@ -151,6 +151,10 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
 /* The rest of hal_hisi.c's externals. None of them belongs in a unit test,
  * and disable_printk() is not optional: the real one silences the host's
  * kernel log if this ever runs as root. */
+bool hisi_get_die_id(char *buf, size_t len) {
+    (void)buf, (void)len;
+    return false;
+}
 bool line_from_file(const char *filename, const char *re, char *buf, size_t n) {
     (void)filename;
     (void)re;

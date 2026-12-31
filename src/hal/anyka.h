@@ -36,7 +36,6 @@
 #define AK37_E 0x3737E001
 
 bool anyka_detect_cpu(char *chip_name);
-bool anyka_get_die_id(char *buf, size_t len);
 void anyka_setup_hal();
 
 /* The parsing, split out and given its inputs as arguments. Nobody on the

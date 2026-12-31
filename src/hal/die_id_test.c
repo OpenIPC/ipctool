@@ -48,9 +48,10 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
 void disable_printk(void) {}
 void restore_printk(void) {}
 
-static bool is(bool (*get)(char *, size_t), const char *want) {
+static bool is(void (*setup)(), const char *want) {
     char id[64];
-    const bool ok = get(id, sizeof(id));
+    setup();
+    const bool ok = hal_die_id(id, sizeof(id));
     return want ? ok && !strcmp(id, want) : !ok;
 }
 
@@ -60,48 +61,36 @@ int main(void) {
     path = "/proc/ax_proc/uid";
     text = "ax_uid: 0x0123456789abcdef\n";
     chip_generation = AXERA_AX620U;
-    CHECK(is(axera_get_die_id, "0123456789abcdef"));
-    CHECK(!axera_get_die_id(small, sizeof(small)));
+    CHECK(is(axera_setup_hal, "0123456789abcdef"));
+    CHECK(!hal_die_id(small, sizeof(small)));
     text = "ax_uid: 0x0000000000000000\n";
-    CHECK(is(axera_get_die_id, NULL));
+    CHECK(is(axera_setup_hal, NULL));
     path = NULL;
-    base = 0x02200058;
-    words[0] = 0x89abcdef;
-    words[1] = 0x01234567;
-    CHECK(is(axera_get_die_id, NULL));
-    chip_generation = AXERA_AX620E;
-    CHECK(is(axera_get_die_id, "0123456789abcdef"));
-    words[0] = words[1] = 0;
-    CHECK(is(axera_get_die_id, NULL));
-    base = 0;
-    CHECK(is(axera_get_die_id, NULL));
+    CHECK(is(axera_setup_hal, NULL));
 
     path = "/sys/class/sunxi_info/sys_info";
     text = "sunxi_secure      : normal\n"
            "sunxi_serial      : 11112222333344440000555500000000\n";
     strcpy(chip_name, "s3");
-    CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
+    CHECK(is(allwinner_setup_hal, "11112222333344440000555500000000"));
     path = NULL;
     base = 0x03006200;
     words[0] = 0x00000019;
     words[1] = 0x55556666;
     words[2] = 0x33334444;
     words[3] = 0x11112222;
-    CHECK(is(allwinner_get_die_id, NULL));
+    CHECK(is(allwinner_setup_hal, NULL));
     strcpy(chip_name, "V83x");
-    CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
+    CHECK(is(allwinner_setup_hal, "11112222333344440000555500000000"));
     strcpy(chip_name, "sun8iw21p1");
-    CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
-    CHECK(!allwinner_get_die_id(small, sizeof(small)));
+    CHECK(is(allwinner_setup_hal, "11112222333344440000555500000000"));
+    CHECK(!hal_die_id(small, sizeof(small)));
     strcpy(chip_name, "sun50iw9p1");
-    CHECK(is(allwinner_get_die_id, NULL));
-    base = 0x01c23800;
-    strcpy(chip_name, "s3");
-    CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
+    CHECK(is(allwinner_setup_hal, NULL));
     memset(words, 0, sizeof(words));
-    CHECK(is(allwinner_get_die_id, NULL));
+    CHECK(is(allwinner_setup_hal, NULL));
     base = 0;
-    CHECK(is(allwinner_get_die_id, NULL));
+    CHECK(is(allwinner_setup_hal, NULL));
 
     if (failures)
         fprintf(stderr, "die_id_test: %d failure(s)\n", failures);

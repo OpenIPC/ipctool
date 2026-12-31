@@ -16,6 +16,7 @@
 #include "chipid.h"
 #include "cjson/cJSON.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "hal/hisi/ethernet.h"
 #include "hal/hisi/hal_hisi.h"
 #include "hal/hisi/ispreg.h"
@@ -692,10 +693,8 @@ static void hisi_ev300_sensor_clock(cJSON *j_inner) {
 }
 
 #if defined(IPCHW_HISI_V4) || defined(IPCHW_HISI_V4A)
-static bool hisi_ev300_get_die_id(char *buf, size_t len) {
-    const uint32_t base_id_addr = 0x12020400;
-    const int words = 6;
-
+static bool hisi_ev300_get_die_id(char *buf, size_t len, uint32_t base_id_addr,
+                                  int words) {
     if (len < (size_t)words * 8 + 1)
         return false;
 
@@ -710,14 +709,11 @@ static bool hisi_ev300_get_die_id(char *buf, size_t len) {
         len -= outsz;
     }
 
-    // remove trailing zeroes
-    int nlen = strlen(buf);
-    for (int i = nlen; i > 0; i--) {
-        if (buf[i - 1] != '0') {
-            buf[i] = 0;
-            break;
-        }
-    }
+    // remove trailing zeroes, unless it is all zeroes
+    while (ptr > buf && ptr[-1] == '0')
+        ptr--;
+    if (ptr > buf)
+        *ptr = 0;
 
     return true;
 }
@@ -775,26 +771,7 @@ static bool hisi_ot_get_die_id(char *buf, size_t len) {
 
     return true;
 }
-
-/* An OTP row that is unfused, locked or unbacked reads all-zeroes or all-ones,
- * and a partially fused one reads a mixture of the two -- as does a V4 die-ID
- * block on a part that never had one fused, which the trailing-zero strip above
- * leaves as a string of zeroes rather than rejecting.
- *
- * None of those is an identity, and callers turn this string into a MAC
- * address: handing one out would give every board in a fleet the same address.
- * Rejecting on the digits rather than on whole words keeps the partially fused
- * mixture out too, while still accepting a legitimate id that contains a zero
- * word.
- */
 #endif /* IPCHW_HISI_V5 */
-
-static bool die_id_is_usable(const char *buf) {
-    for (const char *p = buf; *p; p++)
-        if (*p != '0' && *p != 'f')
-            return true;
-    return false;
-}
 
 bool hisi_get_die_id(char *buf, size_t len) {
     bool ok;
@@ -807,7 +784,12 @@ bool hisi_get_die_id(char *buf, size_t len) {
     case HISI_V4:
 #endif
 #if defined(IPCHW_HISI_V4) || defined(IPCHW_HISI_V4A)
-        ok = hisi_ev300_get_die_id(buf, len);
+        ok = hisi_ev300_get_die_id(buf, len, 0x12020400, 6);
+        /* A GK7205V200 can have all six blank. Goke's sys module reads these
+         * four besides the last two of them. */
+        if (ok && !die_id_is_usable(buf) &&
+            !strcmp(getchipvendor(), VENDOR_GOKE))
+            ok = hisi_ev300_get_die_id(buf, len, 0x12020230, 4);
         break;
 #endif
 #ifdef IPCHW_HISI_V5

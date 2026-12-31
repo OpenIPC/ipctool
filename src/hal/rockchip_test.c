@@ -65,6 +65,7 @@ int i2c_adapter_nr;
 sensor_addr_t *possible_i2c_addrs;
 int (*open_i2c_sensor_fd)();
 float (*hal_temperature)();
+bool (*hal_die_id)(char *, size_t);
 unsigned long (*hal_totalmem)(unsigned long *);
 void (*hal_chip_properties)(cJSON *);
 
@@ -74,6 +75,7 @@ int universal_open_sensor_fd(const char *filename) {
 }
 
 unsigned long kernel_mem(void) { return 0; }
+float thermal_zone_temp(void) { return 0; }
 bool line_from_file(const char *path, const char *pattern, char *out,
                     size_t size) {
     (void)path;
@@ -86,6 +88,8 @@ bool line_from_file(const char *path, const char *pattern, char *out,
 static bool die_id_is(const char *name, const char *want) {
     char id[33];
     strcpy(chip_name, name);
+    chip_generation =
+        (!strcmp(name, "rv1103") || !strcmp(name, "rv1106")) ? RV1106 : 0;
     bool ok = rockchip_get_die_id(id, sizeof(id));
     return want ? ok && !strcmp(id, want) : !ok;
 }

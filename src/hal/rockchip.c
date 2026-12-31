@@ -11,6 +11,7 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
@@ -98,24 +99,13 @@ static unsigned rockchip_otp_cpu_code(void) {
 
 /* The 16 bytes the vendor device trees name "id": id@a in rv1106.dtsi, id@7 in
  * rv1126.dtsi. The Serial in /proc/cpuinfo is a CRC of them. */
-bool rockchip_get_die_id(char *buf, size_t len) {
+static bool rockchip_get_die_id(char *buf, size_t len) {
     unsigned char otp[0x0a + 16];
-    unsigned at, any = 0, all = 0xff;
+    const unsigned at = chip_generation == RV1106 ? 0x0a : 0x07;
 
-    if (!strcmp(chip_name, "rv1103") || !strcmp(chip_name, "rv1106"))
-        at = 0x0a;
-    else if (!strcmp(chip_name, "rv1109") || !strcmp(chip_name, "rv1126"))
-        at = 0x07;
-    else
-        return false;
-    if (len < 33 || !rockchip_otp_read(otp, at + 16))
-        return false;
-    for (int i = 0; i < 16; i++) {
-        any |= otp[at + i];
-        all &= otp[at + i];
-        snprintf(buf + 2 * i, 3, "%02x", otp[at + i]);
-    }
-    return any && all != 0xff;
+    /* an RK chip's OTP is laid out its own way */
+    return chip_name[1] == 'v' && rockchip_otp_read(otp, at + 16) &&
+           die_id_from_bytes(buf, len, otp + at, 16);
 }
 
 #ifndef STANDALONE_LIBRARY
@@ -300,16 +290,6 @@ unsigned long rockchip_totalmem(unsigned long *media_mem) {
     return *media_mem + kernel_mem();
 }
 
-float rockchip_get_temp() {
-    float ret = -237.0;
-    char buf[16];
-    if (line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
-                       sizeof(buf))) {
-        ret = strtof(buf, NULL);
-    }
-    return (float)ret / 1000;
-}
-
 static int rockchip_open_i2c_fd(int adapter) {
     char adapter_name[FILENAME_MAX];
 
@@ -319,11 +299,12 @@ static int rockchip_open_i2c_fd(int adapter) {
 }
 
 void rockchip_setup_hal() {
+    hal_die_id = rockchip_get_die_id;
     i2c_adapter_nr = chip_generation == RV1106 ? 4 : 1;
     possible_i2c_addrs = rockchip_possible_i2c_addrs;
     open_i2c_sensor_fd = rockchip_open_i2c_fd;
     if (!access("/sys/class/thermal/thermal_zone0/temp", R_OK))
-        hal_temperature = rockchip_get_temp;
+        hal_temperature = thermal_zone_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = rockchip_totalmem;
     hal_chip_properties = rockchip_chip_properties;

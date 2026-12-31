@@ -667,6 +667,7 @@ static const sensor_port_addr_t nvt_sensor_port_addrs[] = {
     {.only = 0x64, .addrs = nvt_sn2_i2c_addrs, .clock_on = nvt_sn2_clock_on}};
 
 void novatek_setup_hal() {
+    hal_die_id = novatek_get_die_id;
     possible_i2c_addrs = novatek_possible_i2c_addrs;
     i2c_change_addr = i2c_changenshift_addr;
     open_i2c_sensor_fd = novatek_open_i2c_fd;
