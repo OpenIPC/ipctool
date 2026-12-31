@@ -2,12 +2,14 @@
 
 #include <fcntl.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
@@ -156,6 +158,34 @@ bool axera_detect_cpu(char *chip_name) {
     return false;
 }
 
+#define AX620E_EFSC0_SHADOW_BLK0 (0x02200000 + 0x58)
+
+/* On AX620E the eFuse's two lot ID words. BL1 hands them to the vendor kernel,
+ * whose file is the only source known on AX620U. */
+static bool axera_get_die_id(char *buf, size_t len) {
+    uint32_t lo, hi;
+
+    if (len < 17)
+        return false;
+    if (chip_generation == AXERA_AX620E &&
+        mem_reg(AX620E_EFSC0_SHADOW_BLK0, &lo, OP_READ) &&
+        mem_reg(AX620E_EFSC0_SHADOW_BLK0 + 4, &hi, OP_READ) && (lo | hi)) {
+        snprintf(buf, len, "%08x%08x", hi, lo);
+        return true;
+    }
+    return line_from_file("/proc/ax_proc/uid", "0x([0-9a-f]{16})", buf, len) &&
+           die_id_is_usable(buf);
+}
+
+#ifndef STANDALONE_LIBRARY
+static void axera_chip_properties(cJSON *j_inner) {
+    char buf[32];
+
+    if (axera_get_die_id(buf, sizeof(buf)))
+        ADD_PARAM("id", buf);
+}
+#endif
+
 #define AX620E_MCLK_SEL 0x02340000
 #define AX620E_MCLK_EB 0x02340024
 #define AX620E_MCLK0_CPLL_24M 3
@@ -300,9 +330,13 @@ static float axera_get_temp() {
 }
 
 void axera_setup_hal() {
+    hal_die_id = axera_get_die_id;
     possible_i2c_addrs = axera_possible_i2c_addrs;
     hal_enable_sensor_clock = axera_enable_sensor_clock;
     hal_cleanup = axera_hal_cleanup;
     if (chip_generation == AXERA_AX620E)
         hal_temperature = axera_get_temp;
+#ifndef STANDALONE_LIBRARY
+    hal_chip_properties = axera_chip_properties;
+#endif
 }

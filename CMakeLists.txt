@@ -284,7 +284,9 @@ set(_common_lib_src_head
     src/cjson/cJSON.c
     src/cjson/cJSON.h
     src/hal/common.c
-    src/hal/common.h)
+    src/hal/common.h
+    src/hal/die_id.c
+    src/hal/die_id.h)
 set(_common_lib_src_tail
     src/hwinfo.c
     src/hwinfo.h
@@ -553,7 +555,7 @@ if(NOT ONLY_LIBRARY)
   target_link_libraries(sstar_test m Threads::Threads)
 
   # The chip ID's eFuse words, answered by the test's own mem_reg(); ingenic.c
-  # is included as sstar.c is, but in full, since the library leaves the ID out.
+  # is included as sstar.c is, but in full, for the report's side of it.
   add_executable(ingenic_test src/hal/ingenic_test.c src/hal/common.c
                               src/cjson/cJSON.c)
   target_include_directories(ingenic_test PRIVATE include src)
@@ -569,6 +571,7 @@ if(NOT ONLY_LIBRARY)
   # the way ipctool compiles it, cJSON and all, so the report-building half of
   # the HAL is covered by the link even though the test only calls the parsing.
   add_executable(anyka_test src/hal/anyka_test.c src/hal/anyka.c
+                            src/hal/die_id.c
                             src/hal/common.c src/tools.c src/cjson/cJSON.c
                             ${VERSION_OBJ})
   target_include_directories(anyka_test PRIVATE include src)
@@ -595,18 +598,27 @@ if(NOT ONLY_LIBRARY)
   # off a camera. axera.c is included, as novatek.c is in novatek_test, for
   # its file-statics; no STANDALONE_LIBRARY, so this is ipctool's decode, the
   # one that corrects a flipped fuse bit as BL1 does.
-  add_executable(axera_test src/hal/axera_test.c
+  add_executable(axera_test src/hal/axera_test.c src/hal/die_id.c
                             src/hal/common.c src/tools.c src/cjson/cJSON.c
                             ${VERSION_OBJ})
   target_include_directories(axera_test PRIVATE include src)
   target_link_libraries(axera_test m Threads::Threads)
 
+  # Die IDs from registers or else a vendor kernel's file, answered by the test.
+  add_executable(die_id_test src/hal/die_id_test.c src/hal/axera.c
+                             src/hal/common.c src/hal/die_id.c)
+  target_include_directories(die_id_test PRIVATE include src)
+  target_compile_definitions(die_id_test PRIVATE STANDALONE_LIBRARY)
+  target_link_libraries(die_id_test m Threads::Threads)
+
   # Exercise the Rockchip HAL with device-tree and sysfs fixtures.
-  add_executable(rockchip_test src/hal/rockchip_test.c src/cjson/cJSON.c)
+  add_executable(rockchip_test src/hal/rockchip_test.c src/hal/die_id.c
+                               src/cjson/cJSON.c)
   target_include_directories(rockchip_test PRIVATE include src)
   target_link_libraries(rockchip_test m)
   # The same HAL as libipchw builds it, which is what ipcinfo -c runs.
   add_executable(rockchip_standalone_test src/hal/rockchip_test.c
+                                          src/hal/die_id.c
                                           src/cjson/cJSON.c)
   target_include_directories(rockchip_standalone_test PRIVATE include src)
   target_compile_definitions(rockchip_standalone_test PRIVATE

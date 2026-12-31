@@ -3,7 +3,9 @@
 
 #include <fcntl.h>
 #include <linux/i2c-dev.h>
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -24,6 +26,7 @@ write_register_t i2c_write_register;
 write_register_t spi_write_register;
 int (*i2c_change_addr)(int fd, unsigned char addr);
 float (*hal_temperature)();
+bool (*hal_die_id)(char *buf, size_t len);
 void (*hal_cleanup)();
 void (*hal_enable_sensor_clock)();
 
@@ -282,4 +285,13 @@ uint32_t rounded_num(uint32_t n) {
         n /= 2;
     }
     return 1 << i;
+}
+
+float thermal_zone_temp(void) {
+    char buf[16];
+
+    if (!line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
+                        sizeof(buf)))
+        return NAN;
+    return strtof(buf, NULL) / 1000;
 }

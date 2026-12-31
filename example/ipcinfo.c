@@ -146,25 +146,11 @@ static void print_chip_temperature() {
 
 static void print_serial() {
     char serial[512];
-    bool found = false;
-
-    const char *vendor = getchipvendor();
-#ifdef IPCHW_HISI_ANY
-    if (strstr(vendor, VENDOR_HISI) || strstr(vendor, VENDOR_GOKE))
-        found = hisi_get_die_id(serial, sizeof serial);
-#endif
-#ifdef IPCHW_VENDOR_SSTAR
-    if (strstr(vendor, VENDOR_SSTAR))
-        found = sstar_get_die_id(serial, sizeof serial);
-#endif
-#ifdef IPCHW_VENDOR_NOVATEK
-    if (strstr(vendor, VENDOR_NOVATEK))
-        found = novatek_get_die_id(serial, sizeof serial);
-#endif
 
     // Provisioning scripts derive a MAC from this, so a miss has to be silent
     // on stdout and non-zero on exit.
-    if (!found)
+    getchipname();
+    if (!hal_die_id || !hal_die_id(serial, sizeof serial))
         exit(EXIT_FAILURE);
     puts(serial);
 }

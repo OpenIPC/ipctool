@@ -829,6 +829,7 @@ void setup_hal_hisi() {
         possible_i2c_addrs = NULL;
 #endif
     hal_temperature = hisi_get_temp;
+    hal_die_id = hisi_get_die_id;
 #ifndef STANDALONE_LIBRARY
     hal_detect_ethernet = hisi_ethdetect;
     hal_totalmem = hisi_totalmem;

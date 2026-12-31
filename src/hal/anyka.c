@@ -9,10 +9,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 /* Addresses as the vendor's own sensor drivers spell them -- the 3.4 SDKs'
@@ -197,7 +199,6 @@ bool anyka_detect_cpu(char *chip_name) {
     if (mem_reg(AK_REG_CHIP_ID, &reg, OP_READ))
         chip_generation = anyka_generation(reg);
 
-#ifndef STANDALONE_LIBRARY
     /* The AV130 keeps its ID at the far end of the same block. */
     uint32_t av;
     if (reg && !chip_generation && mem_reg(AK_REG_CHIP_ID_AV, &av, OP_READ) &&
@@ -205,6 +206,7 @@ bool anyka_detect_cpu(char *chip_name) {
         reg = av;
         chip_generation = AK39_AV130;
     }
+#ifndef STANDALONE_LIBRARY
     anyka_chip_id = reg;
     return anyka_full_model(chip_name, reg);
 #else
@@ -292,6 +294,25 @@ static void anyka_chip_properties(cJSON *j_inner) {
         ADD_PARAM_FMT("id", "0x%08x", anyka_chip_id);
 }
 #endif
+
+/* DO_GLOBE_ID_GET of the SDK's ak_efuse.h */
+#define AK_GLOBE_ID_GET 0x80044702u
+
+/* The six bytes the vendor's ak_efuse driver read when it was loaded, on both
+ * chips. The registers are left to that driver: a bit of the one that starts a
+ * read starts programming instead. */
+static bool anyka_get_die_id(char *buf, size_t len) {
+    unsigned char id[6];
+
+    if (chip_generation != AK39_AV100 && chip_generation != AK39_AV130)
+        return false;
+    const int fd = open("/dev/efuse", O_RDONLY);
+    if (fd < 0)
+        return false;
+    const int ret = ioctl(fd, AK_GLOBE_ID_GET, id);
+    close(fd);
+    return !ret && die_id_from_bytes(buf, len, id, sizeof(id));
+}
 
 /*
  * The AV100 family's temperature sensor. The vendor driver, ak_tsensor.ko,
@@ -552,6 +573,7 @@ static void anyka_hal_cleanup() {
 }
 
 void anyka_setup_hal() {
+    hal_die_id = anyka_get_die_id;
     possible_i2c_addrs = anyka_possible_i2c_addrs;
     hal_enable_sensor_clock = anyka_enable_sensor_clock;
     hal_cleanup = anyka_hal_cleanup;

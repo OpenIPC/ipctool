@@ -32,7 +32,7 @@ static uint32_t generation_reg; /* what SSTAR_ADDR reads */
 static uint32_t bond_reg;       /* what SSTAR_BOND_ADDR reads */
 static bool bond_fails;         /* the strap alone unreadable */
 static bool mmio_fails;         /* /dev/mem withheld */
-static uint32_t die_words[3];
+static uint32_t die_words[3], otp2_words[4];
 
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     if (mmio_fails || op != OP_READ)
@@ -43,6 +43,14 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     }
     if (addr >= CHIP_ADDR3 && addr <= CHIP_ADDR3 + 8) {
         *data = die_words[(addr - CHIP_ADDR3) / 4];
+        return true;
+    }
+    if (addr >= 0x1F203FF0 && addr <= 0x1F203FFC) {
+        *data = otp2_words[(addr - 0x1F203FF0) / 4];
+        return true;
+    }
+    if (addr >= CHIP_ADDR2 && addr <= CHIP_ADDR2 + 8) {
+        *data = 0;
         return true;
     }
     if (addr == SSTAR_BOND_ADDR && !bond_fails) {
@@ -171,7 +179,23 @@ int main(void) {
     char die[32];
     chip_generation = IFADO;
     CHECK(sstar_get_die_id(die, sizeof(die)) && !strcmp(die, "0F7F7E7E7D7D"));
+    /* An SSC359G's words, which leaves the fourth blank. */
+    otp2_words[0] = 0x8D58;
+    otp2_words[1] = 0xE99C;
+    otp2_words[2] = 0x011A;
+    chip_generation = MERCURY6;
+    CHECK(sstar_get_die_id(die, sizeof(die)) && !strcmp(die, "011AE99C8D58"));
     chip_generation = INFINITY6C;
+    otp2_words[3] = 0x0102;
+    CHECK(sstar_get_die_id(die, sizeof(die)) &&
+          !strcmp(die, "0102011AE99C8D58"));
+    CHECK(!sstar_get_die_id(die, 16) && sstar_get_die_id(die, 17));
+    chip_generation = IFLIEGEN;
+    CHECK(sstar_get_die_id(die, sizeof(die)) &&
+          !strcmp(die, "0102011AE99C8D58"));
+    memset(otp2_words, 0, sizeof(otp2_words));
+    CHECK(!sstar_get_die_id(die, sizeof(die)));
+    chip_generation = INFINITY6B;
     CHECK(!sstar_get_die_id(die, sizeof(die)));
 
     /* Ifliegen has its own ID, and its kernel says "SGS". */

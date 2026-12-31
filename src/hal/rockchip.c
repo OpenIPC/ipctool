@@ -11,6 +11,7 @@
 
 #include "chipid.h"
 #include "hal/common.h"
+#include "hal/die_id.h"
 #include "tools.h"
 
 static unsigned char sony_addrs[] = {0x34, 0};
@@ -74,6 +75,16 @@ done:
 
 #endif
 
+/* The first `len` bytes of the OTP. */
+static bool rockchip_otp_read(unsigned char *buf, size_t len) {
+    FILE *f = fopen("/sys/bus/nvmem/devices/rockchip-otp0/nvmem", "r");
+    if (!f)
+        return false;
+    size_t n = fread(buf, 1, len, f);
+    fclose(f);
+    return n == len;
+}
+
 /* The SoC id the boot ROM's OTP carries, the one the vendor kernel's
  * rockchip-cpuinfo trusts: rv1126.dtsi declares it as cpu-code@2, two bytes
  * big-endian, 0x1109 or 0x1126. The device tree cannot settle it, because
@@ -81,15 +92,21 @@ done:
  * #316, and the lab rv1126, both "rockchip,rv1109" over four cores and an OTP
  * reading 52 56 11 26). 0 when the OTP is not exposed. */
 static unsigned rockchip_otp_cpu_code(void) {
-    FILE *f = fopen("/sys/bus/nvmem/devices/rockchip-otp0/nvmem", "r");
-    if (!f)
-        return 0;
     unsigned char head[4];
-    size_t n = fread(head, 1, sizeof(head), f);
-    fclose(f);
-    if (n != sizeof(head))
+    if (!rockchip_otp_read(head, sizeof(head)))
         return 0;
     return head[2] << 8 | head[3];
+}
+
+/* The 16 bytes the vendor device trees name "id": id@a in rv1106.dtsi, id@7 in
+ * rv1126.dtsi. The Serial in /proc/cpuinfo is a CRC of them. */
+static bool rockchip_get_die_id(char *buf, size_t len) {
+    unsigned char otp[0x0a + 16];
+    const unsigned at = chip_generation == RV1106 ? 0x0a : 0x07;
+
+    /* an RK chip's OTP is laid out its own way */
+    return chip_name[1] == 'v' && rockchip_otp_read(otp, at + 16) &&
+           die_id_from_bytes(buf, len, otp + at, 16);
 }
 
 #ifndef STANDALONE_LIBRARY
@@ -162,6 +179,10 @@ bool rockchip_detect_cpu(char *name) {
 static void rockchip_chip_properties(cJSON *j_inner) {
     if (chip_source)
         ADD_PARAM("source", chip_source);
+
+    char id[33];
+    if (rockchip_get_die_id(id, sizeof(id)))
+        ADD_PARAM("id", id);
 }
 
 static bool imx415_compatible(const char *path) {
@@ -270,16 +291,6 @@ unsigned long rockchip_totalmem(unsigned long *media_mem) {
     return *media_mem + kernel_mem();
 }
 
-float rockchip_get_temp() {
-    float ret = -237.0;
-    char buf[16];
-    if (line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
-                       sizeof(buf))) {
-        ret = strtof(buf, NULL);
-    }
-    return (float)ret / 1000;
-}
-
 static int rockchip_open_i2c_fd(int adapter) {
     char adapter_name[FILENAME_MAX];
 
@@ -289,11 +300,12 @@ static int rockchip_open_i2c_fd(int adapter) {
 }
 
 void rockchip_setup_hal() {
+    hal_die_id = rockchip_get_die_id;
     i2c_adapter_nr = chip_generation == RV1106 ? 4 : 1;
     possible_i2c_addrs = rockchip_possible_i2c_addrs;
     open_i2c_sensor_fd = rockchip_open_i2c_fd;
     if (!access("/sys/class/thermal/thermal_zone0/temp", R_OK))
-        hal_temperature = rockchip_get_temp;
+        hal_temperature = thermal_zone_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = rockchip_totalmem;
     hal_chip_properties = rockchip_chip_properties;

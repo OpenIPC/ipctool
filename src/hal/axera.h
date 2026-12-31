@@ -2,6 +2,7 @@
 #define HAL_AXERA_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* chip_generation values, one per die family OpenIPC builds for. */

@@ -182,20 +182,10 @@ unsigned long fh_totalmem(unsigned long *media_mem) {
     return kernel_mem();
 }
 
-float fh_get_temp() {
-    float ret = -237.0;
-    char buf[16];
-    if (line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
-                       sizeof(buf))) {
-        ret = strtof(buf, NULL);
-    }
-    return ret;
-}
-
 void fh_setup_hal() {
     possible_i2c_addrs = fh_possible_i2c_addrs;
     if (!access("/sys/class/thermal/thermal_zone0/temp", R_OK))
-        hal_temperature = fh_get_temp;
+        hal_temperature = thermal_zone_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = fh_totalmem;
 #endif

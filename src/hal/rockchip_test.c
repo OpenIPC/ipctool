@@ -16,6 +16,7 @@ static const char *compatible;
 static size_t compatible_len;
 static const char *present;
 static const char *otp;
+static size_t otp_len = 4;
 static const char *sensor_compatible;
 static const char *runtime_status;
 static const char *device_dir;
@@ -34,7 +35,7 @@ static FILE *mock_fopen(const char *path, const char *mode) {
     if (!strcmp(path, "/proc/device-tree/compatible"))
         return from_bytes(compatible, compatible_len);
     if (!strcmp(path, "/sys/bus/nvmem/devices/rockchip-otp0/nvmem"))
-        return from_bytes(otp, otp ? 4 : 0);
+        return from_bytes(otp, otp ? otp_len : 0);
     if (!strcmp(path, "/sys/devices/system/cpu/present"))
         return from_bytes(present, present ? strlen(present) : 0);
     if (strstr(path, "/1-001a/of_node/compatible"))
@@ -59,10 +60,12 @@ static DIR *mock_opendir(const char *path) {
 #undef opendir
 
 int chip_generation;
+char chip_name[128];
 int i2c_adapter_nr;
 sensor_addr_t *possible_i2c_addrs;
 int (*open_i2c_sensor_fd)();
 float (*hal_temperature)();
+bool (*hal_die_id)(char *, size_t);
 unsigned long (*hal_totalmem)(unsigned long *);
 void (*hal_chip_properties)(cJSON *);
 
@@ -72,6 +75,7 @@ int universal_open_sensor_fd(const char *filename) {
 }
 
 unsigned long kernel_mem(void) { return 0; }
+float thermal_zone_temp(void) { return 0; }
 bool line_from_file(const char *path, const char *pattern, char *out,
                     size_t size) {
     (void)path;
@@ -79,6 +83,45 @@ bool line_from_file(const char *path, const char *pattern, char *out,
     (void)out;
     (void)size;
     return false;
+}
+
+static bool die_id_is(const char *name, const char *want) {
+    char id[33];
+    strcpy(chip_name, name);
+    chip_generation =
+        (!strcmp(name, "rv1103") || !strcmp(name, "rv1106")) ? RV1106 : 0;
+    bool ok = rockchip_get_die_id(id, sizeof(id));
+    return want ? ok && !strcmp(id, want) : !ok;
+}
+
+static void check_die_id(void) {
+    static const char bytes[] = "RV\x11\x26\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c"
+                                "\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17"
+                                "\x18\x19";
+    static const char blank[26];
+    char full[26], small[32];
+
+    otp = bytes;
+    otp_len = 26;
+    assert(die_id_is("rv1126", "0708090a0b0c0d0e0f10111213141516"));
+    assert(die_id_is("rv1109", "0708090a0b0c0d0e0f10111213141516"));
+    assert(die_id_is("rv1106", "0a0b0c0d0e0f10111213141516171819"));
+    assert(die_id_is("rv1103", "0a0b0c0d0e0f10111213141516171819"));
+    assert(die_id_is("rk3588", NULL));
+    strcpy(chip_name, "rv1106");
+    assert(!rockchip_get_die_id(small, sizeof(small)));
+    otp_len = 25;
+    assert(die_id_is("rv1106", NULL));
+    otp_len = 26;
+    otp = blank;
+    assert(die_id_is("rv1106", NULL));
+    memset(full, 0xff, sizeof(full));
+    otp = full;
+    assert(die_id_is("rv1126", NULL));
+    otp = NULL;
+    assert(die_id_is("rv1126", NULL));
+    otp_len = 4;
+    chip_name[0] = 0;
 }
 
 #ifdef STANDALONE_LIBRARY
@@ -89,6 +132,7 @@ static void check_name(const char *model, const char *cpus) {
 }
 
 int main(void) {
+    check_die_id();
     static const char rv1109[] = "rockchip,rv1109-board\0rockchip,rv1109";
     compatible = rv1109;
     compatible_len = sizeof(rv1109);
@@ -129,6 +173,7 @@ static void check_chip(const char *model, const char *cpus,
 }
 
 int main(void) {
+    check_die_id();
     static const char rv1109[] = "rockchip,rv1109-board\0rockchip,rv1109";
     compatible = rv1109;
     compatible_len = sizeof(rv1109);

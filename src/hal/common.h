@@ -114,6 +114,9 @@ extern read_register_t spi_read_register;
 extern write_register_t i2c_write_register;
 extern write_register_t spi_write_register;
 extern float (*hal_temperature)();
+/* thermal_zone0, whose millidegrees are the sysfs ABI, or NAN */
+float thermal_zone_temp(void);
+extern bool (*hal_die_id)(char *buf, size_t len);
 extern void (*hal_cleanup)();
 
 /* Put the sensor in a state where it can answer a probe, where that takes

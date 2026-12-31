@@ -2,6 +2,7 @@
 #define HAL_ROCKCHIP_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #define RV1106 0x1106
 #define RV1109 0x1109

@@ -2,6 +2,7 @@
 #define HAL_ALLWINNER_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 bool allwinner_detect_cpu();
 unsigned long allwinner_totalmem(unsigned long *media_mem);
