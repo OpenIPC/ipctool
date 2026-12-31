@@ -337,6 +337,7 @@ bool ingenic_detect_cpu(char *chip_name) {
 
 #ifndef STANDALONE_LIBRARY
 #define INGENIC_CHIP_ID 0x13540200
+#define INGENIC_CHIP_ID_OLD 0x1354023C
 
 /* The number each chip is given at the factory: the first 12 bytes of the
  * eFuse on every T series SoC, which is also where the efuse driver of
@@ -346,7 +347,11 @@ bool ingenic_detect_cpu(char *chip_name) {
  * 0x13540200: 0xEBD9102F
  * 0x13540204: 0x3A922801
  * 0x13540208: 0x00001456
- * result: 2f10d9eb0128923a56140000 */
+ * result: 2f10d9eb0128923a56140000
+ *
+ * On a T20L these 12 bytes are blank, and the only number that is not the
+ * grade is the word after it, 0x1354023C. So T10, T20 and T30 fall back to
+ * that one, as 8 digits. */
 bool ingenic_get_chip_id(char *buf, size_t len) {
     uint32_t val[3];
 
@@ -357,8 +362,15 @@ bool ingenic_get_chip_id(char *buf, size_t len) {
         if (!mem_reg(INGENIC_CHIP_ID + 4 * i, &val[i], OP_READ))
             return false;
     }
-    if (!(val[0] | val[1] | val[2]))
-        return false;
+    if (!(val[0] | val[1] | val[2])) {
+        if (chip_generation != T10 && chip_generation != T20 &&
+            chip_generation != T30)
+            return false;
+        if (!mem_reg(INGENIC_CHIP_ID_OLD, &val[0], OP_READ) || !val[0])
+            return false;
+        snprintf(buf, len, "%08x", __builtin_bswap32(val[0]));
+        return true;
+    }
 
     snprintf(buf, len, "%08x%08x%08x", __builtin_bswap32(val[0]),
              __builtin_bswap32(val[1]), __builtin_bswap32(val[2]));
