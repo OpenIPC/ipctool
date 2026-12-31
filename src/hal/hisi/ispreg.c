@@ -691,7 +691,7 @@ static void hisi_ev300_sensor_clock(cJSON *j_inner) {
     }
 }
 
-#ifdef IPCHW_HISI_V4
+#if defined(IPCHW_HISI_V4) || defined(IPCHW_HISI_V4A)
 static bool hisi_ev300_get_die_id(char *buf, size_t len) {
     const uint32_t base_id_addr = 0x12020400;
     const int words = 6;
@@ -745,7 +745,7 @@ static bool hisi_ev300_get_die_id(char *buf, size_t len) {
  * ioremaps the ATE chip version register in it from an ordinary kernel module
  * (OTP_VERSION_ID_REG, +0x10C on the CV6xx parts and +0x120 on the DV500s).
  */
-#endif /* IPCHW_HISI_V4 */
+#endif /* IPCHW_HISI_V4 || IPCHW_HISI_V4A */
 
 #define V5_OTP_SHADOW_BASE 0x101E0000u
 #define V5_OTP_DIE_ID 0xF0
@@ -800,8 +800,13 @@ bool hisi_get_die_id(char *buf, size_t len) {
     bool ok;
 
     switch (chip_generation) {
+#ifdef IPCHW_HISI_V4A
+    case HISI_V4A:
+#endif
 #ifdef IPCHW_HISI_V4
     case HISI_V4:
+#endif
+#if defined(IPCHW_HISI_V4) || defined(IPCHW_HISI_V4A)
         ok = hisi_ev300_get_die_id(buf, len);
         break;
 #endif
