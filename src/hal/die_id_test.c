@@ -87,7 +87,14 @@ int main(void) {
     CHECK(is(allwinner_get_die_id, NULL));
     strcpy(chip_name, "V83x");
     CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
+    strcpy(chip_name, "sun8iw21p1");
+    CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
     CHECK(!allwinner_get_die_id(small, sizeof(small)));
+    strcpy(chip_name, "sun50iw9p1");
+    CHECK(is(allwinner_get_die_id, NULL));
+    base = 0x01c23800;
+    strcpy(chip_name, "s3");
+    CHECK(is(allwinner_get_die_id, "11112222333344440000555500000000"));
     memset(words, 0, sizeof(words));
     CHECK(is(allwinner_get_die_id, NULL));
     base = 0;

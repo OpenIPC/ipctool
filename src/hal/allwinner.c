@@ -37,21 +37,25 @@ bool allwinner_detect_cpu(char *chip_name) {
     return true;
 }
 
-#define V83X_CHIPID 0x03006200
-
-/* The serial as the vendor kernel's sys_info prints it, which a secure V83x
- * gives through its monitor; else the same words of the V83x chip ID. */
+/* The serial as the vendor kernel's sys_info prints it, which a secure chip
+ * gives through its monitor; else the same words of the chip ID: at 0x1C23800
+ * on the V3s and S3, at 0x3006200 on the V83x and the V85x (sun8iw21p1). */
 bool allwinner_get_die_id(char *buf, size_t len) {
-    uint32_t id[3];
+    uint32_t id[3], base;
 
     if (len < 33)
         return false;
     if (!line_from_file("/sys/class/sunxi_info/sys_info",
                         "sunxi_serial *: ([0-9a-f]{32})", buf, len)) {
-        if (strcmp(chip_name, "V83x"))
+        if (!strcmp(chip_name, "s3"))
+            base = 0x01c23800;
+        else if (!strcmp(chip_name, "V83x") ||
+                 !strcmp(chip_name, "sun8iw21p1"))
+            base = 0x03006200;
+        else
             return false;
         for (int i = 0; i < 3; i++)
-            if (!mem_reg(V83X_CHIPID + 4 * (3 - i), &id[i], OP_READ))
+            if (!mem_reg(base + 4 * (3 - i), &id[i], OP_READ))
                 return false;
         snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16, 0);
     }
