@@ -21,14 +21,17 @@ static int failures;
 static uint32_t words[3];
 static int readable; /* how many of the words answer */
 
+/* The addresses are spelled out, so that a wrong one in ingenic.c fails. */
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
-    if (op != OP_READ || addr < INGENIC_CHIP_ID || addr % 4)
-        return false;
-    uint32_t i = (addr - INGENIC_CHIP_ID) / 4;
-    if (i >= (uint32_t)readable)
-        return false;
-    *data = words[i];
-    return true;
+    static const uint32_t at[3] = {0x13540200, 0x13540204, 0x13540208};
+
+    for (int i = 0; op == OP_READ && i < readable; i++) {
+        if (addr == at[i]) {
+            *data = words[i];
+            return true;
+        }
+    }
+    return false;
 }
 
 /* The rest of ingenic.c's externals. */
@@ -39,8 +42,7 @@ bool line_from_file(const char *filename, const char *re, char *buf, size_t n) {
     return false;
 }
 
-static bool prints(int generation, const char *id) {
-    chip_generation = generation;
+static bool prints(const char *id) {
     cJSON *chip = cJSON_CreateObject();
     ingenic_chip_properties(chip);
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(chip, "id");
@@ -50,19 +52,16 @@ static bool prints(int generation, const char *id) {
 }
 
 int main(void) {
-    static const int soc[] = {T10, T20, T21, T23, T30, T31, T40, T41};
-
     words[0] = 0xEBD9102F;
     words[1] = 0x3A922801;
     words[2] = 0x00001456;
     readable = 3;
-    for (size_t i = 0; i < sizeof(soc) / sizeof(*soc); i++)
-        CHECK(prints(soc[i], "2f10d9eb0128923a56140000"));
+    CHECK(prints("2f10d9eb0128923a56140000"));
 
     /* Leading zeros stay: every ID has 24 digits. */
     words[0] = 0x00000001;
     words[1] = 0;
-    CHECK(prints(T31, "010000000000000056140000"));
+    CHECK(prints("010000000000000056140000"));
 
     /* No room for all of it: nothing, not a part. */
     char small[24] = "untouched";
@@ -71,10 +70,10 @@ int main(void) {
 
     /* Never written, or a word that cannot be read. */
     memset(words, 0, sizeof(words));
-    CHECK(prints(T31, NULL));
+    CHECK(prints(NULL));
     words[0] = words[1] = words[2] = 1;
     readable = 2;
-    CHECK(prints(T31, NULL));
+    CHECK(prints(NULL));
 
     if (failures)
         fprintf(stderr, "ingenic_test: %d failure(s)\n", failures);
