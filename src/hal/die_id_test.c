@@ -45,6 +45,9 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     return true;
 }
 
+void disable_printk(void) {}
+void restore_printk(void) {}
+
 static bool is(bool (*get)(char *, size_t), const char *want) {
     char id[64];
     const bool ok = get(id, sizeof(id));
