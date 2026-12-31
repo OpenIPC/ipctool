@@ -136,6 +136,8 @@ CMake knobs worth knowing:
 - `./build/ingenic_test`: the chip ID the report prints, from eFuse words the
   test's own `mem_reg()` answers (ingenic.c is included), and that nothing is
   printed when they are blank or cannot be read.
+- `./build/fh_test`: Fullhan's temperature, against a model of the RTC core that
+  the sensor is read through.
 - `./build/die_id_test`: the Axera and Allwinner die IDs, from registers or
   else the vendor kernel's file, both answered by the test.
 - `./build/goke_test`: the GK710x HAL's parts that answer without a camera --

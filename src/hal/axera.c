@@ -334,8 +334,11 @@ void axera_setup_hal() {
     possible_i2c_addrs = axera_possible_i2c_addrs;
     hal_enable_sensor_clock = axera_enable_sensor_clock;
     hal_cleanup = axera_hal_cleanup;
-    if (chip_generation == AXERA_AX620E)
-        hal_temperature = axera_get_temp;
+    /* AX620U's thermal block is laid out its own way, and a wrong start could
+     * trip its over-temperature limit. The stock kernel runs it, and has a
+     * zone. */
+    hal_temperature =
+        chip_generation == AXERA_AX620E ? axera_get_temp : thermal_zone_temp;
 #ifndef STANDALONE_LIBRARY
     hal_chip_properties = axera_chip_properties;
 #endif
