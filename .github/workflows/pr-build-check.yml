@@ -162,7 +162,8 @@ jobs:
                                       rockchip_standalone_test \
                                       nand_layout_test upgrade_env_test \
                                       jffs2_test raw_image_test decoders_test \
-                                      emmc_test ingenic_test die_id_test
+                                      emmc_test ingenic_test die_id_test \
+                                      fh_test
           ./build/cYAML_test
           ./build/decoders_test
           ./build/report_test
@@ -186,6 +187,7 @@ jobs:
           ./build/sstar_test
           ./build/ingenic_test
           ./build/die_id_test
+          ./build/fh_test
           # Run from the tree root: the fingerprint it compares against is
           # src/sensors_golden.txt, and a sensor that stopped being identified
           # has to fail here rather than be noticed on a camera in a ceiling.

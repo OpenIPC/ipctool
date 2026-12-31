@@ -117,6 +117,8 @@ static void check_write(uint32_t addr, uint32_t val) {
     illegal = "gated a running sensor clock that was not ours to gate";
 }
 
+static uint32_t rtc_code; /* what the RTC's sensor answers */
+
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     if (op == OP_READ) {
         reads++;
@@ -145,6 +147,8 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
         UNDO[i] = (typeof(UNDO[0])){addr, *data, REGS[i].val, true};
 
     REGS[i].val = *data;
+    if (addr == HISI_RTC_SPI_RW && *data == HISI_RTC_READ_TEMP)
+        REGS[i].val |= rtc_code << 8;
     return true;
 }
 
@@ -591,6 +595,61 @@ int main(void) {
     fresh(GK7206_TSENSOR_CTRL, 0xE0100000, GOKE_7206);
     seed(GK7206_TSENSOR_RECORD, 0);
     CHECK(isnan(hisi_get_temp()));
+
+    /* The sensor inside the RTC: 128 is 50 degC, 0 is no reading, and a port
+     * that stays busy is given up on. The model keeps what was written, so the
+     * code is seeded in the command's own reply bits. */
+    static const int rtc_gens[] = {HISI_V1, HISI_V2A, HISI_3520D};
+    for (size_t i = 0; i < ARRCNT(rtc_gens); i++) {
+        fresh(HISI_RTC_SPI_RW, 0, rtc_gens[i]);
+        rtc_code = 128;
+        CHECK(fabsf(hisi_get_temp() - 50.0f) < 0.01f);
+        rtc_code = 0;
+        CHECK(isnan(hisi_get_temp()));
+        poke(HISI_RTC_SPI_RW, HISI_RTC_BUSY);
+        reset_counters();
+        CHECK(isnan(hisi_get_temp()) && writes == 0);
+    }
+
+    /* The recorders go by name. Theirs is started if it is off, and left as
+     * it was set up if it is on. */
+    fresh(HI3536_PERI_PMC68, 0, 0);
+    strcpy(chip_name, "3521AV100");
+    seed(0x120E0114, 0xffffff00u | 128);
+    CHECK(fabsf(hisi_get_temp() - 50.0f) < 0.01f);
+    CHECK(peek(HI3536_PERI_PMC68) == 0x6032FF00);
+    poke(HI3536_PERI_PMC68, 0x40001234);
+    reset_counters();
+    CHECK(fabsf(hisi_get_temp() - 50.0f) < 0.01f && writes == 0);
+
+    static const struct {
+        const char *name;
+        uint32_t gate;
+    } pmc[] = {{"3521DV100", 0x12040164},
+               {"3520DV400", 0x12040164},
+               {"3536V100", 0x120401E4}};
+    for (size_t i = 0; i < ARRCNT(pmc); i++) {
+        fresh(HI3536_PERI_PMC68, 0, 0);
+        strcpy(chip_name, pmc[i].name);
+        seed(pmc[i].gate, 2);
+        seed(0x120E0118, 528); /* half way: 42.5 degC */
+        CHECK(fabsf(hisi_get_temp() - 42.5f) < 0.01f);
+        CHECK(peek(HI3536_PERI_PMC68) == 0x60320000);
+        poke(0x120E0118, 100);
+        CHECK(isnan(hisi_get_temp()));
+        poke(0x120E0118, 528);
+        poke(pmc[i].gate, 0); /* no clock: not touched */
+        reset_counters();
+        CHECK(isnan(hisi_get_temp()) && writes == 0 && reads == 1);
+    }
+    fresh(HISI_RTC_SPI_RW, 0, 0);
+    strcpy(chip_name, "3520DV200");
+    rtc_code = 128;
+    CHECK(fabsf(hisi_get_temp() - 50.0f) < 0.01f);
+    rtc_code = 0;
+    strcpy(chip_name, "3531AV100");
+    CHECK(isnan(hisi_get_temp()));
+    chip_name[0] = 0;
 
     /* GK7206 variants by the eFuse model code. The eFuse clock is turned on
      * to read it and off again if it was off. */

@@ -295,3 +295,11 @@ float thermal_zone_temp(void) {
         return NAN;
     return strtof(buf, NULL) / 1000;
 }
+
+uint32_t reg_rd(uint32_t addr) {
+    uint32_t val = 0;
+    mem_reg(addr, &val, OP_READ);
+    return val;
+}
+
+void reg_wr(uint32_t addr, uint32_t val) { mem_reg(addr, &val, OP_WRITE); }

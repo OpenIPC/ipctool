@@ -114,6 +114,9 @@ extern read_register_t spi_read_register;
 extern write_register_t i2c_write_register;
 extern write_register_t spi_write_register;
 extern float (*hal_temperature)();
+/* mem_reg() for a sequence that a failed read, 0, ends by itself */
+uint32_t reg_rd(uint32_t addr);
+void reg_wr(uint32_t addr, uint32_t val);
 /* thermal_zone0, whose millidegrees are the sysfs ABI, or NAN */
 float thermal_zone_temp(void);
 extern bool (*hal_die_id)(char *buf, size_t len);

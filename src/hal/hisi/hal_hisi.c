@@ -839,23 +839,6 @@ void setup_hal_hisi() {
 #endif
 }
 
-static uint32_t hisi_reg_temp(uint32_t read_addr, int temp_bitness,
-                              uint32_t prep_addr, uint32_t prep_val) {
-    uint32_t readed;
-
-    if (mem_reg(prep_addr, &readed, OP_READ)) {
-        if (readed != prep_val) {
-            mem_reg(prep_addr, &prep_val, OP_WRITE);
-            usleep(100000);
-        }
-    }
-
-    if (mem_reg(read_addr, &readed, OP_READ)) {
-        return readed & ((1 << temp_bitness) - 1);
-    }
-    return 0;
-}
-
 // PMC register 68
 #define CV200_PERI_PMC68 0x20270110
 // PMC register 69
@@ -943,82 +926,123 @@ static float gk7206_get_temp() {
 }
 #endif
 
-static float hisi_get_temp() {
-    float tempo;
-    switch (chip_generation) {
+/* Hi3518, Hi3516AV100, Hi3520D and Hi3535 have the sensor inside the RTC, whose
+ * registers are behind a serial port: this reads number 0x20, INTERNAL_TEMP in
+ * the vendor's hi_rtc.c. The RTC refreshes it by itself. */
+#define HISI_RTC_SPI_RW 0x20060004
+#define HISI_RTC_READ_TEMP 0x01A00000
+#define HISI_RTC_BUSY (1u << 31)
+
+static float hisi_rtc_temp(void) {
+    uint32_t val = 0;
+
+    /* wait for the port, ask, wait for the answer */
+    for (int step = 0; step < 2; step++) {
+        int left = 100;
+        while ((val = reg_rd(HISI_RTC_SPI_RW)) & HISI_RTC_BUSY) {
+            if (!left--)
+                return NAN;
+            usleep(100);
+        }
+        if (!step)
+            reg_wr(HISI_RTC_SPI_RW, HISI_RTC_READ_TEMP);
+    }
+    val = (val >> 8) & 0xff;
+    return val ? val * 180 / 256.0f - 40 : NAN;
+}
+
+#define HI3521A_PERI_PMC69 0x120E0114
+#define HISI_TSENSOR_EN (1u << 30)
+/* The recorders that have no chip_generation go by name. */
+#define HISI_BY_NAME(num, letter) ((num) << 8 | (letter))
+
+/* degC = (code - zero) * span / full - 40 */
+static const struct {
+    int gen;
+    uint32_t record, ctrl;
+    uint32_t setup;
+    uint16_t mask, zero, span, full;
+} hisi_tsensors[] = {
 #ifdef IPCHW_HISI_V2
-    case HISI_V2:
-        // PERI_PMC69 bit[7:0]
-        tempo =
-            hisi_reg_temp(CV200_PERI_PMC69, 8, CV200_PERI_PMC68, 0x60FA0000);
-        tempo = ((tempo * 180) / 256) - 40;
-        break;
+    {HISI_V2, CV200_PERI_PMC69, CV200_PERI_PMC68, 0x60FA0000, 0xff, 0, 180,
+     256},
 #endif
 #ifdef IPCHW_HISI_V3A
-    case HISI_V3A:
-        // PERI_PMC70 bit[9:0]
-        tempo =
-            hisi_reg_temp(AV200_PERI_PMC70, 10, AV200_PERI_PMC68, 0x60FA0000);
-        tempo = ((tempo - 125) / 806) * 165 - 40;
-        break;
+    {HISI_V3A, AV200_PERI_PMC70, AV200_PERI_PMC68, 0x60FA0000, 0x3ff, 125, 165,
+     806},
 #endif
 #ifdef IPCHW_HISI_V3
-    case HISI_V3:
-        // MISC_CTRL41 bit[9:0]
-        tempo =
-            hisi_reg_temp(CV300_MISC_CTRL41, 10, CV300_MISC_CTRL39, 0x60FA0000);
-        tempo = ((tempo - 125) / 806) * 165 - 40;
-        break;
+    {HISI_V3, CV300_MISC_CTRL41, CV300_MISC_CTRL39, 0x60FA0000, 0x3ff, 125, 165,
+     806},
 #endif
 #ifdef IPCHW_HISI_V4A
-    case HISI_V4A:
-        // MISC_CTRL47 bit[9:0]
-        tempo =
-            hisi_reg_temp(AV300_MISC_CTRL47, 10, AV300_MISC_CTRL45, 0x60FA0000);
-        tempo = ((tempo - 136) / 793 * 165) - 40;
-        break;
+    {HISI_V4A, AV300_MISC_CTRL47, AV300_MISC_CTRL45, 0x60FA0000, 0x3ff, 136,
+     165, 793},
 #endif
 #ifdef IPCHW_HISI_V4
-    case HISI_V4:
-        // MISC_CTRL47 bit[9:0]
-        tempo =
-            hisi_reg_temp(EV300_MISC_CTRL47, 10, EV300_MISC_CTRL45, 0xC3200000);
-        tempo = ((tempo - 117) / 798) * 165 - 40;
-        break;
+    {HISI_V4, EV300_MISC_CTRL47, EV300_MISC_CTRL45, 0xC3200000, 0x3ff, 117, 165,
+     798},
 #endif
 #ifdef IPCHW_HISI_3536D
-    case HISI_3536D:
-        // PMC70 bit[9:0]
-        tempo =
-            hisi_reg_temp(HI3536_PERI_PMC70, 10, HI3536_PERI_PMC68, 0x40000000);
-        tempo = ((tempo * 180) / 256) - 40;
-        break;
+    {HISI_3536D, HI3536_PERI_PMC70, HI3536_PERI_PMC68, 0x40000000, 0x3ff, 0,
+     180, 256},
 #endif
 #ifdef IPCHW_HISI_3536C
-    case HISI_3536C:
-        // PMC70 bit[9:0]
-        tempo =
-            hisi_reg_temp(HI3536_PERI_PMC70, 10, HI3536_PERI_PMC68, 0x40000000);
-        tempo = ((tempo - 125) / 806) * 165 - 40;
-        break;
+    {HISI_3536C, HI3536_PERI_PMC70, HI3536_PERI_PMC68, 0x40000000, 0x3ff, 125,
+     165, 806},
 #endif
 #ifdef IPCHW_HISI_V5
-    case HISI_OT:
-        // TSENSOR_CTRL2 bit[9:0]
-        tempo =
-            hisi_reg_temp(CV610_TSENSOR_CTRL2, 10, CV610_PERI_CRG4560, 0x11);
-        tempo = ((tempo - 127) / 784 * 165) - 40;
-        break;
+    {HISI_OT, CV610_TSENSOR_CTRL2, CV610_PERI_CRG4560, 0x11, 0x3ff, 127, 165,
+     784},
 #endif
+    /* A recorder's sensor that already runs is left as it was set up: the
+     * vendor's voltage scaling may be what reads it. */
+    {HISI_BY_NAME(3521, 'A'), HI3521A_PERI_PMC69, HI3536_PERI_PMC68, 0x6032FF00,
+     0xff, 0, 180, 256},
+    {HISI_BY_NAME(3521, 'D'), HI3536_PERI_PMC70, HI3536_PERI_PMC68, 0x60320000,
+     0x3ff, 125, 165, 806},
+    {HISI_BY_NAME(3520, 'D'), HI3536_PERI_PMC70, HI3536_PERI_PMC68, 0x60320000,
+     0x3ff, 125, 165, 806},
+    {HISI_BY_NAME(3536, 'V'), HI3536_PERI_PMC70, HI3536_PERI_PMC68, 0x60320000,
+     0x3ff, 125, 165, 806},
+};
+
+static float hisi_get_temp() {
+    int gen = chip_generation;
+    uint32_t keep = ~0u;
+
 #ifdef IPCHW_HISI_GOKE7206
-    case GOKE_7206:
+    if (gen == GOKE_7206)
         return gk7206_get_temp();
 #endif
-    default:
-        return NAN;
+    if (!gen) {
+        gen = HISI_BY_NAME(atoi(chip_name), chip_name[4]);
+        keep = HISI_TSENSOR_EN;
     }
+    if (gen == HISI_V1 || gen == HISI_V2A || gen == HISI_3520D ||
+        gen == HISI_BY_NAME(3535, 'V') ||
+        /* a library built without the Hi3520D has only its name */
+        (gen == HISI_BY_NAME(3520, 'D') && chip_name[6] == '2'))
+        return hisi_rtc_temp();
 
-    return tempo;
+    for (size_t i = 0; i < ARRCNT(hisi_tsensors); i++) {
+        const typeof(hisi_tsensors[0]) *t = &hisi_tsensors[i];
+
+        if (t->gen != gen)
+            continue;
+        /* A recorder's sensor can have its clock off: bit 1 is the clock, bit 0
+         * the reset. The Hi3521A has no such gate. */
+        if (!chip_generation && t->zero &&
+            (reg_rd(chip_name[3] == '6' ? 0x120401E4 : 0x12040164) & 3) != 2)
+            break;
+        if ((reg_rd(t->ctrl) ^ t->setup) & keep) {
+            reg_wr(t->ctrl, t->setup);
+            usleep(200000);
+        }
+        const int code = (reg_rd(t->record) & t->mask) - t->zero;
+        return code > 0 ? code * t->span / (float)t->full - 40 : NAN;
+    }
+    return NAN;
 }
 
 #ifdef IPCHW_HISI_V1

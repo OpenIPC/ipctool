@@ -535,7 +535,8 @@ if(NOT ONLY_LIBRARY)
   target_compile_definitions(hal_hisi_test PRIVATE STANDALONE_LIBRARY
                              IPCHW_HISI_ANY IPCHW_HISI_V2 IPCHW_HISI_V3
                              IPCHW_HISI_V4
-                             IPCHW_HISI_V5 IPCHW_HISI_GOKE7206)
+                             IPCHW_HISI_V5 IPCHW_HISI_GOKE7206
+                             IPCHW_HISI_V1 IPCHW_HISI_V2A IPCHW_HISI_3520D)
   target_link_libraries(hal_hisi_test m Threads::Threads)
 
   # The same arrangement for NA51089's direct temperature read: novatek.c is
@@ -603,6 +604,12 @@ if(NOT ONLY_LIBRARY)
                             ${VERSION_OBJ})
   target_include_directories(axera_test PRIVATE include src)
   target_link_libraries(axera_test m Threads::Threads)
+
+  # The temperature sensor in Fullhan's RTC core, modelled by the test.
+  add_executable(fh_test src/hal/fh_test.c src/hal/common.c)
+  target_include_directories(fh_test PRIVATE include src)
+  target_compile_definitions(fh_test PRIVATE STANDALONE_LIBRARY)
+  target_link_libraries(fh_test m Threads::Threads)
 
   # Die IDs from registers or else a vendor kernel's file, answered by the test.
   add_executable(die_id_test src/hal/die_id_test.c src/hal/axera.c
