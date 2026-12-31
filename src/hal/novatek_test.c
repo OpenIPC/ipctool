@@ -458,6 +458,7 @@ static void check_die_id(void) {
 
     fresh();
     CHECK(die_id_is(NULL));
+    fresh();
     M.fuse[0xA] = row0;
     M.fuse[0xB] = row1;
     M.efuse_ctrl = 1;
