@@ -199,7 +199,6 @@ bool anyka_detect_cpu(char *chip_name) {
     if (mem_reg(AK_REG_CHIP_ID, &reg, OP_READ))
         chip_generation = anyka_generation(reg);
 
-#ifndef STANDALONE_LIBRARY
     /* The AV130 keeps its ID at the far end of the same block. */
     uint32_t av;
     if (reg && !chip_generation && mem_reg(AK_REG_CHIP_ID_AV, &av, OP_READ) &&
@@ -207,6 +206,7 @@ bool anyka_detect_cpu(char *chip_name) {
         reg = av;
         chip_generation = AK39_AV130;
     }
+#ifndef STANDALONE_LIBRARY
     anyka_chip_id = reg;
     return anyka_full_model(chip_name, reg);
 #else

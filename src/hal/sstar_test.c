@@ -189,6 +189,7 @@ int main(void) {
     otp2_words[3] = 0x0102;
     CHECK(sstar_get_die_id(die, sizeof(die)) &&
           !strcmp(die, "0102011AE99C8D58"));
+    CHECK(!sstar_get_die_id(die, 16) && sstar_get_die_id(die, 17));
     chip_generation = IFLIEGEN;
     CHECK(sstar_get_die_id(die, sizeof(die)) &&
           !strcmp(die, "0102011AE99C8D58"));

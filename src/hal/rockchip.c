@@ -75,12 +75,7 @@ done:
 
 #endif
 
-/* The SoC id the boot ROM's OTP carries, the one the vendor kernel's
- * rockchip-cpuinfo trusts: rv1126.dtsi declares it as cpu-code@2, two bytes
- * big-endian, 0x1109 or 0x1126. The device tree cannot settle it, because
- * boards ship an RV1109 board's tree on an RV1126 (the Ebaina camera behind
- * #316, and the lab rv1126, both "rockchip,rv1109" over four cores and an OTP
- * reading 52 56 11 26). 0 when the OTP is not exposed. */
+/* The first `len` bytes of the OTP. */
 static bool rockchip_otp_read(unsigned char *buf, size_t len) {
     FILE *f = fopen("/sys/bus/nvmem/devices/rockchip-otp0/nvmem", "r");
     if (!f)
@@ -90,6 +85,12 @@ static bool rockchip_otp_read(unsigned char *buf, size_t len) {
     return n == len;
 }
 
+/* The SoC id the boot ROM's OTP carries, the one the vendor kernel's
+ * rockchip-cpuinfo trusts: rv1126.dtsi declares it as cpu-code@2, two bytes
+ * big-endian, 0x1109 or 0x1126. The device tree cannot settle it, because
+ * boards ship an RV1109 board's tree on an RV1126 (the Ebaina camera behind
+ * #316, and the lab rv1126, both "rockchip,rv1109" over four cores and an OTP
+ * reading 52 56 11 26). 0 when the OTP is not exposed. */
 static unsigned rockchip_otp_cpu_code(void) {
     unsigned char head[4];
     if (!rockchip_otp_read(head, sizeof(head)))

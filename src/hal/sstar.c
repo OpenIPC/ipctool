@@ -156,6 +156,8 @@ bool sstar_get_die_id(char *buf, size_t len) {
     } else {
         base = CHIP_ADDR2;
     }
+    if (len < 4 * (size_t)words + 1)
+        return false;
 
     for (uint32_t addr = base + 4 * (words - 1); addr >= base; addr -= 4) {
         if (!mem_reg(addr, &val, OP_READ)) {
