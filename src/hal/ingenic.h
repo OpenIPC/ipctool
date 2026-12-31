@@ -2,6 +2,7 @@
 #define HAL_INGENIC_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #define T10 0x10
 #define T20 0x20
@@ -13,6 +14,7 @@
 #define T41 0x41
 
 bool ingenic_detect_cpu(char *chip_name);
+bool ingenic_get_chip_id(char *buf, size_t len);
 unsigned long ingenic_totalmem(unsigned long *media_mem);
 void setup_hal_ingenic();
 

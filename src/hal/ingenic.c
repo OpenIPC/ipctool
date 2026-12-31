@@ -1,6 +1,7 @@
 #include "hal/ingenic.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -330,16 +331,56 @@ static const char *ingenic_cpu_name() {
 }
 
 bool ingenic_detect_cpu(char *chip_name) {
-
-    // chipid (serial number?)
-    // 0x13540200: 0xEBD9102F
-    // 0x13540204: 0x3A922801
-    // 0x13540208: 0x00001456
-    // result: 2f10d9eb0128923a56140000
-
     strcpy(chip_name, ingenic_cpu_name());
     return true;
 }
+
+#ifndef STANDALONE_LIBRARY
+#define INGENIC_CHIP_ID 0x13540200
+
+/* The number each chip is given at the factory: three eFuse words, printed low
+ * byte first, as SU_Base_GetDevID() of Ingenic's libsysutils does:
+ *
+ * 0x13540200: 0xEBD9102F
+ * 0x13540204: 0x3A922801
+ * 0x13540208: 0x00001456
+ * result: 2f10d9eb0128923a56140000
+ *
+ * T10, T20 and T30 have a longer one, which that library takes from the
+ * kernel, so nothing is printed there. */
+bool ingenic_get_chip_id(char *buf, size_t len) {
+    uint32_t val[3];
+
+    switch (chip_generation) {
+    case T21:
+    case T23:
+    case T31:
+    case T40:
+    case T41:
+        break;
+    default:
+        return false;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        if (!mem_reg(INGENIC_CHIP_ID + 4 * i, &val[i], OP_READ))
+            return false;
+    }
+    if (!(val[0] | val[1] | val[2]))
+        return false;
+
+    int n = snprintf(buf, len, "%08x%08x%08x", __builtin_bswap32(val[0]),
+                     __builtin_bswap32(val[1]), __builtin_bswap32(val[2]));
+    return n > 0 && (size_t)n < len;
+}
+
+static void ingenic_chip_properties(cJSON *j_inner) {
+    char buf[32];
+
+    if (ingenic_get_chip_id(buf, sizeof(buf)))
+        ADD_PARAM("id", buf);
+}
+#endif
 
 static unsigned long ingenic_media_mem() {
     char buf[256];
@@ -429,5 +470,6 @@ void setup_hal_ingenic() {
     hal_enable_sensor_clock = ingenic_enable_sensor_clock;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = ingenic_totalmem;
+    hal_chip_properties = ingenic_chip_properties;
 #endif
 }

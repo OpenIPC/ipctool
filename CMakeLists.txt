@@ -552,6 +552,13 @@ if(NOT ONLY_LIBRARY)
   target_compile_definitions(sstar_test PRIVATE STANDALONE_LIBRARY)
   target_link_libraries(sstar_test m Threads::Threads)
 
+  # The chip ID's eFuse words, answered by the test's own mem_reg(); ingenic.c
+  # is included as sstar.c is, but in full, since the library leaves the ID out.
+  add_executable(ingenic_test src/hal/ingenic_test.c src/hal/common.c
+                              src/cjson/cJSON.c)
+  target_include_directories(ingenic_test PRIVATE include src)
+  target_link_libraries(ingenic_test m Threads::Threads)
+
   # Parsing only: longse.c itself pulls in cJSON and the HAL, and the part
   # worth testing off a camera is the version extraction, which is standalone.
   add_executable(longse_test src/boards/longse_test.c src/boards/longse.c
