@@ -335,7 +335,6 @@ bool ingenic_detect_cpu(char *chip_name) {
     return true;
 }
 
-#ifndef STANDALONE_LIBRARY
 #define INGENIC_CHIP_ID 0x13540200
 
 /* The number each chip is given at the factory: the first 12 bytes of the
@@ -365,6 +364,7 @@ bool ingenic_get_chip_id(char *buf, size_t len) {
     return true;
 }
 
+#ifndef STANDALONE_LIBRARY
 static void ingenic_chip_properties(cJSON *j_inner) {
     char buf[32];
 

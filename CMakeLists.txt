@@ -553,7 +553,7 @@ if(NOT ONLY_LIBRARY)
   target_link_libraries(sstar_test m Threads::Threads)
 
   # The chip ID's eFuse words, answered by the test's own mem_reg(); ingenic.c
-  # is included as sstar.c is, but in full, since the library leaves the ID out.
+  # is included as sstar.c is, but in full, for the report's side of it.
   add_executable(ingenic_test src/hal/ingenic_test.c src/hal/common.c
                               src/cjson/cJSON.c)
   target_include_directories(ingenic_test PRIVATE include src)
@@ -600,6 +600,14 @@ if(NOT ONLY_LIBRARY)
                             ${VERSION_OBJ})
   target_include_directories(axera_test PRIVATE include src)
   target_link_libraries(axera_test m Threads::Threads)
+
+  # Die IDs a vendor kernel's file or a register gives, both answered by the
+  # test.
+  add_executable(die_id_test src/hal/die_id_test.c src/hal/axera.c
+                             src/hal/common.c)
+  target_include_directories(die_id_test PRIVATE include src)
+  target_compile_definitions(die_id_test PRIVATE STANDALONE_LIBRARY)
+  target_link_libraries(die_id_test m Threads::Threads)
 
   # Exercise the Rockchip HAL with device-tree and sysfs fixtures.
   add_executable(rockchip_test src/hal/rockchip_test.c src/cjson/cJSON.c)

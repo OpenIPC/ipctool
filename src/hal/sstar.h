@@ -14,6 +14,7 @@
 #define CHIP_ADDR1 0x1F203150
 #define CHIP_ADDR2 0x1F004058
 #define CHIP_ADDR3 0x1F0045F4
+#define CHIP_ADDR4 0x1F203FF0 // OTP2, bank 0x101F
 #define MSTAR_ADDR 0x1F2025A4
 #define SSTAR_ADDR 0x1F003C00
 /* CHIPTOP's bond strap (bank 0x101E, reg 0x48): the package, from which the

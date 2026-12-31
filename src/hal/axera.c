@@ -156,6 +156,34 @@ bool axera_detect_cpu(char *chip_name) {
     return false;
 }
 
+#define AX620E_EFSC0_SHADOW_BLK0 (0x02200000 + 0x58)
+
+/* The vendor kernel's file, or on AX620E the two lot ID words of the eFuse
+ * that BL1 hands that kernel. */
+bool axera_get_die_id(char *buf, size_t len) {
+    uint32_t lo, hi;
+
+    if (len < 17)
+        return false;
+    if (!line_from_file("/proc/ax_proc/uid", "0x([0-9a-f]{16})", buf, len)) {
+        if (chip_generation != AXERA_AX620E ||
+            !mem_reg(AX620E_EFSC0_SHADOW_BLK0, &lo, OP_READ) ||
+            !mem_reg(AX620E_EFSC0_SHADOW_BLK0 + 4, &hi, OP_READ))
+            return false;
+        snprintf(buf, len, "%08x%08x", hi, lo);
+    }
+    return buf[strspn(buf, "0")] != 0;
+}
+
+#ifndef STANDALONE_LIBRARY
+static void axera_chip_properties(cJSON *j_inner) {
+    char buf[32];
+
+    if (axera_get_die_id(buf, sizeof(buf)))
+        ADD_PARAM("id", buf);
+}
+#endif
+
 #define AX620E_MCLK_SEL 0x02340000
 #define AX620E_MCLK_EB 0x02340024
 #define AX620E_MCLK0_CPLL_24M 3
@@ -305,4 +333,7 @@ void axera_setup_hal() {
     hal_cleanup = axera_hal_cleanup;
     if (chip_generation == AXERA_AX620E)
         hal_temperature = axera_get_temp;
+#ifndef STANDALONE_LIBRARY
+    hal_chip_properties = axera_chip_properties;
+#endif
 }

@@ -137,10 +137,10 @@ bool sgs_detect_cpu(char *chip_name) {
 }
 
 bool sstar_get_die_id(char *buf, size_t len) {
-    uint32_t base = 0, val = 0;
+    uint32_t base = 0, val = 0, any = 0;
+    int words = 3;
 
-    if (!chip_generation || chip_generation == INFINITY6C ||
-        chip_generation == IFLIEGEN) {
+    if (!chip_generation || chip_generation == IFLIEGEN) {
         return false;
     }
 
@@ -148,20 +148,26 @@ bool sstar_get_die_id(char *buf, size_t len) {
         base = CHIP_ADDR1;
     } else if (chip_generation == IFADO) {
         base = CHIP_ADDR3;
+    } else if (chip_generation == INFINITY6C) {
+        base = CHIP_ADDR4;
+        words = 4;
+    } else if (chip_generation == MERCURY6) {
+        base = CHIP_ADDR4;
     } else {
         base = CHIP_ADDR2;
     }
 
-    for (uint32_t addr = base + 8; addr >= base; addr -= 4) {
+    for (uint32_t addr = base + 4 * (words - 1); addr >= base; addr -= 4) {
         if (!mem_reg(addr, &val, OP_READ)) {
             return false;
         }
+        any |= val;
         int outsz = snprintf(buf, len, "%04X", val);
         buf += outsz;
         len -= outsz;
     }
 
-    return true;
+    return any != 0;
 }
 
 static bool sstar_detect_brom_tag(uint32_t addr, char *buf) {

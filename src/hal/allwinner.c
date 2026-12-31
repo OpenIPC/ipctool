@@ -2,10 +2,13 @@
 
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "chipid.h"
 #include "hal/common.h"
 #include "tools.h"
 
@@ -34,6 +37,36 @@ bool allwinner_detect_cpu(char *chip_name) {
     return true;
 }
 
+#define V83X_CHIPID 0x03006200
+
+/* The serial as the vendor kernel's sys_info prints it, which a secure V83x
+ * gives through its monitor; else the same words of the V83x chip ID. */
+bool allwinner_get_die_id(char *buf, size_t len) {
+    uint32_t id[3];
+
+    if (len < 33)
+        return false;
+    if (!line_from_file("/sys/class/sunxi_info/sys_info",
+                        "sunxi_serial *: ([0-9a-f]{32})", buf, len)) {
+        if (strcmp(chip_name, "V83x"))
+            return false;
+        for (int i = 0; i < 3; i++)
+            if (!mem_reg(V83X_CHIPID + 4 * (3 - i), &id[i], OP_READ))
+                return false;
+        snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16, 0);
+    }
+    return buf[strspn(buf, "0")] != 0;
+}
+
+#ifndef STANDALONE_LIBRARY
+static void allwinner_chip_properties(cJSON *j_inner) {
+    char buf[64];
+
+    if (allwinner_get_die_id(buf, sizeof(buf)))
+        ADD_PARAM("id", buf);
+}
+#endif
+
 unsigned long allwinner_totalmem(unsigned long *media_mem) {
     return kernel_mem();
 }
@@ -59,5 +92,6 @@ void allwinner_setup_hal() {
         hal_temperature = allwinner_get_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = allwinner_totalmem;
+    hal_chip_properties = allwinner_chip_properties;
 #endif
 }
