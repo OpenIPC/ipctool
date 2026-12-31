@@ -39,19 +39,25 @@ bool allwinner_detect_cpu(char *chip_name) {
 }
 
 /* The chip ID's unique words, in the order the vendor kernel's sunxi_serial has
- * them. A chip in secure mode may hide them, and then has no ID here. */
+ * them. A chip in secure mode may hide them from us but not from that kernel,
+ * whose file is the fallback. */
 static bool allwinner_get_die_id(char *buf, size_t len) {
-    uint32_t id[3], base = 0x03006200; /* V83x, V85x */
+    uint32_t id[3], base = 0;
 
+    if (len < 33)
+        return false;
     if (!strcmp(chip_name, "s3")) /* and V3s */
         base = 0x01c23800;
-    else if (chip_name[0] != 'V' && strcmp(chip_name, "sun8iw21p1"))
-        return false;
-    for (int i = 0; i < 3; i++)
-        if (!mem_reg(base + 4 * (3 - i), &id[i], OP_READ))
-            return false;
-    return snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16,
-                    0) < (int)len &&
+    else if (chip_name[0] == 'V' || !strcmp(chip_name, "sun8iw21p1"))
+        base = 0x03006200;
+    if (base && mem_reg(base + 12, &id[0], OP_READ) &&
+        mem_reg(base + 8, &id[1], OP_READ) &&
+        mem_reg(base + 4, &id[2], OP_READ) && (id[0] | id[1])) {
+        snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16, 0);
+        return true;
+    }
+    return line_from_file("/sys/class/sunxi_info/sys_info",
+                          "sunxi_serial *: ([0-9a-f]{32})", buf, len) &&
            die_id_is_usable(buf);
 }
 

@@ -160,15 +160,20 @@ bool axera_detect_cpu(char *chip_name) {
 
 #define AX620E_EFSC0_SHADOW_BLK0 (0x02200000 + 0x58)
 
-/* The eFuse's two lot ID words, which BL1 hands to the vendor kernel as the
- * uid. Where AX620U keeps them is not known. */
+/* On AX620E the eFuse's two lot ID words. BL1 hands them to the vendor kernel,
+ * whose file is the only source known on AX620U. */
 static bool axera_get_die_id(char *buf, size_t len) {
     uint32_t lo, hi;
 
-    return chip_generation == AXERA_AX620E &&
-           mem_reg(AX620E_EFSC0_SHADOW_BLK0, &lo, OP_READ) &&
-           mem_reg(AX620E_EFSC0_SHADOW_BLK0 + 4, &hi, OP_READ) &&
-           snprintf(buf, len, "%08x%08x", hi, lo) < (int)len &&
+    if (len < 17)
+        return false;
+    if (chip_generation == AXERA_AX620E &&
+        mem_reg(AX620E_EFSC0_SHADOW_BLK0, &lo, OP_READ) &&
+        mem_reg(AX620E_EFSC0_SHADOW_BLK0 + 4, &hi, OP_READ) && (lo | hi)) {
+        snprintf(buf, len, "%08x%08x", hi, lo);
+        return true;
+    }
+    return line_from_file("/proc/ax_proc/uid", "0x([0-9a-f]{16})", buf, len) &&
            die_id_is_usable(buf);
 }
 

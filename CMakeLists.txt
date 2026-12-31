@@ -604,7 +604,7 @@ if(NOT ONLY_LIBRARY)
   target_include_directories(axera_test PRIVATE include src)
   target_link_libraries(axera_test m Threads::Threads)
 
-  # Die IDs read from plain registers, answered by the test.
+  # Die IDs from registers or else a vendor kernel's file, answered by the test.
   add_executable(die_id_test src/hal/die_id_test.c src/hal/axera.c
                              src/hal/common.c src/hal/die_id.c)
   target_include_directories(die_id_test PRIVATE include src)

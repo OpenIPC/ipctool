@@ -158,20 +158,10 @@ unsigned long gm_totalmem(unsigned long *media_mem) {
     return kernel_mem();
 }
 
-float gm_get_temp() {
-    float ret = -237.0;
-    char buf[16];
-    if (line_from_file("/sys/class/thermal/thermal_zone0/temp", "(.+)", buf,
-                       sizeof(buf))) {
-        ret = strtof(buf, NULL);
-    }
-    return ret;
-}
-
 void gm_setup_hal() {
     possible_i2c_addrs = gm_possible_i2c_addrs;
     if (!access("/sys/class/thermal/thermal_zone0/temp", R_OK))
-        hal_temperature = gm_get_temp;
+        hal_temperature = thermal_zone_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = gm_totalmem;
 #endif
