@@ -2,9 +2,11 @@
 #define HAL_NOVATEK_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 bool novatek_detect_cpu(char *chip_name);
 unsigned long novatek_totalmem(unsigned long *media_mem);
+bool novatek_get_die_id(char *buf, size_t len);
 void novatek_setup_hal();
 
 #define TOP_VERSION_REG_OFS 0xF0

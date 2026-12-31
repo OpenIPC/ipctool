@@ -440,6 +440,72 @@ static int nvt_thermal_trim() {
     return trim;
 }
 
+#define NVT_DIE_ID_ROW 0xA
+
+static const char *nvt_uid_proc = "/proc/nvt_otp_op/otp_trim";
+
+/* The SDK's efuse_get_unique_id(): the lot's six base-36 characters, the wafer
+ * and the die's place on it, packed as the vendor kernel prints them. */
+static uint64_t nvt_pack_die_id(uint32_t row0, uint32_t row1) {
+    uint64_t lot = 0;
+    const uint32_t last = (row0 >> 30) | ((row1 & 0xf) << 2);
+    for (int i = 5; i >= 0; i--)
+        lot = lot * 36 + (i == 5 ? last : (row0 >> (6 * i)) & 0x3f);
+    lot += ((row1 >> 4) & 0x1f) * 2176782336ULL;
+    const uint32_t xy = ((row1 >> 9) & 0x7f) + ((row1 >> 16) & 0x7f) * 80;
+    const uint32_t high = (((lot >> 32) & 0xf) | (xy << 4)) & 0x1ffff;
+    return (uint64_t)high << 32 | (uint32_t)lot;
+}
+
+static bool nvt_die_id_regs(uint64_t *id) {
+    uint32_t row[2], again[2];
+
+    if (chip_generation != CHIP_NA51055 && chip_generation != CHIP_NA51084 &&
+        chip_generation != CHIP_NA51089)
+        return false;
+    for (int i = 0; i < 2; i++)
+        if (!nvt_efuse_row(NVT_DIE_ID_ROW + i, &row[i]))
+            return false;
+    for (int i = 0; i < 2; i++)
+        if (!nvt_efuse_row(NVT_DIE_ID_ROW + i, &again[i]) || row[i] != again[i])
+            return false;
+    *id = nvt_pack_die_id(row[0], row[1]);
+    return true;
+}
+
+bool novatek_get_die_id(char *buf, size_t len) {
+    uint64_t id = 0;
+    const int fd = open(nvt_uid_proc, O_RDONLY);
+
+    if (fd >= 0) {
+        /* Not stdio: the driver writes its 17 bytes whatever size is asked. */
+        char line[64], *end;
+        const ssize_t n = read(fd, line, sizeof(line) - 1);
+        close(fd);
+        if (n < 16)
+            return false;
+        line[n] = 0;
+        id = strtoull(line, &end, 16);
+        if (end != line + 16)
+            return false;
+    } else if (errno != ENOENT || !nvt_die_id_regs(&id)) {
+        return false;
+    }
+    if (!id)
+        return false;
+    const int n = snprintf(buf, len, "%016llx", (unsigned long long)id);
+    return n > 0 && (size_t)n < len;
+}
+
+#ifndef STANDALONE_LIBRARY
+static void novatek_chip_properties(cJSON *j_inner) {
+    char buf[32];
+
+    if (novatek_get_die_id(buf, sizeof(buf)))
+        ADD_PARAM("id", buf);
+}
+#endif
+
 static float nvt_read_temp() {
     uint32_t val;
 
@@ -590,5 +656,6 @@ void novatek_setup_hal() {
         hal_temperature = novatek_get_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = novatek_totalmem;
+    hal_chip_properties = novatek_chip_properties;
 #endif
 }

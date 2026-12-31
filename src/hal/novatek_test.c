@@ -70,6 +70,7 @@ static void fresh(void) {
     memset(zone, 0, sizeof zone);
     chip_generation = CHIP_NA51089;
     nvt_trim = -1;
+    nvt_uid_proc = "/nonexistent";
 }
 
 static bool converting(void) {
@@ -417,6 +418,74 @@ static void check_second_sensor_clock(void) {
     CHECK(!nvt_sn2_clock_on());
 }
 
+static bool die_id_is(const char *want) {
+    char id[32] = "";
+    const bool ok = novatek_get_die_id(id, sizeof id);
+    return want ? ok && !strcmp(id, want) : !ok;
+}
+
+static void uid_file(const char *text) {
+    static char path[96];
+    snprintf(path, sizeof path, "%s/otp_trim", dt_root);
+    FILE *f = fopen(path, "w");
+    if (!f || fputs(text, f) < 0)
+        failures++;
+    if (f && fclose(f))
+        failures++;
+    nvt_uid_proc = path;
+}
+
+static void check_die_id(void) {
+    /* The lab NT98566: lot 14 17 17 20 22 10, wafer 23, x 18, y 43. */
+    static const uint32_t row0 = 0x9651144E, row1 = 0x002B2572;
+    static const int dies[] = {CHIP_NA51055, CHIP_NA51084, CHIP_NA51089};
+    static const int others[] = {CHIP_NA51023, CHIP_NA51090, CHIP_NA51103, 0};
+
+    for (int i = 0; i < 3; i++) {
+        fresh();
+        chip_generation = dies[i];
+        M.fuse[0xA] = row0;
+        M.fuse[0xB] = row1;
+        CHECK(die_id_is("0000d82bce774382"));
+        CHECK(efuse_closed() && !illegal);
+    }
+    for (int i = 0; i < 4; i++) {
+        fresh();
+        chip_generation = others[i];
+        M.fuse[0xA] = row0;
+        CHECK(die_id_is(NULL) && !mmio_calls);
+    }
+
+    fresh();
+    CHECK(die_id_is(NULL));
+    M.fuse[0xA] = row0;
+    M.fuse[0xB] = row1;
+    M.efuse_ctrl = 1;
+    CHECK(die_id_is(NULL) && !efuse_writes);
+    fresh();
+    mmio_fails = true;
+    CHECK(die_id_is(NULL));
+
+    /* The kernel's file, where there is one, is the only answer. */
+    dt_fresh();
+    fresh();
+    M.fuse[0xA] = row0;
+    chip_generation = CHIP_NA51103;
+    uid_file("0000d82bce774382\n");
+    CHECK(die_id_is("0000d82bce774382"));
+    char small[16];
+    CHECK(!novatek_get_die_id(small, sizeof small));
+    chip_generation = CHIP_NA51089;
+    uid_file("0000000000000000\n");
+    CHECK(die_id_is(NULL));
+    uid_file("\nUsage\n\necho [command] > efuse_op\n");
+    CHECK(die_id_is(NULL));
+    uid_file("");
+    CHECK(die_id_is(NULL));
+    CHECK(!mmio_calls);
+    dt_remove();
+}
+
 int main(void) {
     /* No test reads the host's own flash. */
     nvt_mtd_dev = nvt_mtd_sys = "/nonexistent";
@@ -426,6 +495,7 @@ int main(void) {
     CHECK(hal_temperature == nvt_get_temp);
     CHECK(hal_sensor_buses == nvt_sensor_buses);
     check_second_sensor_clock();
+    check_die_id();
     fresh();
 
     /* The lab camera: ADC gated and idle, trim 0xE4 fused. Started as the
