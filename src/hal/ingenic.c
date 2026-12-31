@@ -351,6 +351,9 @@ bool ingenic_detect_cpu(char *chip_name) {
 bool ingenic_get_chip_id(char *buf, size_t len) {
     uint32_t val[3];
 
+    if (len < 3 * 8 + 1)
+        return false;
+
     switch (chip_generation) {
     case T21:
     case T23:
@@ -369,9 +372,9 @@ bool ingenic_get_chip_id(char *buf, size_t len) {
     if (!(val[0] | val[1] | val[2]))
         return false;
 
-    int n = snprintf(buf, len, "%08x%08x%08x", __builtin_bswap32(val[0]),
-                     __builtin_bswap32(val[1]), __builtin_bswap32(val[2]));
-    return n > 0 && (size_t)n < len;
+    snprintf(buf, len, "%08x%08x%08x", __builtin_bswap32(val[0]),
+             __builtin_bswap32(val[1]), __builtin_bswap32(val[2]));
+    return true;
 }
 
 static void ingenic_chip_properties(cJSON *j_inner) {

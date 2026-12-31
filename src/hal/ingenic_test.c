@@ -68,8 +68,9 @@ int main(void) {
     CHECK(prints(T31, "010000000000000056140000"));
 
     /* No room for all of it: nothing, not a part. */
-    char small[24];
+    char small[24] = "untouched";
     CHECK(!ingenic_get_chip_id(small, sizeof(small)));
+    CHECK(!strcmp(small, "untouched"));
 
     /* Never written, or a word that cannot be read. */
     memset(words, 0, sizeof(words));
