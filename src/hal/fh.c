@@ -195,11 +195,12 @@ unsigned long fh_totalmem(unsigned long *media_mem) {
 #define FH_RTC_CMD 0xF1500014
 #define FH_RTC_RD_DATA 0xF1500018
 
-static uint32_t fh_rtc_cmd(uint32_t cmd) {
+/* What the core answered, or -1 if it did not. */
+static int fh_rtc_cmd(uint32_t cmd) {
     uint32_t sts = reg_rd(FH_RTC_STS);
 
     if (!(sts & FH_RTC_STS_IDLE) && (sts & FH_RTC_STS_BUSY))
-        return 0;
+        return -1;
     reg_wr(FH_RTC_STS, sts & ~FH_RTC_STS_IDLE);
     reg_wr(FH_RTC_CMD, cmd);
     for (int i = 0; i < 40; i++) {
@@ -207,7 +208,7 @@ static uint32_t fh_rtc_cmd(uint32_t cmd) {
         if (reg_rd(FH_RTC_STS) & FH_RTC_STS_IDLE)
             return reg_rd(FH_RTC_RD_DATA);
     }
-    return 0;
+    return -1;
 }
 
 static float fh_rtc_temp(void) {
@@ -227,12 +228,11 @@ static float fh_rtc_temp(void) {
     const uint32_t gate = reg_rd(FH_PMU_GATE);
     if (gate & bit)
         reg_wr(FH_PMU_GATE, gate & ~bit);
-    fh_rtc_cmd(0x3);
-    const int code = fh_rtc_cmd(0x31);
-    if (gate & bit)
-        reg_wr(FH_PMU_GATE, gate);
+    const int code = fh_rtc_cmd(0x3) < 0 ? -1 : fh_rtc_cmd(0x31);
+    if (gate & bit) /* this bit alone: the others are the kernel's */
+        reg_wr(FH_PMU_GATE, reg_rd(FH_PMU_GATE) | bit);
 
-    if (!code || code >= 0x1000)
+    if (code <= 0 || code >= 0x1000)
         return NAN;
     /* the vendor's own sum, in tenths */
     return ((code * cof * 10 / 4096 + offset * 10) * 170 / 47 - 500) / 10.0f;

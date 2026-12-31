@@ -22,7 +22,8 @@ int chip_generation;
 char chip_name[128];
 static uint32_t chip_id, sysctrl, gate, clock_bit, sts, data, code;
 static bool crystal, converted;
-static int writes;
+static uint32_t other_gate; /* a clock the kernel stops meanwhile */
+static int writes, refuse; /* idle checks that find the core busy */
 static const char *zone;
 
 bool line_from_file(const char *filename, const char *re, char *buf, size_t n) {
@@ -50,7 +51,10 @@ bool mem_reg(uint32_t addr, uint32_t *val, enum REG_OPS op) {
         return true;
     case FH_RTC_STS:
         CHECK(!(gate & clock_bit));
-        if (rd)
+        if (rd && refuse) {
+            refuse--;
+            *val = 1u << 8;
+        } else if (rd)
             *val = sts;
         else
             sts = (sts & ~FH_RTC_STS_IDLE) | (*val & FH_RTC_STS_IDLE);
@@ -63,7 +67,7 @@ bool mem_reg(uint32_t addr, uint32_t *val, enum REG_OPS op) {
             return true;
         }
         if (*val == 0x3)
-            converted = true;
+            converted = true, gate |= other_gate;
         else
             data = converted ? code : 0;
         sts |= FH_RTC_STS_IDLE;
@@ -85,7 +89,7 @@ static void fresh(uint32_t id, uint32_t bit, uint32_t raw) {
     code = raw;
     crystal = true;
     converted = false;
-    writes = 0;
+    writes = refuse = 0;
     zone = NULL;
 }
 
@@ -109,6 +113,20 @@ int main(void) {
     fresh(0x18112301, 1u << 1, 0x993);
     gate = 0x202;
     CHECK(near(hal_temperature(), 71.8f) && gate == 0x202);
+
+    /* Another clock's bit that changes meanwhile is not taken back. */
+    fresh(0x18112301, 1u << 1, 0x993);
+    gate = 0x202;
+    other_gate = 0x1000;
+    CHECK(near(hal_temperature(), 71.8f) && gate == 0x1202);
+    other_gate = 0;
+
+    /* A core busy at the conversion and idle after it still holds the last
+     * one's code, which is not read. */
+    fresh(0x18112301, 1u << 1, 0x993);
+    converted = true;
+    refuse = 1;
+    CHECK(isnan(hal_temperature()) && !data);
 
     /* No crystal, as on the lab FH8626V100: no reading, clock put back, and
      * the next call finds the core busy and sends it nothing. */

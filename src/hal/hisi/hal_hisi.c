@@ -1020,7 +1020,9 @@ static float hisi_get_temp() {
         keep = HISI_TSENSOR_EN;
     }
     if (gen == HISI_V1 || gen == HISI_V2A || gen == HISI_3520D ||
-        gen == HISI_BY_NAME(3535, 'V'))
+        gen == HISI_BY_NAME(3535, 'V') ||
+        /* a library built without the Hi3520D has only its name */
+        (gen == HISI_BY_NAME(3520, 'D') && chip_name[6] == '2'))
         return hisi_rtc_temp();
 
     for (size_t i = 0; i < ARRCNT(hisi_tsensors); i++) {

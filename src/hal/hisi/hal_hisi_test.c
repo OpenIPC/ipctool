@@ -642,6 +642,11 @@ int main(void) {
         reset_counters();
         CHECK(isnan(hisi_get_temp()) && writes == 0 && reads == 1);
     }
+    fresh(HISI_RTC_SPI_RW, 0, 0);
+    strcpy(chip_name, "3520DV200");
+    rtc_code = 128;
+    CHECK(fabsf(hisi_get_temp() - 50.0f) < 0.01f);
+    rtc_code = 0;
     strcpy(chip_name, "3531AV100");
     CHECK(isnan(hisi_get_temp()));
     chip_name[0] = 0;
