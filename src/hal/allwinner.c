@@ -38,24 +38,21 @@ bool allwinner_detect_cpu(char *chip_name) {
     return true;
 }
 
-/* The serial as the vendor kernel's sys_info prints it, which a secure chip
- * gives through its monitor; else, on the V83x and the V85x (sun8iw21p1), the
- * same words of the chip ID. */
+/* The chip ID's unique words, in the order the vendor kernel's sunxi_serial has
+ * them. A chip in secure mode may hide them, and then has no ID here. */
 static bool allwinner_get_die_id(char *buf, size_t len) {
-    uint32_t id[3];
+    uint32_t id[3], base = 0x03006200; /* V83x, V85x */
 
-    if (len < 33)
+    if (!strcmp(chip_name, "s3")) /* and V3s */
+        base = 0x01c23800;
+    else if (chip_name[0] != 'V' && strcmp(chip_name, "sun8iw21p1"))
         return false;
-    if (!line_from_file("/sys/class/sunxi_info/sys_info",
-                        "sunxi_serial *: ([0-9a-f]{32})", buf, len)) {
-        if (chip_name[0] != 'V' && strcmp(chip_name, "sun8iw21p1"))
+    for (int i = 0; i < 3; i++)
+        if (!mem_reg(base + 4 * (3 - i), &id[i], OP_READ))
             return false;
-        for (int i = 0; i < 3; i++)
-            if (!mem_reg(0x03006200 + 4 * (3 - i), &id[i], OP_READ))
-                return false;
-        snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16, 0);
-    }
-    return die_id_is_usable(buf);
+    return snprintf(buf, len, "%08x%08x%08x%08x", id[0], id[1], id[2] >> 16,
+                    0) < (int)len &&
+           die_id_is_usable(buf);
 }
 
 #ifndef STANDALONE_LIBRARY

@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -157,10 +158,17 @@ bool axera_detect_cpu(char *chip_name) {
     return false;
 }
 
-/* The eFuse's two lot ID words, as BL1 hands them to the vendor kernel. */
+#define AX620E_EFSC0_SHADOW_BLK0 (0x02200000 + 0x58)
+
+/* The eFuse's two lot ID words, which BL1 hands to the vendor kernel as the
+ * uid. Where AX620U keeps them is not known. */
 static bool axera_get_die_id(char *buf, size_t len) {
-    return len > 16 &&
-           line_from_file("/proc/ax_proc/uid", "0x([0-9a-f]{16})", buf, len) &&
+    uint32_t lo, hi;
+
+    return chip_generation == AXERA_AX620E &&
+           mem_reg(AX620E_EFSC0_SHADOW_BLK0, &lo, OP_READ) &&
+           mem_reg(AX620E_EFSC0_SHADOW_BLK0 + 4, &hi, OP_READ) &&
+           snprintf(buf, len, "%08x%08x", hi, lo) < (int)len &&
            die_id_is_usable(buf);
 }
 

@@ -1,6 +1,4 @@
-/* The die IDs that come from a vendor kernel's file or, without it, from
- * registers: Axera and Allwinner, with both answered here. */
-#include <regex.h>
+/* The die IDs read from plain registers, answered here: Axera and Allwinner. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -21,21 +19,11 @@ static int failures;
 
 int chip_generation;
 char chip_name[128];
-static const char *path, *text;
 static uint32_t base, words[4];
 
 bool line_from_file(const char *filename, const char *re, char *buf, size_t n) {
-    regex_t regex;
-    regmatch_t m[2];
-    if (!path || strcmp(filename, path) ||
-        regcomp(&regex, re, REG_EXTENDED | REG_NEWLINE))
-        return false;
-    const bool hit = !regexec(&regex, text, 2, m, 0);
-    regfree(&regex);
-    if (hit)
-        snprintf(buf, n, "%.*s", (int)(m[1].rm_eo - m[1].rm_so),
-                 text + m[1].rm_so);
-    return hit;
+    (void)filename, (void)re, (void)buf, (void)n;
+    return false;
 }
 
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
@@ -58,27 +46,27 @@ static bool is(void (*setup)(), const char *want) {
 int main(void) {
     char small[16];
 
-    path = "/proc/ax_proc/uid";
-    text = "ax_uid: 0x0123456789abcdef\n";
-    chip_generation = AXERA_AX620U;
+    chip_generation = AXERA_AX620E;
+    CHECK(is(axera_setup_hal, NULL));
+    base = 0x02200058;
+    words[0] = 0x89abcdef;
+    words[1] = 0x01234567;
     CHECK(is(axera_setup_hal, "0123456789abcdef"));
     CHECK(!hal_die_id(small, sizeof(small)));
-    text = "ax_uid: 0x0000000000000000\n";
+    chip_generation = AXERA_AX620U;
     CHECK(is(axera_setup_hal, NULL));
-    path = NULL;
+    chip_generation = AXERA_AX620E;
+    words[0] = words[1] = 0;
     CHECK(is(axera_setup_hal, NULL));
 
-    path = "/sys/class/sunxi_info/sys_info";
-    text = "sunxi_secure      : normal\n"
-           "sunxi_serial      : 11112222333344440000555500000000\n";
-    strcpy(chip_name, "s3");
-    CHECK(is(allwinner_setup_hal, "11112222333344440000555500000000"));
-    path = NULL;
-    base = 0x03006200;
     words[0] = 0x00000019;
     words[1] = 0x55556666;
     words[2] = 0x33334444;
     words[3] = 0x11112222;
+    base = 0x01c23800;
+    strcpy(chip_name, "s3");
+    CHECK(is(allwinner_setup_hal, "11112222333344440000555500000000"));
+    base = 0x03006200;
     CHECK(is(allwinner_setup_hal, NULL));
     strcpy(chip_name, "V83x");
     CHECK(is(allwinner_setup_hal, "11112222333344440000555500000000"));
@@ -87,6 +75,7 @@ int main(void) {
     CHECK(!hal_die_id(small, sizeof(small)));
     strcpy(chip_name, "sun50iw9p1");
     CHECK(is(allwinner_setup_hal, NULL));
+    strcpy(chip_name, "V83x");
     memset(words, 0, sizeof(words));
     CHECK(is(allwinner_setup_hal, NULL));
     base = 0;

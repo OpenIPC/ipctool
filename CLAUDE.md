@@ -136,8 +136,8 @@ CMake knobs worth knowing:
 - `./build/ingenic_test`: the chip ID the report prints, from eFuse words the
   test's own `mem_reg()` answers (ingenic.c is included), and that nothing is
   printed when they are blank or cannot be read.
-- `./build/die_id_test`: the Axera and Allwinner die IDs, from the vendor
-  kernel's file and from registers, both answered by the test.
+- `./build/die_id_test`: the Axera and Allwinner die IDs, from registers the
+  test's own `mem_reg()` answers.
 - `./build/goke_test`: the GK710x HAL's parts that answer without a camera --
   the kernel-release parser (a release naming the part, either case, one
   trailing `c`/`s` kept) and the media-driver chip-id mapping (7 names
