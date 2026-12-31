@@ -338,32 +338,20 @@ bool ingenic_detect_cpu(char *chip_name) {
 #ifndef STANDALONE_LIBRARY
 #define INGENIC_CHIP_ID 0x13540200
 
-/* The number each chip is given at the factory: three eFuse words, printed low
- * byte first, as SU_Base_GetDevID() of Ingenic's libsysutils does:
+/* The number each chip is given at the factory: the first 12 bytes of the
+ * eFuse on every T series SoC, which is also where the efuse driver of
+ * Ingenic's kernels takes its efuse_chip_id from. Printed low byte first, as
+ * that driver does:
  *
  * 0x13540200: 0xEBD9102F
  * 0x13540204: 0x3A922801
  * 0x13540208: 0x00001456
- * result: 2f10d9eb0128923a56140000
- *
- * T10, T20 and T30 have a longer one, which that library takes from the
- * kernel, so nothing is printed there. */
+ * result: 2f10d9eb0128923a56140000 */
 bool ingenic_get_chip_id(char *buf, size_t len) {
     uint32_t val[3];
 
     if (len < 3 * 8 + 1)
         return false;
-
-    switch (chip_generation) {
-    case T21:
-    case T23:
-    case T31:
-    case T40:
-    case T41:
-        break;
-    default:
-        return false;
-    }
 
     for (int i = 0; i < 3; i++) {
         if (!mem_reg(INGENIC_CHIP_ID + 4 * i, &val[i], OP_READ))

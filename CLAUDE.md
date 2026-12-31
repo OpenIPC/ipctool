@@ -133,9 +133,9 @@ CMake knobs worth knowing:
   SigmaStar generation register value, answered by the test's own `mem_reg()`
   (sstar.c is included, as novatek.c is). The family names those generations
   print are checked at the end of `reginfo_test`.
-- `./build/ingenic_test`: the chip ID the report prints for T21, T23, T31, T40
-  and T41, from eFuse words the test's own `mem_reg()` answers (ingenic.c is
-  included), and that nothing is printed where there is none.
+- `./build/ingenic_test`: the chip ID the report prints, from eFuse words the
+  test's own `mem_reg()` answers (ingenic.c is included), and that nothing is
+  printed when they are blank or cannot be read.
 - `./build/goke_test`: the GK710x HAL's parts that answer without a camera --
   the kernel-release parser (a release naming the part, either case, one
   trailing `c`/`s` kept) and the media-driver chip-id mapping (7 names

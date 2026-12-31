@@ -50,17 +50,14 @@ static bool prints(int generation, const char *id) {
 }
 
 int main(void) {
-    static const int with_id[] = {T21, T23, T31, T40, T41};
-    static const int without[] = {0, T10, T20, T30};
+    static const int soc[] = {T10, T20, T21, T23, T30, T31, T40, T41};
 
     words[0] = 0xEBD9102F;
     words[1] = 0x3A922801;
     words[2] = 0x00001456;
     readable = 3;
-    for (size_t i = 0; i < sizeof(with_id) / sizeof(*with_id); i++)
-        CHECK(prints(with_id[i], "2f10d9eb0128923a56140000"));
-    for (size_t i = 0; i < sizeof(without) / sizeof(*without); i++)
-        CHECK(prints(without[i], NULL));
+    for (size_t i = 0; i < sizeof(soc) / sizeof(*soc); i++)
+        CHECK(prints(soc[i], "2f10d9eb0128923a56140000"));
 
     /* Leading zeros stay: every ID has 24 digits. */
     words[0] = 0x00000001;
