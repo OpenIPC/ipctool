@@ -30,9 +30,13 @@ int regex_compile(regex_t *r, const char *regex_text) {
 // reads io register value
 // call with addr == 0 to cleanup cached resources
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
+    return mem_reg_wide(addr, data, op);
+}
+
+bool mem_reg_wide(uintptr_t addr, uint32_t *data, enum REG_OPS op) {
     static int mem_fd;
     static char *loaded_area;
-    static uint32_t loaded_offset;
+    static uintptr_t loaded_offset;
     static uint32_t loaded_size;
 
     // do nothing if no pinmux for this GPIO. Published as
@@ -72,7 +76,7 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
 
     volatile char *mapped_area;
     if (!loaded_area) {
-        uint32_t offset = addr & 0xffff0000;
+        uintptr_t offset = addr & ~(uintptr_t)0xffff;
         uint32_t size = 0xffff;
         mapped_area = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED,
                            mem_fd, offset);
@@ -83,7 +87,7 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
             // claimed (the 64 KiB window may have caught an unrelated
             // sibling). See OpenIPC firmware PR for the kernel-side fix.
             uint32_t page = (uint32_t)sysconf(_SC_PAGESIZE);
-            offset = addr & ~(page - 1);
+            offset = addr & ~(uintptr_t)(page - 1);
             size = page;
             mapped_area = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED,
                                mem_fd, offset);

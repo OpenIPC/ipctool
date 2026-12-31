@@ -344,11 +344,12 @@ static bool nvt_zone_temp(float *t) {
  * same register for register in both, read mode throughout, so nothing here
  * can program a fuse. */
 #define NVT_EFUSE 0xF0660000
-#define EFUSE_MODE (NVT_EFUSE + 0x00)
-#define EFUSE_ROW (NVT_EFUSE + 0x04)
-#define EFUSE_DATA (NVT_EFUSE + 0x08)
-#define EFUSE_CTRL (NVT_EFUSE + 0x20) /* bit 0 open, bit 4 read */
-#define EFUSE_STS (NVT_EFUSE + 0x30)  /* bit 0 opened, bit 1 read done */
+#define NVT_EFUSE_NA51103 0x2F0630000
+#define EFUSE_MODE 0x00
+#define EFUSE_ROW 0x04
+#define EFUSE_DATA 0x08
+#define EFUSE_CTRL 0x20 /* bit 0 open, bit 4 read */
+#define EFUSE_STS 0x30  /* bit 0 opened, bit 1 read done */
 #define NVT_THERMAL_TRIM_ROW 6
 /* nvt_adc's defaults for a die with no trim fused: DEFAULT_THERMAL_LEVEL for
  * NA51055, DEFAULT_THERMAL_528_LEVEL (the NT98528, an NA51084) for the rest */
@@ -357,51 +358,68 @@ static bool nvt_zone_temp(float *t) {
 
 /* A failed read reads as 0, which no wait below accepts and no trim
  * decodes, so the eFuse path needs no error handling of its own. */
-static uint32_t nvt_rd(uint32_t addr) {
+static uint32_t nvt_rd(uintptr_t addr) {
     uint32_t val = 0;
-    mem_reg(addr, &val, OP_READ);
+    mem_reg_wide(addr, &val, OP_READ);
     return val;
 }
 
-static void nvt_wr(uint32_t addr, uint32_t val) {
-    mem_reg(addr, &val, OP_WRITE);
+static void nvt_wr(uintptr_t addr, uint32_t val) {
+    mem_reg_wide(addr, &val, OP_WRITE);
 }
 
-static bool nvt_wait(uint32_t addr, uint32_t mask, uint32_t want) {
+static bool nvt_wait(uintptr_t addr, uint32_t mask, uint32_t want) {
     for (int i = 0; i < 1000; i++)
         if ((nvt_rd(addr) & mask) == want)
             return true;
     return false;
 }
 
+/* NA51103's block is above 4 GiB, and its rows are read in double-bit mode. */
+static uintptr_t nvt_efuse_base(void) {
+#if UINTPTR_MAX > 0xffffffff
+    if (chip_generation == CHIP_NA51103)
+        return NVT_EFUSE_NA51103;
+#endif
+    return NVT_EFUSE;
+}
+
+static uint32_t nvt_efuse_row_bits(void) {
+    return chip_generation == CHIP_NA51103 ? 3 << 11 : 0;
+}
+
 static bool nvt_efuse_row(uint32_t row, uint32_t *data) {
     /* The kernel serialises this block with a semaphore we cannot take. If
      * it is open, someone is mid-sequence: leave it to them. */
-    const uint32_t ctrl = nvt_rd(EFUSE_CTRL);
+    const uintptr_t base = nvt_efuse_base();
+    const uint32_t ctrl = nvt_rd(base + EFUSE_CTRL);
     if (ctrl & 1)
         return false;
-    nvt_wr(EFUSE_CTRL, ctrl | 1);
+    nvt_wr(base + EFUSE_CTRL, ctrl | 1);
 
     bool ok = false;
-    if (nvt_wait(EFUSE_STS, 1, 1)) {
-        nvt_wr(EFUSE_MODE, 0);
-        nvt_wr(EFUSE_ROW, row);
+    if (nvt_wait(base + EFUSE_STS, 1, 1)) {
+        nvt_wr(base + EFUSE_MODE, 0);
+        nvt_wr(base + EFUSE_ROW, row | nvt_efuse_row_bits());
         /* A read-done left by the last reader would pass the wait below
          * while DATA still holds that reader's row. Write one to clear. */
-        nvt_wr(EFUSE_STS, 2);
-        if (nvt_wait(EFUSE_STS, 2, 0)) {
-            nvt_wr(EFUSE_CTRL, nvt_rd(EFUSE_CTRL) | 0x10);
-            if (nvt_wait(EFUSE_CTRL, 0x10, 0) && nvt_wait(EFUSE_STS, 2, 2)) {
-                nvt_wr(EFUSE_STS, 2);
-                *data = nvt_rd(EFUSE_DATA);
+        nvt_wr(base + EFUSE_STS, 2);
+        if (nvt_wait(base + EFUSE_STS, 2, 0)) {
+            nvt_wr(base + EFUSE_CTRL, nvt_rd(base + EFUSE_CTRL) | 0x10);
+            /* the SDK does not wait for NA51103's read bit to clear itself */
+            if ((chip_generation == CHIP_NA51103 ||
+                 nvt_wait(base + EFUSE_CTRL, 0x10, 0)) &&
+                nvt_wait(base + EFUSE_STS, 2, 2)) {
+                nvt_wr(base + EFUSE_STS, 2);
+                *data = nvt_rd(base + EFUSE_DATA);
                 ok = true;
             }
         }
     }
 
-    nvt_wr(EFUSE_ROW, 0);
-    nvt_wr(EFUSE_CTRL, nvt_rd(EFUSE_CTRL) & ~1u);
-    nvt_wait(EFUSE_STS, 1, 0);
+    nvt_wr(base + EFUSE_ROW, 0);
+    nvt_wr(base + EFUSE_CTRL, nvt_rd(base + EFUSE_CTRL) & ~0x11u);
+    nvt_wait(base + EFUSE_STS, 1, 0);
     return ok;
 }
 
@@ -439,6 +457,80 @@ static int nvt_thermal_trim() {
     nvt_trim = trim; /* stored once, never half-decided */
     return trim;
 }
+
+#define NVT_DIE_ID_ROW 0xA
+
+static const char *nvt_uid_proc = "/proc/nvt_otp_op/otp_trim";
+
+/* The SDK's efuse_get_unique_id(): the lot's six base-36 characters, the wafer
+ * and the die's place on it, packed as the vendor kernel prints them. */
+static uint64_t nvt_pack_die_id(uint32_t row0, uint32_t row1) {
+    uint64_t lot = 0;
+    const uint32_t last = (row0 >> 30) | ((row1 & 0xf) << 2);
+    for (int i = 5; i >= 0; i--)
+        lot = lot * 36 + (i == 5 ? last : (row0 >> (6 * i)) & 0x3f);
+    lot += ((row1 >> 4) & 0x1f) * 2176782336ULL;
+    const uint32_t xy = ((row1 >> 9) & 0x7f) + ((row1 >> 16) & 0x7f) * 80;
+    const uint32_t high = (((lot >> 32) & 0xf) | (xy << 4)) & 0x1ffff;
+    return (uint64_t)high << 32 | (uint32_t)lot;
+}
+
+static bool nvt_die_id_regs(uint64_t *id) {
+    uint32_t row[2], again[2];
+
+    switch (chip_generation) {
+    case CHIP_NA51055:
+    case CHIP_NA51084:
+    case CHIP_NA51089:
+#if UINTPTR_MAX > 0xffffffff
+    case CHIP_NA51103:
+#endif
+        break;
+    default:
+        return false;
+    }
+    for (int i = 0; i < 2; i++)
+        if (!nvt_efuse_row(NVT_DIE_ID_ROW + i, &row[i]))
+            return false;
+    for (int i = 0; i < 2; i++)
+        if (!nvt_efuse_row(NVT_DIE_ID_ROW + i, &again[i]) || row[i] != again[i])
+            return false;
+    *id = nvt_pack_die_id(row[0], row[1]);
+    return true;
+}
+
+bool novatek_get_die_id(char *buf, size_t len) {
+    uint64_t id = 0;
+    const int fd = open(nvt_uid_proc, O_RDONLY);
+
+    if (fd >= 0) {
+        /* Not stdio: the driver writes its 17 bytes whatever size is asked. */
+        char line[64], *end;
+        const ssize_t n = read(fd, line, sizeof(line) - 1);
+        close(fd);
+        if (n < 16)
+            return false;
+        line[n] = 0;
+        id = strtoull(line, &end, 16);
+        if (end != line + 16)
+            return false;
+    } else if (errno != ENOENT || !nvt_die_id_regs(&id)) {
+        return false;
+    }
+    if (!id)
+        return false;
+    const int n = snprintf(buf, len, "%016llx", (unsigned long long)id);
+    return n > 0 && (size_t)n < len;
+}
+
+#ifndef STANDALONE_LIBRARY
+static void novatek_chip_properties(cJSON *j_inner) {
+    char buf[32];
+
+    if (novatek_get_die_id(buf, sizeof(buf)))
+        ADD_PARAM("id", buf);
+}
+#endif
 
 static float nvt_read_temp() {
     uint32_t val;
@@ -590,5 +682,6 @@ void novatek_setup_hal() {
         hal_temperature = novatek_get_temp;
 #ifndef STANDALONE_LIBRARY
     hal_totalmem = novatek_totalmem;
+    hal_chip_properties = novatek_chip_properties;
 #endif
 }

@@ -70,6 +70,7 @@ static void fresh(void) {
     memset(zone, 0, sizeof zone);
     chip_generation = CHIP_NA51089;
     nvt_trim = -1;
+    nvt_uid_proc = "/nonexistent";
 }
 
 static bool converting(void) {
@@ -92,7 +93,7 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
     if (op == OP_READ) {
         /* The read takes a few polls to land, as a real one does, so a
          * read-done bit already standing is not this read's. */
-        if (addr == EFUSE_STS && M.pending && !--M.pending)
+        if (addr == NVT_EFUSE + EFUSE_STS && M.pending && !--M.pending)
             complete_read();
         switch (addr) {
         case NVT_CG_CLK_EN1:
@@ -119,19 +120,19 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
         case NVT_ADC_THERMAL:
             *data = 0x30 | (converting() ? M.code << 16 : 0);
             return true;
-        case EFUSE_MODE:
+        case NVT_EFUSE + EFUSE_MODE:
             *data = M.efuse_mode;
             return true;
-        case EFUSE_ROW:
+        case NVT_EFUSE + EFUSE_ROW:
             *data = M.efuse_row;
             return true;
-        case EFUSE_DATA:
+        case NVT_EFUSE + EFUSE_DATA:
             *data = M.efuse_data;
             return true;
-        case EFUSE_CTRL:
+        case NVT_EFUSE + EFUSE_CTRL:
             *data = M.efuse_ctrl;
             return true;
-        case EFUSE_STS:
+        case NVT_EFUSE + EFUSE_STS:
             *data = M.efuse_sts;
             return true;
         }
@@ -164,30 +165,41 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
 
     efuse_writes++;
     switch (addr) {
-    case EFUSE_MODE:
+    case NVT_EFUSE + EFUSE_MODE:
         /* efuse_open()'s first argument, bit 0, selects programming */
         if (v)
             illegal = "eFuse taken out of read mode";
         M.efuse_mode = v;
         return true;
-    case EFUSE_ROW:
+    case NVT_EFUSE + EFUSE_ROW:
+        if (v && (v & ~0x1fu) != (chip_generation == CHIP_NA51103 ? 0x1800 : 0))
+            illegal = "eFuse row read in the wrong mode";
         M.efuse_row = v;
         return true;
-    case EFUSE_CTRL:
+    case NVT_EFUSE + EFUSE_CTRL:
         if ((v & 0x10) && !(M.efuse_ctrl & 1))
             illegal = "eFuse read triggered while closed";
         if ((v & 0x10) && M.efuse_mode)
             illegal = "eFuse triggered outside read mode";
-        M.efuse_ctrl = v & ~0x10u; /* the trigger is self-clearing */
+        /* the trigger clears itself, which the SDK does not count on here */
+        M.efuse_ctrl = chip_generation == CHIP_NA51103 ? v : v & ~0x10u;
         M.efuse_sts = (M.efuse_sts & ~1u) | (v & 1);
         if (v & 0x10)
             M.pending = 3;
         return true;
-    case EFUSE_STS:
+    case NVT_EFUSE + EFUSE_STS:
         M.efuse_sts &= ~(v & 2); /* write-one-to-clear */
         return true;
     }
     return false;
+}
+
+bool mem_reg_wide(uintptr_t addr, uint32_t *data, enum REG_OPS op) {
+    const bool wide = (uint64_t)addr >> 32;
+    if ((chip_generation == CHIP_NA51103) != wide)
+        illegal = "another die's eFuse";
+    return mem_reg(wide ? addr - 0x2F0630000 + NVT_EFUSE : addr, data,
+                   op);
 }
 
 /* The rest of novatek.c's externals. disable_printk() is not optional: the
@@ -216,7 +228,7 @@ int chip_generation;
 char chip_name[128];
 
 static bool efuse_closed(void) {
-    return !(M.efuse_ctrl & 1) && !(M.efuse_sts & 1) && M.efuse_row == 0;
+    return !(M.efuse_ctrl & 0x11) && !(M.efuse_sts & 1) && M.efuse_row == 0;
 }
 
 /* ---- a device tree on disk, as /proc/device-tree exports one ---------- */
@@ -417,6 +429,76 @@ static void check_second_sensor_clock(void) {
     CHECK(!nvt_sn2_clock_on());
 }
 
+static bool die_id_is(const char *want) {
+    char id[32] = "";
+    const bool ok = novatek_get_die_id(id, sizeof id);
+    return want ? ok && !strcmp(id, want) : !ok;
+}
+
+static void uid_file(const char *text) {
+    static char path[96];
+    snprintf(path, sizeof path, "%s/otp_trim", dt_root);
+    FILE *f = fopen(path, "w");
+    if (!f || fputs(text, f) < 0)
+        failures++;
+    if (f && fclose(f))
+        failures++;
+    nvt_uid_proc = path;
+}
+
+static void check_die_id(void) {
+    /* The lab NT98566: lot 14 17 17 20 22 10, wafer 23, x 18, y 43. */
+    static const uint32_t row0 = 0x9651144E, row1 = 0x002B2572;
+    static const int dies[] = {CHIP_NA51055, CHIP_NA51084, CHIP_NA51089,
+                               CHIP_NA51103};
+    static const int others[] = {CHIP_NA51023, CHIP_NA51090, 0};
+
+    for (int i = 0; i < 4; i++) {
+        fresh();
+        chip_generation = dies[i];
+        M.fuse[0xA] = row0;
+        M.fuse[0xB] = row1;
+        CHECK(die_id_is("0000d82bce774382"));
+        CHECK(efuse_closed() && !illegal);
+    }
+    for (int i = 0; i < 3; i++) {
+        fresh();
+        chip_generation = others[i];
+        M.fuse[0xA] = row0;
+        CHECK(die_id_is(NULL) && !mmio_calls);
+    }
+
+    fresh();
+    CHECK(die_id_is(NULL));
+    fresh();
+    M.fuse[0xA] = row0;
+    M.fuse[0xB] = row1;
+    M.efuse_ctrl = 1;
+    CHECK(die_id_is(NULL) && !efuse_writes);
+    fresh();
+    mmio_fails = true;
+    CHECK(die_id_is(NULL));
+
+    /* The kernel's file, where there is one, is the only answer. */
+    dt_fresh();
+    fresh();
+    M.fuse[0xA] = row0;
+    chip_generation = CHIP_NA51103;
+    uid_file("0000d82bce774382\n");
+    CHECK(die_id_is("0000d82bce774382"));
+    char small[16];
+    CHECK(!novatek_get_die_id(small, sizeof small));
+    chip_generation = CHIP_NA51089;
+    uid_file("0000000000000000\n");
+    CHECK(die_id_is(NULL));
+    uid_file("\nUsage\n\necho [command] > efuse_op\n");
+    CHECK(die_id_is(NULL));
+    uid_file("");
+    CHECK(die_id_is(NULL));
+    CHECK(!mmio_calls);
+    dt_remove();
+}
+
 int main(void) {
     /* No test reads the host's own flash. */
     nvt_mtd_dev = nvt_mtd_sys = "/nonexistent";
@@ -426,6 +508,7 @@ int main(void) {
     CHECK(hal_temperature == nvt_get_temp);
     CHECK(hal_sensor_buses == nvt_sensor_buses);
     check_second_sensor_clock();
+    check_die_id();
     fresh();
 
     /* The lab camera: ADC gated and idle, trim 0xE4 fused. Started as the
