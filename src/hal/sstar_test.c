@@ -33,10 +33,22 @@ static uint32_t bond_reg;       /* what SSTAR_BOND_ADDR reads */
 static bool bond_fails;         /* the strap alone unreadable */
 static bool mmio_fails;         /* /dev/mem withheld */
 static uint32_t die_words[3], otp2_words[4];
+static uint32_t efuse_bank; /* what CHIP_ADDR2_BANK holds */
+static uint32_t efuse_low[3], efuse_high[3];
+static int efuse_writes;
 
 bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
+    if (!mmio_fails && op == OP_WRITE_16 && addr == CHIP_ADDR2_BANK) {
+        efuse_bank = *data;
+        efuse_writes++;
+        return true;
+    }
     if (mmio_fails || op != OP_READ)
         return false;
+    if (addr == CHIP_ADDR2_BANK) {
+        *data = efuse_bank;
+        return true;
+    }
     if (addr == SSTAR_ADDR) {
         *data = generation_reg;
         return true;
@@ -50,7 +62,9 @@ bool mem_reg(uint32_t addr, uint32_t *data, enum REG_OPS op) {
         return true;
     }
     if (addr >= CHIP_ADDR2 && addr <= CHIP_ADDR2 + 8) {
-        *data = 0;
+        *data = (efuse_bank & CHIP_ADDR2_BANK_HIGH
+                     ? efuse_high
+                     : efuse_low)[(addr - CHIP_ADDR2) / 4];
         return true;
     }
     if (addr == SSTAR_BOND_ADDR && !bond_fails) {
@@ -197,6 +211,28 @@ int main(void) {
     CHECK(!sstar_get_die_id(die, sizeof(die)));
     chip_generation = INFINITY6B;
     CHECK(!sstar_get_die_id(die, sizeof(die)));
+    /* An SSR621Q boots with the eFuse's other half selected, where the third
+     * word alone is set. The ID is in the first half, and the selection is
+     * left as it was found. */
+    efuse_low[0] = 0x3C4D;
+    efuse_low[1] = 0x1A2B;
+    efuse_low[2] = 0x0E5F;
+    efuse_high[2] = 0x1979;
+    chip_generation = INFINITY2M;
+    efuse_bank = 0x0101;
+    efuse_writes = 0;
+    CHECK(sstar_get_die_id(die, sizeof(die)) && !strcmp(die, "0E5F1A2B3C4D"));
+    CHECK(efuse_bank == 0x0101 && efuse_writes == 2);
+    /* Already the right half: nothing is written. */
+    efuse_bank = 0;
+    efuse_writes = 0;
+    CHECK(sstar_get_die_id(die, sizeof(die)) && !strcmp(die, "0E5F1A2B3C4D"));
+    CHECK(!efuse_writes);
+    /* The half with the ID blank: no ID, not the other half's word. */
+    memset(efuse_low, 0, sizeof(efuse_low));
+    efuse_bank = CHIP_ADDR2_BANK_HIGH;
+    CHECK(!sstar_get_die_id(die, sizeof(die)) &&
+          efuse_bank == CHIP_ADDR2_BANK_HIGH);
 
     /* Ifliegen has its own ID, and its kernel says "SGS". */
     {
