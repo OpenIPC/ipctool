@@ -136,8 +136,24 @@ bool sgs_detect_cpu(char *chip_name) {
     return true;
 }
 
+static bool sstar_read_die_id(char *buf, size_t len, uint32_t base, int words) {
+    uint32_t val = 0, any = 0;
+
+    for (uint32_t addr = base + 4 * (words - 1); addr >= base; addr -= 4) {
+        if (!mem_reg(addr, &val, OP_READ)) {
+            return false;
+        }
+        any |= val;
+        int outsz = snprintf(buf, len, "%04X", val);
+        buf += outsz;
+        len -= outsz;
+    }
+
+    return any != 0;
+}
+
 bool sstar_get_die_id(char *buf, size_t len) {
-    uint32_t base = 0, val = 0, any = 0;
+    uint32_t base = 0, bank = 0;
     int words = 3;
 
     if (!chip_generation) {
@@ -159,17 +175,24 @@ bool sstar_get_die_id(char *buf, size_t len) {
     if (len < 4 * (size_t)words + 1)
         return false;
 
-    for (uint32_t addr = base + 4 * (words - 1); addr >= base; addr -= 4) {
-        if (!mem_reg(addr, &val, OP_READ)) {
-            return false;
-        }
-        any |= val;
-        int outsz = snprintf(buf, len, "%04X", val);
-        buf += outsz;
-        len -= outsz;
-    }
+    if (base != CHIP_ADDR2)
+        return sstar_read_die_id(buf, len, base, words);
 
-    return any != 0;
+    /* These registers show one half of the eFuse or the other, and an SSR621Q
+     * boots with the one that has no ID: 197900000000 on every read. The
+     * vendor kernels' msys_read_uuid() selects the ID's half first; here the
+     * selection is also put back. */
+    if (!mem_reg(CHIP_ADDR2_BANK, &bank, OP_READ))
+        return false;
+    if (!(bank & CHIP_ADDR2_BANK_HIGH))
+        return sstar_read_die_id(buf, len, base, words);
+
+    uint32_t low = bank & ~CHIP_ADDR2_BANK_HIGH;
+    if (!mem_reg(CHIP_ADDR2_BANK, &low, OP_WRITE_16))
+        return false;
+    bool ok = sstar_read_die_id(buf, len, base, words);
+    mem_reg(CHIP_ADDR2_BANK, &bank, OP_WRITE_16);
+    return ok;
 }
 
 static bool sstar_detect_brom_tag(uint32_t addr, char *buf) {
