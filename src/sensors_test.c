@@ -755,6 +755,39 @@ static void check_vendor_dependent(void) {
     mock_vendor = "HiSilicon";
 }
 
+/* 0x3109 tells the two parts that share chip ID 0x2232 apart. */
+static int sc2232_revision;
+static int sc2232_read(int fd, unsigned char i2c_addr, unsigned int reg,
+                       unsigned int reg_width, unsigned int data_width) {
+    switch (reg) {
+    case 0x3107:
+        return 0x22;
+    case 0x3108:
+        return 0x32;
+    case 0x3109:
+        return sc2232_revision;
+    default:
+        return 0;
+    }
+}
+
+static void check_sc2232(void) {
+    static const struct {
+        int revision;
+        const char *want;
+    } cases[] = {{0x01, "SC2232"}, {0x00, "SC2232"}, {0x20, "SC2235E"}};
+    read_register_t saved = i2c_read_register;
+
+    i2c_read_register = sc2232_read;
+    for (size_t i = 0; i < ARRCNT(cases); i++) {
+        sensor_ctx_t ctx = {0};
+        sc2232_revision = cases[i].revision;
+        CHECK(detect_smartsens_sensor(&ctx, 0, 0x60));
+        CHECK(!strcmp(ctx.sensor_id, cases[i].want));
+    }
+    i2c_read_register = saved;
+}
+
 /* ---- the console a probe borrows --------------------------------------- */
 
 /* A HAL whose driver logs every failed transfer quietens the kernel console
@@ -1284,6 +1317,7 @@ int main(int argc, char **argv) {
     check_sony();
     check_techpoint();
     check_vendor_dependent();
+    check_sc2232();
     check_smartsens_variants();
     check_galaxycore_reg_width();
     check_gc8613();

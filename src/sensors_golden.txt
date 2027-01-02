@@ -12,7 +12,7 @@ smartsens 2045 SC2045
 smartsens 2135 SC2135
 smartsens 2145 SC2145
 smartsens 2210 SC2210
-smartsens 2232 SC2235P
+smartsens 2232 SC2232
 smartsens 2235 SC2235
 smartsens 2238 SC2315E
 smartsens 2245 SC1145

@@ -622,8 +622,8 @@ static int detect_smartsens_sensor(sensor_ctx_t *ctx, int fd,
     case 0x2232: {
         if (i2c_read_register(fd, i2c_addr, 0x3109, 2, 1) == 0x20)
             strcpy(ctx->sensor_id, "SC2235E");
-        else // 0x01
-            strcpy(ctx->sensor_id, "SC2235P");
+        else // 0x01; Xiongmai sells it as SC2235P
+            strcpy(ctx->sensor_id, "SC2232");
         return true;
     }
     case 0x2235:
