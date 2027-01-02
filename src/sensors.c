@@ -777,6 +777,10 @@ static int detect_smartsens_sensor(sensor_ctx_t *ctx, int fd,
     case 0xce78:
         strcpy(ctx->sensor_id, "SC535HAI");
         return true;
+    case 0xce7c:
+        // XM IPC_NT98566_N8H; see OpenIPC/firmware#3528
+        strcpy(ctx->sensor_id, "SC532HAI");
+        return true;
     case 0x8e39:
         strcpy(ctx->sensor_id, "SC530AI");
         return true;
